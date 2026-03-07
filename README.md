@@ -13,7 +13,7 @@
 系统采用 **前后端分离架构**：
 
 * 后端：Go
-* 前端：Vue
+* 前端：Vue3
 * 数据库：MySQL
 * 3D展示：WebGL / GLB 模型
 
@@ -27,10 +27,8 @@
 Website
 │
 ├── frontend (Vue 前端)
-│   ├── 页面UI
-│   ├── 博客展示
-│   ├── 3D模型渲染
-│   └── API请求
+│   ├── 3d 展示模型界面
+│   └── 其他项目
 │
 ├── backend (Go 后端)
 │   ├── REST API
@@ -41,8 +39,8 @@ Website
 └── database (MySQL)
     ├── 用户数据
     ├── 文章数据
-    ├── 项目信息
-    └── 媒体资源
+    ├── 评论数据
+    └── 文章数据
 ```
 
 ---
@@ -52,28 +50,22 @@ Website
 ## 后端
 
 * Go
-* RESTful API
-* JWT 认证
-* Web 服务开发
 
 ## 前端
 
 * Vue3
-* Vue Router
-* Axios
 * Three.js / WebGL（3D 渲染）
 
 ## 数据库
 
 * MySQL
 * SQL 数据建模
-* 数据持久化
 
 ## 3D 建模
 
 * Blender
 * GLB / GLTF 模型
-* Web 端 3D 渲染
+* Web 端 three.js / GSAP
 
 ---
 
@@ -99,7 +91,6 @@ Website
 
 ## 后端 API 服务
 
-* RESTful API
 * 数据管理
 * 内容服务
 
@@ -109,7 +100,7 @@ Website
 
 ```
 Website
-├── backend                # Go 后端
+├── server                # Go 后端
 │   ├── api
 │   ├── controller
 │   ├── service
@@ -144,7 +135,8 @@ cd Website
 ## 2 启动后端（Go）
 
 ```
-cd backend
+# JDK(1.24.6)
+cd server
 go mod tidy
 go run main.go
 ```
@@ -154,7 +146,7 @@ go run main.go
 ## 3 启动前端（Vue）
 
 ```
-cd frontend
+cd frontend/3d
 npm install
 npm run dev
 ```
@@ -179,7 +171,7 @@ mysql -u root -p website < schema.sql
 
 # 🌍 网站地址
 
-个人网站：
+个人网站展示：
 
 https://zhangyuan.click
 
