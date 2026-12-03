@@ -189,3 +189,30 @@ test('an all-finished API page uses newest release shelves and preserves incomin
     shelf.display([])
     assert.equal(shelf.container.getObjectsByProperty('name', 'v' + version).filter(face => face.visible).length, 0)
 })
+
+test('the reading view pairs each wide cover with its release on a separate tier', async t => {
+    const {default: Shelf} = await import('../src/javascript/World/Sections/RequirementShelf.js')
+    const saved = globalThis.document
+    globalThis.document = {createElement: () => {
+        const lines = []
+        const ctx = {measureText: text => ({width: Array.from(text).length * 60}), fillText: text => lines.push(text), fillRect() {}}
+        return {lines, getContext: () => ctx}
+    }}
+    t.after(() => { globalThis.document = saved })
+    const shelf = new Shelf({x: 0, y: 0, camera: {}, physics: {world: {addBody() {}}}, areas: {add: a => a}, time: {on() {}}})
+    const entries = [book(12, 'finished'), book(11, 'finished'), book(10, 'finished')].map((entry, i) => ({
+        ...entry, title: '可以直接读到的需求名称', version: ['1.0','2.0','1.0'][i]
+    }))
+    shelf.display(entries, null, ['2.0', '1.0'], true)
+    assert.deepEqual(shelf.badges.map(b => b.face.name), ['v2.0', 'v1.0', 'v1.0'])
+    const [first, second, third] = shelf.slots
+    assert.ok(second.book.position.z > first.book.position.z && first.book.position.z > third.book.position.z)
+    for(const slot of [first, second, third]) {
+        assert.ok(slot.book.scale.x > 4)
+        assert.equal(slot.canvas.lines.join(''), slot.entry.title)
+        assert.equal(slot.book.userData.chatHref, '/chat/#development/' + slot.entry.id)
+    }
+    const priorTextureVersion = third.map.version
+    shelf.display(entries, null, ['2.0', '1.0'], true)
+    assert.equal(third.map.version, priorTextureVersion)
+})

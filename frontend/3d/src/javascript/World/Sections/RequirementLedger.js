@@ -84,7 +84,8 @@ export function createRequirementLedger(content, preferred, onPage)
     ledger.append(header, controls, records, message, pager)
     content.append(ledger)
 
-    let catalog = new RequirementCatalog(requirementPage, preferred, {state:'', version:''})
+    const readPage = (before, filters) => requirementPage(before, filters, 3)
+    let catalog = new RequirementCatalog(readPage, preferred, {state:'', version:''})
     let pending = null
     let retryAction = 'load'
     let contentKey = ''
@@ -100,7 +101,7 @@ export function createRequirementLedger(content, preferred, onPage)
     function changeFilters(state, release)
     {
         if(catalog.filters.state === state && catalog.filters.version === release) return
-        catalog = new RequirementCatalog(requirementPage, null, {state, version: release})
+        catalog = new RequirementCatalog(readPage, null, {state, version: release})
         syncControls()
         records.replaceChildren()
         contentKey = ''

@@ -134,7 +134,7 @@ export default class Camera
                 {
                     const halfFov = Math.tan(THREE.MathUtils.degToRad(this.instance.fov / 2))
                     // Fit the complete image in portrait and leave room for the header in landscape.
-                    const distance = Math.max(
+                    const distance = board.distance ?? Math.max(
                         board.width / (2 * halfFov * this.instance.aspect * 0.88),
                         board.height / (2 * halfFov * 0.68)
                     ) * (0.85 + 0.3 * this.zoom.value)

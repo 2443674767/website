@@ -180,9 +180,10 @@ main:has(.blog[open]) :is(.site-header, .blog-shortcut, .board-actions, .map-cha
 .magic-stage, .magic-page { touch-action: pan-y pinch-zoom; }
 
 .blog-requirements .blog-content {
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, min(44vw, 38rem));
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, min(38vw, 36rem));
     align-items: stretch; padding: 12px clamp(2px, 2vw, 22px);
 }
+.blog-requirements::backdrop { background: transparent; }
 .requirement-stage { min-width: 0; min-height: 0; touch-action: manipulation; }
 .requirement-ledger { align-self: center; display: flex; flex-direction: column; min-height: 0; max-height: min(100%, 46rem); overflow: hidden; border-radius: 23px; }
 .requirement-ledger-header {
@@ -233,7 +234,7 @@ main:has(.blog[open]) :is(.site-header, .blog-shortcut, .board-actions, .map-cha
 .blog .requirement-pager button { min-height: 36px; color: var(--ui-blue, #005fc7); font-size: .88rem; }
 body:has(.blog[open]) .shared-cars-status { visibility: hidden; }
 @media (max-width: 720px) {
-    .blog-requirements .blog-content { grid-template-columns: 100%; grid-template-rows: minmax(0, .34fr) minmax(0, .66fr); padding: 4px; }
+    .blog-requirements .blog-content { grid-template-columns: 100%; grid-template-rows: minmax(0, .40fr) minmax(0, .60fr); padding: 4px; }
     .requirement-ledger { align-self: stretch; max-height: 100%; border-radius: 19px; }
     .requirement-controls { gap: 5px 8px; padding: 0 10px 8px; }
     .requirement-ledger-header { padding: 11px 14px 8px; }

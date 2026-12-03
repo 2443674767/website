@@ -2,10 +2,12 @@ import * as THREE from 'three'
 import CANNON from 'cannon'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { requirementChatURL, requirementPage, requirementStates } from '../../blogClient.js'
+import { groupRequirements, requirementChatURL, requirementPage } from '../../blogClient.js'
 
 import { createRequirementLedger } from './RequirementLedger.js'
 
+// The shelf also renders in the driving scene (layer 0). Close-up reading uses only this layer.
+const readingLayer = 1
 const shelfYaw = .62
 const shelfScale = .72
 const shelfTiers = ['待处理', '开发中', '已实现']
@@ -18,7 +20,7 @@ const covers = {
 }
 const systemFont = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
 
-function drawCover(canvas, entry)
+function drawCover(canvas, entry, showVersion)
 {
     const ctx = canvas.getContext('2d')
     const { width, height } = canvas
@@ -26,26 +28,62 @@ function drawCover(canvas, entry)
     ctx.fillStyle = palette.field
     ctx.fillRect(0, 0, width, height)
     ctx.fillStyle = palette.edge
-    ctx.fillRect(0, 0, 13, height)
+    ctx.fillRect(0, 0, 5, height)
     ctx.fillStyle = palette.ink
     ctx.textAlign = 'left'
-    ctx.font = '600 22px ' + systemFont
-    ctx.fillText('#' + entry.id, 32, 42)
-    ctx.font = '650 34px ' + systemFont
-    const chars = Array.from(entry.title.replace(/\s+/gu, ' '))
-    for(let row = 0; row < 4 && chars.length; row++)
+    ctx.textBaseline = 'middle'
+    const pad = 15
+    const maxWidth = width - 2 * pad
+    const chars = Array.from(entry.title.trim().replace(/\s+/gu, ' '))
+    const caption = showVersion && entry.version ? 'v' + entry.version : ''
+    const top = caption ? 37 : 8
+    if(caption)
     {
-        let line = ''
-        while(chars.length && ctx.measureText(line + chars[0]).width <= width - 54) line += chars.shift()
-        if(row === 3 && chars.length) line = Array.from(line).slice(0, -1).join('') + '…'
-        ctx.fillText(line, 32, 99 + row * 41)
+        ctx.font = '650 25px ' + systemFont
+        ctx.fillText(caption, pad, 21, maxWidth)
     }
-    ctx.fillStyle = palette.edge
-    ctx.fillRect(32, height - 67, width - 58, 2)
-    ctx.fillStyle = palette.ink
-    ctx.font = '600 20px ' + systemFont
-    const caption = entry.state === 'finished' && entry.version ? '已实现 · v' + entry.version : requirementStates[entry.state]
-    ctx.fillText(caption || '状态待更新', 32, height - 29, width - 52)
+    // Fit short titles on a single line. Wrap before reducing type, down to a readable minimum.
+    let lines
+    let lineHeight
+    const sizes = width < 400 ? [60, 53, 46, 37, 29] : [67, 60, 53, 46]
+    for(const size of sizes)
+    {
+        ctx.font = '700 ' + size + 'px ' + systemFont
+        lineHeight = size * 1.12
+        lines = ['']
+        for(const char of chars)
+        {
+            if(lines.at(-1) && ctx.measureText(lines.at(-1) + char).width > maxWidth) lines.push('')
+            lines[lines.length - 1] += char
+        }
+        const capacity = Math.max(1, Math.floor((height - top - 6) / lineHeight))
+        if(lines.length <= capacity) break
+        if(size === sizes.at(-1))
+        {
+            lines.length = capacity
+            const last = Array.from(lines.at(-1))
+            while(last.length && ctx.measureText(last.join('') + '…').width > maxWidth) last.pop()
+            lines[capacity - 1] = last.join('') + '…'
+        }
+    }
+    if(lines.length === 2 && !lines[1].endsWith('…'))
+    {
+        // Balance two-line names without breaking a Latin word or a model number.
+        const left = Array.from(lines[0])
+        while(left.length > 1)
+        {
+            const right = left.at(-1) + lines[1]
+            if(ctx.measureText(right).width > ctx.measureText(left.slice(0, -1).join('')).width) break
+            left.pop()
+            lines[1] = right
+        }
+        while(left.length && /[a-z0-9]$/i.test(left.at(-1)) && /^[a-z0-9]/i.test(lines[1])
+            && ctx.measureText(left.at(-1) + lines[1]).width <= maxWidth) lines[1] = left.pop() + lines[1]
+        lines[0] = left.join('').trimEnd()
+        lines[1] = lines[1].trimStart()
+    }
+    const middle = (height + top - 6) / 2
+    lines.forEach((line, i) => ctx.fillText(line, pad, middle + (i - (lines.length - 1) / 2) * lineHeight))
 }
 
 function sign(label, width, height, color = '#17273c')
@@ -145,9 +183,18 @@ function cabinet()
     return mesh
 }
 
-function arrangeTiers(items, directory)
+function arrangeTiers(items, directory, reading)
 {
     const rows = shelfTiers.map(label => ({label, indices: []}))
+    if(reading && items.length <= rows.length)
+    {
+        let row = 0
+        for(const group of groupRequirements(items, directory))
+        {
+            for(const item of group.items) rows[row++] = {label: group.label, indices: [items.indexOf(item)]}
+        }
+        return rows
+    }
     if(!items.length || items.some(item => item.state !== 'finished' || !item.version))
     {
         items.forEach((item, i) =>
@@ -199,16 +246,17 @@ function updateTierBadge(badge, label, width)
     face.visible = back.visible = Boolean(label)
     if(!label || face.name === label && face.scale.x === width) return
     face.name = label
-    const height = label.length > 16 ? .78 : .42
+    const height = label.length > 16 ? .84 : .54
     face.scale.set(width, height, 1)
     back.scale.set(width, 1, height)
     face.position.x = back.position.x = -3.84 + width / 2
+    map.dispose()
     canvas.width = Math.ceil(width * 288)
     canvas.height = Math.ceil(height * 288)
     const ctx = canvas.getContext('2d')
     const maxWidth = canvas.width * .91
     let lines
-    let size = Math.round(.25 * 288)
+    let size = Math.round(.32 * 288)
     for(; size >= 10; size -= 2)
     {
         ctx.font = '650 ' + size + 'px ' + systemFont
@@ -254,8 +302,7 @@ export default class RequirementShelf
         for(let i = 0; i < 6; i++)
         {
             const canvas = document.createElement('canvas')
-            canvas.width = 288
-            canvas.height = 336
+            canvas.height = 176
             const map = new THREE.CanvasTexture(canvas)
             map.colorSpace = THREE.SRGBColorSpace
             const cover = new THREE.MeshBasicMaterial({ map })
@@ -264,7 +311,8 @@ export default class RequirementShelf
             this.container.add(book)
             this.slots.push({ book, canvas, map })
         }
-        this.view = { center: new THREE.Vector3(), normal: new THREE.Vector3(.09, -1, .49).normalize().applyQuaternion(this.container.quaternion), width: 0, height: 10 }
+        this.container.traverse(object => object.layers.enable(readingLayer))
+        this.view = { center: new THREE.Vector3(), normal: new THREE.Vector3(.015, -1, .09).normalize().applyQuaternion(this.container.quaternion), distance: 0 }
         time.on('tick', () =>
         {
             if(Math.hypot(camera.target.x - x, camera.target.y - y) < 26) this.preview(time.elapsed)
@@ -274,27 +322,38 @@ export default class RequirementShelf
         this.nextRefresh = 0
     }
 
-    display(items, selectedID = null, versions = [])
+    display(items, selectedID = null, versions = [], reading = false)
     {
-        const rows = arrangeTiers(items, versions)
+        const rows = arrangeTiers(items, versions, reading)
         rows.forEach(({label, indices}, row) =>
         {
             const count = indices.length
             const available = 7.68 - count * 1.02 - Math.max(0, count - 1) * .08 - .19
-            const width = Math.min(available, 3.15, Math.max(1.02, .15 * label.length + .30))
+            const width = Math.min(available, 3.15, Math.max(1.02, .19 * label.length + .30))
             updateTierBadge(this.badges[row], count ? label : '', width)
-            const start = -3.84 + width + .19 + .51
-            const step = Math.min(1.15, (3.84 - .51 - start) / Math.max(1, count - 1))
+            if(!count) return
+            const gap = .10
+            const coverWidth = (7.68 - width - .19 - (count - 1) * gap) / count
+            const start = -3.84 + width + .19 + coverWidth / 2
+            const showVersion = label === '更早版本' || label === '已实现'
             indices.forEach((index, col) =>
             {
                 const entry = items[index]
                 const slot = this.slots[index]
                 slot.book.visible = true
                 slot.book.userData.chatHref = requirementChatURL(entry.id)
-                slot.book.position.set(start + col * step, selectedID === entry.id ? -.61 : -.42, 3.835 - row * 1.30)
-                if(slot.entry?.id === entry.id && slot.entry.title === entry.title && slot.entry.state === entry.state && slot.entry.version === entry.version) return
+                slot.book.scale.x = coverWidth / 1.02
+                slot.book.position.set(start + col * (coverWidth + gap), selectedID === entry.id ? -.61 : -.42, 3.835 - row * 1.30)
+                const pixels = Math.round(coverWidth * 160)
+                if(slot.canvas.width === pixels && slot.showVersion === showVersion && slot.entry?.id === entry.id && slot.entry.title === entry.title && slot.entry.state === entry.state && slot.entry.version === entry.version) return
                 slot.entry = entry
-                drawCover(slot.canvas, entry)
+                if(slot.canvas.width !== pixels)
+                {
+                    slot.map.dispose()
+                    slot.canvas.width = pixels
+                }
+                slot.showVersion = showVersion
+                drawCover(slot.canvas, entry, showVersion)
                 slot.map.needsUpdate = true
             })
         })
@@ -328,20 +387,23 @@ export default class RequirementShelf
         const canvas = this.camera.renderer.domElement.getBoundingClientRect()
         const box = stage.getBoundingClientRect()
         if(!box.width || !box.height) return
-        const scale = shelfScale * Math.max(9.25 / box.width, 6.35 / box.height)
-        const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 0, 1), this.view.normal).normalize()
-        const up = new THREE.Vector3().crossVectors(this.view.normal, right)
-        this.container.getWorldPosition(this.view.center)
-        this.view.center.z += 2.75 * shelfScale
-        this.view.center.addScaledVector(right, ((canvas.left + canvas.width / 2) - (box.left + box.width / 2)) * scale)
-        this.view.center.addScaledVector(up, ((box.top + box.height / 2) - (canvas.top + canvas.height / 2)) * scale)
-        this.view.height = canvas.height * scale * .68 / (.85 + .3 * this.camera.zoom.value)
+        const camera = this.camera.instance
+        // Shift the optical centre into the free part of the screen so the shelf stays front-facing.
+        const offsetX = canvas.left + canvas.width / 2 - box.left - box.width / 2
+        const offsetY = canvas.top + canvas.height / 2 - box.top - box.height / 2
+        camera.setViewOffset(canvas.width, canvas.height, offsetX, offsetY, canvas.width, canvas.height)
+        this.container.localToWorld(this.view.center.set(0, -.32, 2.77))
+        const scale = shelfScale * Math.max(8.62 / box.width, 5.80 / box.height)
+        const focalLength = canvas.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))
+        this.view.distance = focalLength * scale + .53 * shelfScale
         this.camera.bookshopView = this.view
     }
 
     open(content, preferred)
     {
         this.generation = (this.generation || 0) + 1
+        this.drivingLayers = this.camera.instance.layers.mask
+        this.camera.instance.layers.set(readingLayer)
         this.area.container.visible = false
         const stage = document.createElement('div')
         stage.className = 'requirement-stage'
@@ -355,15 +417,11 @@ export default class RequirementShelf
             if(hit?.object.userData.chatHref) location.assign(hit.object.userData.chatHref)
         })
         content.append(stage)
+        this.display(this.latest.slice(0, 3), null, this.latestVersions, true)
         this.panel = createRequirementLedger(content, preferred, catalog =>
         {
             const {items, versions = []} = catalog.page
-            if(!catalog.before && !catalog.filters.state && !catalog.filters.version)
-            {
-                this.latest = items
-                this.latestVersions = versions
-            }
-            this.display(items, null, versions)
+            this.display(items, null, versions, true)
         })
         this.observer = new ResizeObserver(() => this.frame(stage))
         this.observer.observe(stage)
@@ -374,6 +432,8 @@ export default class RequirementShelf
     {
         if(!this.panel) return
         this.panel.close()
+        this.camera.instance.clearViewOffset()
+        this.camera.instance.layers.mask = this.drivingLayers
         this.area.container.visible = true
         this.observer.disconnect()
         this.panel = null

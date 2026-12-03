@@ -42,7 +42,8 @@ WITH history(archive_key,release_version,title,result) AS (VALUES
  ('responsive-chat-toolbar','0.0.66','改善手机上的地图聊天工具栏','六个操作在窄屏分行排列，按钮中文字保持完整，并避开驾驶控件。'),
  ('shelf-development-chat','0.0.68','从需求书架提需求并继续沟通','书架提供提需求入口，点选已有需求即可进入与该需求关联的开发版对话。'),
  ('shelf-versions','0.0.68','按交付版本查看已完成需求','书架支持按版本浏览，历史功能补录了交付结果，新完成的公开需求会记录交付版本。'),
- ('spatial-interface','0.0.69','重新设计需求书架与 3D 模型界面','需求书架采用圆角铝框和悬浮层板，地图路标、展板、聊天终端及赛事界面统一了材质、文字层级和交互色。')
+ ('spatial-interface','0.0.69','重新设计需求书架与 3D 模型界面','需求书架采用圆角铝框和悬浮层板，地图路标、展板、聊天终端及赛事界面统一了材质、文字层级和交互色。'),
+ ('shelf-reading','0.0.70','放大需求书封，按版本近看更新','书架阅读时每层展示一条大字需求及对应版本，近景完整展示三层，车辆和昵称移出阅读画面。')
 )
 INSERT INTO ai_requirements(archive_key,release_version,title,result,state)
 SELECT h.archive_key,h.release_version,h.title,h.result,'finished' FROM history h
