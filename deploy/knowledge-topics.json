@@ -262,7 +262,9 @@
       "server/puzzles/lightsout.go",
       "frontend/3d/src/games/solo-catalog/lightsout.json",
       "server/puzzles/fifteen.go",
-      "frontend/3d/src/games/solo-catalog/fifteen.json"
+      "frontend/3d/src/games/solo-catalog/fifteen.json",
+      "server/puzzles/sokoban.go",
+      "frontend/3d/src/games/solo-catalog/sokoban.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -298,8 +300,9 @@
       "server/puzzles/minesweeper_test.go": "TestMinesweeperFirstSafeFloodAndFlags",
       "server/puzzles/sudoku_test.go": "TestSudokuSeedAndImmutableClues",
       "server/puzzles/lightsout_test.go": "TestLightsOutSeedCrossAndSolution",
-      "server/puzzles/fifteen_test.go": "TestFifteenSeedSolvablePermutation"
+      "server/puzzles/fifteen_test.go": "TestFifteenSeedSolvablePermutation",
+      "server/puzzles/sokoban_test.go": "TestSokobanEachLayoutSolvesAndReplays"
     },
-    "reviewed": "88b415af86be095c0a01a7a0492b30be42cd4fc431d2e9b508d3cfb2b9048bab"
+    "reviewed": "c27eb0937e796026facdaad79f3f18b5d044ad8745c492c6ec953f35480a899d"
   }
 }
