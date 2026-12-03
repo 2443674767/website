@@ -195,15 +195,21 @@
       "server/arcade_rooms.go",
       "frontend/3d/src/games/tidecape.js",
       "frontend/3d/src/race/tidecape/session.js",
-      "frontend/3d/src/race/tidecape/items.js"
+      "frontend/3d/src/race/tidecape/items.js",
+      "server/party.go",
+      "server/party_cards.go",
+      "frontend/3d/src/games/party-cards.js",
+      "frontend/3d/src/games/party.js"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
       "frontend/3d/src/games/solo-rules.test.js": "2048 combines each tile only once",
       "server/arcade_rooms_test.go": "TestArcadeSharesCodesAndSeatsWithGomoku",
       "server/arcade_rules_test.go": "TestArcadeReversiPassAndFinish",
-      "frontend/3d/src/race/tidecape/session.test.js": "all four racers finish a timed lap"
+      "frontend/3d/src/race/tidecape/session.test.js": "all four racers finish a timed lap",
+      "server/party_cards_test.go": "TestCardPartyRoomsPlayPrivateHandsToFinish",
+      "server/party_test.go": "TestPartyRoomsSupportEveryTableSize"
     },
-    "reviewed": "426790b73c3a6cbd588313d3e9c1021750778c401c7c41aebb57336cf8773857"
+    "reviewed": "dd4274ffad579b8492a11b06949ae4e587e29aa5c255902fe695d96b8c0a70cb"
   }
 }

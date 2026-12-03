@@ -1,0 +1,83 @@
+.pc-table {
+    --pc-green: #245548;
+    --pc-red: #a03338;
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+}
+.pc-table .pc-title, .pc-table p, .pc-table ul { margin: 0; }
+.pc-table .pc-title { font-size: 15px; }
+.pc-table .pc-counts, .pc-table .pc-books {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 12px;
+    row-gap: 4px;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
+    color: #4e5b57;
+}
+.pc-counts .pc-current { color: var(--pc-green); font-weight: 750; }
+.pc-table .pc-message, .pc-stock, .pc-empty { font-size: 14px; line-height: 1.5; }
+.pc-rack, .pc-ask, .pc-discard {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 7px;
+}
+.pc-discard {
+    align-items: center;
+    gap: 14px;
+    padding: 13px;
+    border-radius: 10px;
+    background: #e4eee6;
+}
+.pc-discard-info { display: grid; gap: 3px; color: #203c32; }
+.pc-table .pc-face, .pc-table .pc-back {
+    box-sizing: border-box;
+    flex: 0 0 46px;
+    width: 46px;
+    height: 64px;
+    border: 1px solid #b9c1b9;
+    border-radius: 7px;
+    background: #fffefa;
+    color: #273731;
+}
+.pc-table .pc-face {
+    display: grid;
+    align-content: space-between;
+    justify-items: start;
+    padding: 5px 7px;
+    font-family: Georgia, serif;
+    line-height: 1;
+}
+.pc-table .pc-index { font-size: 16px; }
+.pc-table .pc-pip { font-size: 25px; justify-self: end; }
+.pc-table .pc-red { color: var(--pc-red); }
+.pc-table .pc-joker { color: #70418d; }
+.pc-table .pc-play {
+    cursor: pointer;
+    border: 2px solid var(--pc-green);
+    padding: 4px 6px;
+    box-shadow: 0 2px 0 #8ba799;
+}
+.pc-table .pc-back {
+    cursor: pointer;
+    background: repeating-linear-gradient(45deg,#294e5a 0 3px,#315c67 3px 6px);
+    border: 3px double #fffefa;
+    box-shadow: 0 0 0 1px #637879;
+    color: white;
+    font: 700 16px/1.2 system-ui, sans-serif;
+}
+.pc-table .pc-select { display: grid; gap: 4px; width: max-content; font-size: 13px; }
+.pc-table .pc-select select, .pc-table .pc-action {
+    border: 1px solid #87998e;
+    background: white;
+    color: #283a30;
+    border-radius: 7px;
+    padding: 7px 10px;
+    min-height: 44px;
+    font-weight: 650;
+}
+.pc-table .pc-action { background: var(--pc-green); border-color: var(--pc-green); color: white; cursor: pointer; width: max-content; }
+.pc-table button:focus-visible, .pc-table select:focus-visible { outline: 3px solid #235bc4; outline-offset: 2px; }

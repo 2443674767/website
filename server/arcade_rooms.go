@@ -24,6 +24,8 @@ var arcadeRoomCode = regexp.MustCompile(`^[0-9]{4}$`)
 type arcadeRoom struct {
 	arcadePosition
 	code, game string
+	party      partyModule
+	revision   int
 	tokens     []string
 	expires    time.Time
 }
@@ -34,22 +36,25 @@ type arcadeService struct {
 }
 
 type arcadeRequest struct {
-	Action string `json:"action"`
-	Game   string `json:"game"`
-	Room   string `json:"room"`
-	Token  string `json:"token"`
-	X      *int   `json:"x"`
-	Y      *int   `json:"y"`
-	Choice string `json:"choice"`
+	Action   string `json:"action"`
+	Game     string `json:"game"`
+	Room     string `json:"room"`
+	Token    string `json:"token"`
+	X        *int   `json:"x"`
+	Y        *int   `json:"y"`
+	Choice   string `json:"choice"`
+	Revision *int   `json:"revision"`
 }
 
 type arcadeResponse struct {
 	arcadePosition
-	Game    string `json:"game"`
-	Room    string `json:"room"`
-	Token   string `json:"token,omitempty"`
-	Side    int    `json:"side"`
-	Players int    `json:"players"`
+	Game     string          `json:"game"`
+	Room     string          `json:"room"`
+	Token    string          `json:"token,omitempty"`
+	Side     int             `json:"side"`
+	Players  int             `json:"players"`
+	Revision int             `json:"revision"`
+	Detail   json.RawMessage `json:"detail,omitempty"`
 }
 
 func (s *arcadeService) handler(fixedGame string) http.HandlerFunc {
@@ -101,12 +106,10 @@ func (s *arcadeService) exchange(req arcadeRequest) (int, any) {
 	}
 
 	if req.Action == "create" {
-		switch req.Game {
-		case "gomoku", "connect4", "reversi", "dice":
-			return s.create(req, now)
-		default:
+		if roomSeats(req.Game) == 0 {
 			return arcadeError(http.StatusBadRequest, "请选择有效的游戏")
 		}
+		return s.create(req, now)
 	}
 	if !arcadeRoomCode.MatchString(req.Room) {
 		return arcadeError(http.StatusBadRequest, "请输入四位数字房号")
@@ -125,12 +128,12 @@ func (s *arcadeService) exchange(req arcadeRequest) (int, any) {
 
 	side := slices.Index(room.tokens, req.Token) + 1
 	if req.Action == "join" && side == 0 {
-		if room.Status != "waiting" || len(room.tokens) >= 4 {
+		if room.Status != "waiting" || len(room.tokens) >= roomSeats(room.game) {
 			return arcadeError(http.StatusConflict, "房间已满或游戏已开始")
 		}
 		room.tokens = append(room.tokens, req.Token)
 		side = len(room.tokens)
-		if room.game != "dice" {
+		if roomSeats(room.game) == 2 {
 			room.Status = "playing"
 		}
 	}
@@ -143,11 +146,15 @@ func (s *arcadeService) exchange(req arcadeRequest) (int, any) {
 		if side != 1 {
 			return arcadeError(http.StatusForbidden, "请由房主开始游戏")
 		}
-		if room.game != "dice" || room.Status != "waiting" || len(room.tokens) < 2 {
+		if roomSeats(room.game) == 2 || room.Status != "waiting" || len(room.tokens) < 2 {
 			return arcadeError(http.StatusConflict, "当前无法开始游戏")
 		}
 		room.Scores = make([]int, len(room.tokens))
 		room.Status = "playing"
+		if factory := partyFactories[room.game]; factory != nil {
+			room.party = factory(room.game, len(room.tokens), &room.arcadePosition)
+		}
+		room.revision++
 	case "move":
 		if room.Status != "playing" {
 			return arcadeError(http.StatusConflict, "当前无法进行游戏操作")
@@ -155,9 +162,18 @@ func (s *arcadeService) exchange(req arcadeRequest) (int, any) {
 		if room.Turn != side {
 			return arcadeError(http.StatusConflict, "请等待你的回合")
 		}
+		if req.Revision != nil && *req.Revision != room.revision {
+			return arcadeError(http.StatusConflict, "局面已更新，请按最新局面操作")
+		}
 		var code int
 		var message string
-		if room.game == "gomoku" {
+		if room.party != nil {
+			message = room.party.act(&room.arcadePosition, side, req)
+			code = http.StatusOK
+			if message != "" {
+				code = http.StatusConflict
+			}
+		} else if room.game == "gomoku" {
 			code, message = room.moveGomoku(req.X, req.Y, side)
 		} else {
 			code, message = room.move(room.game, len(room.tokens), req.X, req.Y, req.Choice)
@@ -165,6 +181,7 @@ func (s *arcadeService) exchange(req arcadeRequest) (int, any) {
 		if code != http.StatusOK {
 			return arcadeError(code, message)
 		}
+		room.revision++
 	}
 	return room.response(side, req.Action == "join", now)
 }
@@ -199,11 +216,18 @@ func (s *arcadeService) create(req arcadeRequest, now time.Time) (int, any) {
 
 func (room *arcadeRoom) response(side int, includeToken bool, now time.Time) (int, any) {
 	room.expires = now.Add(arcadeRoomTTL)
-	view := arcadeResponse{arcadePosition: room.arcadePosition, Game: room.game, Room: room.code, Side: side, Players: len(room.tokens)}
+	view := arcadeResponse{arcadePosition: room.arcadePosition, Game: room.game, Room: room.code, Side: side, Players: len(room.tokens), Revision: room.revision}
 	// The encoder runs after the lock is released and other moves may change these slices.
 	view.Board = slices.Clone(room.Board)
 	view.Legal = slices.Clone(room.Legal)
 	view.Scores = slices.Clone(room.Scores)
+	if room.party != nil {
+		data, err := json.Marshal(room.party.snapshot(side))
+		if err != nil {
+			return arcadeError(http.StatusInternalServerError, "读取游戏状态失败")
+		}
+		view.Detail = data
+	}
 	if includeToken {
 		view.Token = room.tokens[side-1]
 	}

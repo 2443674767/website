@@ -1,6 +1,8 @@
 import './multiplayer.css'
+import { partyGames, makePartyStage } from './party.js'
 
 const games = {
+    ...partyGames,
     connect4: { names: ['红方', '黄方'], rule: '点击一列，让棋子落到底部。横、竖或斜向先连成四子的一方获胜。' },
     reversi: { names: ['黑方', '白方'], rule: '黑方先行。点击标有圆点的格子，翻转被夹住的对方棋子。无棋可走时自动跳过，终局时棋子多的一方获胜。' },
     dice: { rule: '轮到你时可以连续掷骰，或收分并交棒。掷出 1 点会失去本轮暂存分，先收满 30 分的人获胜。' }
@@ -141,6 +143,8 @@ function makeDice(stage, move) {
 
 export function mountMultiplayer(game, root, joinRoom = '') {
     const dice = game === 'dice'
+    const party = partyGames[game]
+    const group = dice || !!party
     const key = 'hub.arcade.' + game + '.v1'
     const session = readSession(key)
     session.seats ||= {}
@@ -172,20 +176,25 @@ export function mountMultiplayer(game, root, joinRoom = '') {
     input.value = invited
     get('.mp-rule').textContent = games[game].rule
     const stage = get('.mp-stage')
-    const paintGame = dice ? makeDice(stage, move) : makeBoard(game, stage, move)
+    const paintGame = party ? makePartyStage(party, stage, move) : dice ? makeDice(stage, move) : makeBoard(game, stage, move)
 
     function statusText() {
-        if (!room) return dice ? '邀请 2 至 4 位玩家同桌，房主决定何时开局。' : '创建房间邀请朋友，或输入房间码加入。'
+        if (!room) return group ? '房间可坐 2 至 6 人。人齐后由房主开局。' : '创建房间邀请朋友，或输入房间码加入。'
         if (!state) return '正在恢复房间…'
-        const you = dice ? '你是玩家 ' + state.side : '你执' + playerName(game, state.side).slice(0, 1) + '棋'
+        const you = group ? '你是玩家 ' + state.side : '你执' + playerName(game, state.side).slice(0, 1) + '棋'
         if (state.status === 'waiting') {
-            if (!dice) return you + '，等待朋友加入。'
-            return you + ' · 已到 ' + state.players + '/4 人。' + (state.side !== 1 ? '等待房主开局。' : state.players < 2 ? '至少 2 人即可开局。' : '可以开局，也可继续邀请朋友。')
+            if (!group) return you + '，等待朋友加入。'
+            return you + ' · 已到 ' + state.players + '/6 人。' + (state.side !== 1 ? '等待房主开局。' : state.players < 2 ? '至少 2 人即可开局。' : '可以开局，也可继续邀请朋友。')
+        }
+        if (state.status === 'draw' && party) {
+            const high = Math.max(...state.scores)
+            const tied = state.scores.flatMap((score, i) => score === high ? [i + 1] : [])
+            return '并列获胜：玩家 ' + tied.join('、')
         }
         if (state.status === 'draw') return '本局平分，和棋。'
         if (state.status === 'won') return (state.side === state.winner ? '你赢了！' : playerName(game, state.winner) + '获胜。')
-        if (state.side === state.turn) return you + ' · ' + (dice ? '轮到你掷骰或收分。' : '轮到你落子。')
-        return you + ' · 等待' + playerName(game, state.turn) + (dice ? '行动。' : '落子。')
+        if (state.side === state.turn) return you + ' · ' + (party ? '轮到你行动。' : dice ? '轮到你掷骰或收分。' : '轮到你落子。')
+        return you + ' · 等待' + playerName(game, state.turn) + (group ? '行动。' : '落子。')
     }
     function paint() {
         const busy = !!pending && pending.action !== 'state'
@@ -193,7 +202,7 @@ export function mountMultiplayer(game, root, joinRoom = '') {
         get('.mp-room').hidden = !room
         get('.mp-create').disabled = get('.mp-join').disabled = input.disabled = busy
         get('.mp-room-code').textContent = room || ''
-        start.hidden = !dice || state?.side !== 1 || state?.status !== 'waiting'
+        start.hidden = !group || state?.side !== 1 || state?.status !== 'waiting'
         start.disabled = busy || syncing || !(state?.players >= 2)
         get('.mp-status').textContent = statusText()
         get('.mp-error').textContent = error
@@ -276,7 +285,7 @@ export function mountMultiplayer(game, root, joinRoom = '') {
         }
     }
     function move(fields) {
-        if (!syncing && state?.status === 'playing' && state.turn === state.side) remote('move', fields)
+        if (!syncing && state?.status === 'playing' && state.turn === state.side) remote('move', { ...fields, revision: state.revision })
     }
     function join(code) {
         if (!roomPattern.test(code)) { error = '请输入 4 位数字房间码。'; paint(); return }

@@ -49,7 +49,7 @@ func (p *arcadePosition) move(game string, players int, x, y *int, choice string
 		}
 		return p.placeReversi(*x, *y)
 	case "dice":
-		if players < 2 || players > 4 || len(p.Scores) != players || p.Turn < 1 || p.Turn > players {
+		if players < 2 || players > 6 || len(p.Scores) != players || p.Turn < 1 || p.Turn > players {
 			return http.StatusConflict, "玩家尚未就绪"
 		}
 		switch choice {

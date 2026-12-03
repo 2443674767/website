@@ -1,4 +1,5 @@
 import './lobby.css'
+import { partyGames, partyGroups } from './party.js'
 import { openTidecape } from './tidecape.js'
 import tidecapeCover from './tidecape-cover.webp'
 import { mountGomoku } from './gomoku.js'
@@ -6,17 +7,22 @@ import { mountSolo } from './solo.js'
 import { mountMultiplayer } from './multiplayer.js'
 
 const games = {
+    ...Object.fromEntries(Object.entries(partyGames).map(([id, game]) => [id, [game.name, game.summary]])),
     tidecape: ['潮岬环线', '10 公里高山道具赛 · 单人或双人同屏'],
     gomoku: ['五子棋', '联网对弈 · 人机练习 · 同屏双人'],
     connect4: ['四子连珠', '双人 · 投入棋子，抢先连成四子。'],
     reversi: ['黑白棋', '双人 · 夹住对手棋子，翻转局势。'],
-    dice: ['抢分骰子', '2–4 人 · 继续掷骰，还是收分？'],
+    dice: ['抢分骰子', '2–6 人 · 继续掷骰，还是收分？'],
     '2048': ['2048', '滑动数字方块，合成 2048。'],
     snake: ['贪吃蛇', '给小蛇指路，吃掉下一颗果实。'],
     memory: ['记忆翻牌', '翻开两张牌，找出相同图案。']
 }
 
 function preview(id) {
+    if (partyGames[id]) {
+        const group = partyGroups.findIndex(([, games]) => Object.hasOwn(games, id))
+        return '<div class="party-art party-art-' + group + '"><b>' + partyGames[id].icon + '</b></div>'
+    }
     if (id === 'tidecape') return '<img class="race-cover" src="' + tidecapeCover + '" alt="" loading="lazy">'
     if (id === 'gomoku') {
         const stones = [[1,3],[1,4],[2,3],[2,4],[3,3],[3,2],[4,3],[4,2],[5,3]]
@@ -35,7 +41,7 @@ function preview(id) {
     return '<div class="cards-art"><i>✦</i><i>✦</i></div>'
 }
 
-const multiplayer = ['connect4', 'reversi', 'dice']
+const multiplayer = ['connect4', 'reversi', 'dice', ...Object.keys(partyGames)]
 const app = document.querySelector('#app')
 let cleanup = () => {}
 
@@ -69,9 +75,18 @@ function showLobby() {
             <a class="feature" href="#gomoku"><div class="feature-copy"><span class="feature-tag">双人联网</span><h2>五子棋</h2>
                 <p>约朋友来一局，看谁先连成五子。</p><span class="feature-cta">进入棋桌 <span>→</span></span></div>
                 <div class="feature-art" aria-hidden="true">${preview('gomoku')}</div></a>
-            <h2 class="section-title">多人联机</h2>${cards(multiplayer)}
-            <h2 class="section-title">本地游戏</h2>${cards(['tidecape', '2048', 'snake', 'memory'])}
+            <nav class="party-jump" aria-label="选择游戏分类">
+                ${['经典对局', ...partyGroups.map(([name]) => name), '本地游戏'].map((name, i) =>
+                    '<button type="button" data-jump="' + i + '">' + name + '</button>').join('')}
+            </nav>
+            <h2 class="section-title" id="group-0">经典对局</h2>${cards(['connect4','reversi','dice'])}
+            ${partyGroups.map(([name, entries], i) => '<h2 class="section-title" id="group-' + (i + 1) + '">' + name +
+                ' <small>2–6 人联机</small></h2>' + cards(Object.keys(entries))).join('')}
+            <h2 class="section-title" id="group-${partyGroups.length+1}">本地游戏</h2>${cards(['tidecape', '2048', 'snake', 'memory'])}
         </section>`
+    for (const button of app.querySelectorAll('[data-jump]')) {
+        button.onclick = () => document.getElementById('group-' + button.dataset.jump)?.scrollIntoView()
+    }
     const form = app.querySelector('form')
     const button = form.querySelector('button')
     const message = form.querySelector('[role="alert"]')

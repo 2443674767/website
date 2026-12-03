@@ -70,11 +70,11 @@ func TestArcadeSharesCodesAndSeatsWithGomoku(t *testing.T) {
 	}
 }
 
-func TestArcadeDiceHostStartsWithTwoToFourSeats(t *testing.T) {
+func TestArcadeDiceHostStartsWithTwoToSixSeats(t *testing.T) {
 	h := routes(nil, "", modelResolver{}, nil)
 	start := `{"action":"start","room":%q,"token":%q}`
 	move := `{"action":"move","room":%q,"token":%q,"choice":%q}`
-	for seats := 2; seats <= 4; seats++ {
+	for seats := 2; seats <= 6; seats++ {
 		a := gameCall(t, h, arcadeURL, 200, `{"action":"create","game":"dice"}`)
 		gameCall(t, h, arcadeURL, 409, start, a.Room, a.Token)
 		guest := gameCall(t, h, arcadeURL, 200, gomokuJoin, a.Room)
@@ -82,7 +82,7 @@ func TestArcadeDiceHostStartsWithTwoToFourSeats(t *testing.T) {
 		for i := 2; i < seats; i++ {
 			gameCall(t, h, arcadeURL, 200, gomokuJoin, a.Room)
 		}
-		if seats == 4 {
+		if seats == 6 {
 			gameCall(t, h, arcadeURL, 409, gomokuJoin, a.Room)
 		}
 		gameCall(t, h, arcadeURL, 409, move, a.Room, a.Token, "roll")
