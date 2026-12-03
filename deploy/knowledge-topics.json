@@ -203,7 +203,12 @@
       "server/party_boards.go",
       "frontend/3d/src/games/party-boards.js",
       "server/party_numbers.go",
-      "frontend/3d/src/games/party-numbers.js"
+      "frontend/3d/src/games/party-numbers.js",
+      "frontend/3d/src/games/room-ticket.js",
+      "frontend/3d/src/games/classic-table.js",
+      "server/classic.go",
+      "server/classic_blackjack.go",
+      "frontend/3d/src/games/catalog/blackjack.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -214,8 +219,10 @@
       "server/party_cards_test.go": "TestCardPartyRoomsPlayPrivateHandsToFinish",
       "server/party_test.go": "TestPartyRoomsSupportEveryTableSize",
       "server/party_boards_test.go": "TestBoxesRoundsAndDoubleCapture",
-      "server/party_numbers_test.go": "TestNumberBombRangePrivacyAndRounds"
+      "server/party_numbers_test.go": "TestNumberBombRangePrivacyAndRounds",
+      "server/classic_blackjack_test.go": "TestBlackjackTable",
+      "server/classic_test.go": "checkClassic"
     },
-    "reviewed": "743e2558bfc5d8332b0c36140ede9ccbb0c63c172230dc0eebfcccf62c7bd214"
+    "reviewed": "d0bf3192f18ba446feeb06f07b2a177582fce5bae369daacf765f1a1cbef7b1d"
   }
 }

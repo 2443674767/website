@@ -1,3 +1,4 @@
+import { newRoomTicket } from './room-ticket.js'
 import './gomoku.css'
 
 const size = 15
@@ -161,7 +162,7 @@ export function mountGomoku(root, joinRoom = '') {
             if (action !== 'state') { error = ''; paint() }
             const entering = action === 'join' || action === 'create'
             const key = action + (fields.room || '')
-            const identity = entering ? { token: tickets[key] ||= crypto.randomUUID() } : seat
+            const identity = entering ? { token: tickets[key] ||= newRoomTicket() } : seat
             const response = await fetch('/api/world/gomoku', {
                 method:'POST', headers:{'Content-Type':'application/json'}, cache:'no-store',
                 body:JSON.stringify({action, room:identity?.room, token:identity?.token, ...fields}), signal:controller.signal

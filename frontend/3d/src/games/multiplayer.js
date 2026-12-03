@@ -1,3 +1,4 @@
+import { newRoomTicket } from './room-ticket.js'
 import './multiplayer.css'
 import { partyGames, makePartyStage } from './party.js'
 
@@ -237,7 +238,7 @@ export function mountMultiplayer(game, root, joinRoom = '') {
         try {
             const payload = entering ? { action, game, ...fields } : { action, room, ...fields }
             if (entering) {
-                session.tickets[ticket] ||= crypto.randomUUID()
+                session.tickets[ticket] ||= newRoomTicket()
                 save()
             }
             payload.token = entering ? session.tickets[ticket] : token

@@ -75,6 +75,7 @@ function showLobby() {
             <a class="feature" href="#gomoku"><div class="feature-copy"><span class="feature-tag">双人联网</span><h2>五子棋</h2>
                 <p>约朋友来一局，看谁先连成五子。</p><span class="feature-cta">进入棋桌 <span>→</span></span></div>
                 <div class="feature-art" aria-hidden="true">${preview('gomoku')}</div></a>
+            <label class="library-filter">查找游戏 <input type="search" placeholder="游戏名称或玩法" autocomplete="off"></label>
             <nav class="party-jump" aria-label="选择游戏分类">
                 ${['经典对局', ...partyGroups.map(([name]) => name), '本地游戏'].map((name, i) =>
                     '<button type="button" data-jump="' + i + '">' + name + '</button>').join('')}
@@ -83,9 +84,25 @@ function showLobby() {
             ${partyGroups.map(([name, entries], i) => '<h2 class="section-title" id="group-' + (i + 1) + '">' + name +
                 ' <small>2–6 人联机</small></h2>' + cards(Object.keys(entries))).join('')}
             <h2 class="section-title" id="group-${partyGroups.length+1}">本地游戏</h2>${cards(['tidecape', '2048', 'snake', 'memory'])}
+        <p class="no-results" role="status" hidden>没有找到相符的游戏。</p>
         </section>`
     for (const button of app.querySelectorAll('[data-jump]')) {
         button.onclick = () => document.getElementById('group-' + button.dataset.jump)?.scrollIntoView()
+    }
+    const filter = app.querySelector('.library-filter input')
+    filter.oninput = () => {
+        const query = filter.value.trim().toLowerCase()
+        const links = [...app.querySelectorAll('.feature, .game-card')]
+        for (const link of links) {
+            const id = link.hash.slice(1)
+            link.hidden = ![id, ...games[id]].join(' ').toLowerCase().includes(query)
+        }
+        for (const heading of app.querySelectorAll('.section-title')) {
+            const shelf = heading.nextElementSibling
+            heading.hidden = shelf.hidden = !shelf.querySelector('a:not([hidden])')
+            app.querySelector('[data-jump="' + heading.id.slice(6) + '"]').hidden = heading.hidden
+        }
+        app.querySelector('.no-results').hidden = links.some(link => !link.hidden)
     }
     const form = app.querySelector('form')
     const button = form.querySelector('button')
