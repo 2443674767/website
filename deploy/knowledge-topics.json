@@ -264,7 +264,9 @@
       "server/puzzles/fifteen.go",
       "frontend/3d/src/games/solo-catalog/fifteen.json",
       "server/puzzles/sokoban.go",
-      "frontend/3d/src/games/solo-catalog/sokoban.json"
+      "frontend/3d/src/games/solo-catalog/sokoban.json",
+      "server/puzzles/hanoi.go",
+      "frontend/3d/src/games/solo-catalog/hanoi.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -301,8 +303,10 @@
       "server/puzzles/sudoku_test.go": "TestSudokuSeedAndImmutableClues",
       "server/puzzles/lightsout_test.go": "TestLightsOutSeedCrossAndSolution",
       "server/puzzles/fifteen_test.go": "TestFifteenSeedSolvablePermutation",
-      "server/puzzles/sokoban_test.go": "TestSokobanEachLayoutSolvesAndReplays"
+      "server/puzzles/sokoban_test.go": "TestSokobanEachLayoutSolvesAndReplays",
+      "server/puzzles/hanoi_test.go": "TestHanoiMovesAndOptimalSolutions",
+      "server/puzzles/replay_test.go": "TestVerifyHanoiTranscript"
     },
-    "reviewed": "c27eb0937e796026facdaad79f3f18b5d044ad8745c492c6ec953f35480a899d"
+    "reviewed": "6fa4f47d8744e7162a19a060f24b9063852e48971fd37059b98ac57fecb6ceb3"
   }
 }
