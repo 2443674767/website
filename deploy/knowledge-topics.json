@@ -218,7 +218,9 @@
       "server/classic_countdown99.go",
       "frontend/3d/src/games/catalog/countdown99.json",
       "server/classic_thirtyone.go",
-      "frontend/3d/src/games/catalog/thirtyone.json"
+      "frontend/3d/src/games/catalog/thirtyone.json",
+      "server/classic_golfcards.go",
+      "frontend/3d/src/games/catalog/golfcards.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -236,8 +238,9 @@
       "server/classic_sevens_test.go": "TestSevensTable",
       "server/classic_president_test.go": "TestPresidentTable",
       "server/classic_countdown99_test.go": "TestCountdown99Table",
-      "server/classic_thirtyone_test.go": "TestThirtyoneTable"
+      "server/classic_thirtyone_test.go": "TestThirtyoneTable",
+      "server/classic_golfcards_test.go": "TestGolfcardsTable"
     },
-    "reviewed": "ce0f1342675fda4d9055237bfd625590c854636a50a1dd12881164cf9cdd5464"
+    "reviewed": "647714255b18ee7aa12d458787a67c0aadd4ca794cd901a367e2cd644a1afe7f"
   }
 }
