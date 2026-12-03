@@ -236,7 +236,9 @@
       "server/classic_bingonumbers.go",
       "frontend/3d/src/games/catalog/bingonumbers.json",
       "server/classic_halma.go",
-      "frontend/3d/src/games/catalog/halma.json"
+      "frontend/3d/src/games/catalog/halma.json",
+      "server/classic_ludo.go",
+      "frontend/3d/src/games/catalog/ludo.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -263,8 +265,9 @@
       "server/classic_shipdice_test.go": "TestClassicShipdiceAllSeats",
       "server/classic_higherlower_test.go": "TestClassicHigherlowerAllSeats",
       "server/classic_bingonumbers_test.go": "TestClassicBingonumbersAllSeats",
-      "server/classic_halma_test.go": "TestHalmaClassic"
+      "server/classic_halma_test.go": "TestHalmaClassic",
+      "server/classic_ludo_test.go": "TestLudoClassic"
     },
-    "reviewed": "f70dd4983b2fa6e8f50d5753be73b37e14906daff6ef76493c4388adde91e7a6"
+    "reviewed": "1bcd776fd2ada104983e0574bfd504faa2ff32c0b2b9a148ad0babd7faba12dc"
   }
 }
