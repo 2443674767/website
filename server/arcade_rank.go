@@ -9,6 +9,8 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+
+	"personalhub/server/puzzles"
 	"slices"
 	"strings"
 	"sync"
@@ -62,6 +64,9 @@ func rankRules(game string) (rankMode, string, bool) {
 		return rankMinimum, "个人最少步数，步数越少越好" + tie, true
 	case "tidecape":
 		return rankMinimum, "个人最快完赛时间（毫秒），时间越短越好" + tie, true
+	}
+	if puzzles.Factories[game] != nil {
+		return rankMaximum, "个人最高通关分，分数越高越好" + tie, true
 	}
 	if roomSeats(game) > 0 {
 		return rankPoints, "累计积分（胜 3、平 1、负 0）" + tie, true

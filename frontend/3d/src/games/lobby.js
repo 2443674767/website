@@ -4,10 +4,13 @@ import { partyGames, partyGroups } from './party.js'
 import { openTidecape } from './tidecape.js'
 import tidecapeCover from './tidecape-cover.webp'
 import { mountGomoku } from './gomoku.js'
+import { mountPuzzle, soloPuzzles } from './puzzle-page.js'
 import { mountSolo } from './solo.js'
 import { mountMultiplayer } from './multiplayer.js'
 
+const soloIds = ['tidecape', '2048', 'snake', 'memory', ...Object.keys(soloPuzzles)]
 const games = {
+    ...Object.fromEntries(Object.entries(soloPuzzles).map(([id, g]) => [id, [g.name, g.summary]])),
     ...Object.fromEntries(Object.entries(partyGames).map(([id, game]) => [id, [game.name, game.summary]])),
     tidecape: ['潮岬环线', '10 公里高山道具赛 · 单人或双人同屏'],
     gomoku: ['五子棋', '联网对弈 · 人机练习 · 同屏双人'],
@@ -20,6 +23,7 @@ const games = {
 }
 
 function preview(id) {
+    if (soloPuzzles[id]) return '<div class="party-art party-art-1"><b>' + soloPuzzles[id].icon + '</b></div>'
     if (partyGames[id]) {
         const group = partyGroups.findIndex(([, games]) => Object.hasOwn(games, id))
         return '<div class="party-art party-art-' + group + '"><b>' + partyGames[id].icon + '</b></div>'
@@ -76,15 +80,16 @@ function showLobby() {
             <a class="feature" href="#gomoku"><div class="feature-copy"><span class="feature-tag">双人联网</span><h2>五子棋</h2>
                 <p>约朋友来一局，看谁先连成五子。</p><span class="feature-cta">进入棋桌 <span>→</span></span></div>
                 <div class="feature-art" aria-hidden="true">${preview('gomoku')}</div></a>
+            <p class="library-count">联机游戏 ${multiplayer.length+1} 款 · 单机游戏 ${soloIds.length} 款</p>
             <label class="library-filter">查找游戏 <input type="search" placeholder="游戏名称或玩法" autocomplete="off"></label>
             <nav class="party-jump" aria-label="选择游戏分类">
-                ${['经典对局', ...partyGroups.map(([name]) => name), '本地游戏'].map((name, i) =>
+                ${['经典对局', ...partyGroups.map(([name]) => name), '单机游戏'].map((name, i) =>
                     '<button type="button" data-jump="' + i + '">' + name + '</button>').join('')}
             </nav>
             <h2 class="section-title" id="group-0">经典对局</h2>${cards(['connect4','reversi','dice'])}
             ${partyGroups.map(([name, entries], i) => '<h2 class="section-title" id="group-' + (i + 1) + '">' + name +
                 ' <small>2–6 人联机</small></h2>' + cards(Object.keys(entries))).join('')}
-            <h2 class="section-title" id="group-${partyGroups.length+1}">本地游戏</h2>${cards(['tidecape', '2048', 'snake', 'memory'])}
+            <h2 class="section-title" id="group-${partyGroups.length+1}">单机游戏 <small>独自游玩</small></h2>${cards(soloIds)}
         <p class="no-results" role="status" hidden>没有找到相符的游戏。</p>
         </section>`
     for (const button of app.querySelectorAll('[data-jump]')) {
@@ -160,6 +165,7 @@ function render(joinRoom = '') {
                 unmount = openTidecape(root)
             } else if (id === 'gomoku') unmount = mountGomoku(root, joinRoom)
             else if (multiplayer.includes(id)) unmount = mountMultiplayer(id, root, joinRoom)
+            else if (soloPuzzles[id]) unmount = mountPuzzle(id, root)
             else unmount = mountSolo(id, root)
         })
     } else {

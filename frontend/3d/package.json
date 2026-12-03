@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "predev": "node scripts/build-puzzles.mjs",
+    "prebuild": "node scripts/build-puzzles.mjs"
   },
   "devDependencies": {
     "vite": "^5.2.11",

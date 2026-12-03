@@ -146,3 +146,5 @@ tags
 # End of https://www.gitignore.io/api/vim,node,macos,visualstudiocode
 
 status/
+
+/src/games/generated-puzzles/

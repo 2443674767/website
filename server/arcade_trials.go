@@ -5,6 +5,8 @@ import (
 	"math/rand/v2"
 	"mime"
 	"net/http"
+
+	"personalhub/server/puzzles"
 	"sync"
 	"time"
 )
@@ -61,7 +63,11 @@ func (h *trialService) start(game, owner string, now time.Time) (trialReply, boo
 		}
 	case "tidecape":
 	default:
-		return out, false
+		if puzzles.Factories[game] == nil {
+			return out, false
+		}
+		t.seed = rand.Uint32()
+		out.Seed = &t.seed
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -136,14 +142,16 @@ func (h *trialService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var out trialReply
 	switch req.Action {
 	case "finish":
-		if t.game != "snake" && t.game != "2048" {
+		if t.game != "snake" && t.game != "2048" && puzzles.Factories[t.game] == nil {
 			fail(409, "挑战类型不匹配")
 			return
 		}
 		if !t.complete {
 			valid := false
 			value := 0
-			if t.game == "2048" {
+			if puzzles.Factories[t.game] != nil {
+				value, valid = puzzles.Verify(t.game, t.seed, req.Moves)
+			} else if t.game == "2048" {
 				value, valid = trialTiles(t.seed, req.Moves)
 			} else {
 				var minimum time.Duration
