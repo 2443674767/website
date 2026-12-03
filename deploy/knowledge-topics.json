@@ -199,7 +199,9 @@
       "server/party.go",
       "server/party_cards.go",
       "frontend/3d/src/games/party-cards.js",
-      "frontend/3d/src/games/party.js"
+      "frontend/3d/src/games/party.js",
+      "server/party_boards.go",
+      "frontend/3d/src/games/party-boards.js"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -208,8 +210,9 @@
       "server/arcade_rules_test.go": "TestArcadeReversiPassAndFinish",
       "frontend/3d/src/race/tidecape/session.test.js": "all four racers finish a timed lap",
       "server/party_cards_test.go": "TestCardPartyRoomsPlayPrivateHandsToFinish",
-      "server/party_test.go": "TestPartyRoomsSupportEveryTableSize"
+      "server/party_test.go": "TestPartyRoomsSupportEveryTableSize",
+      "server/party_boards_test.go": "TestBoxesRoundsAndDoubleCapture"
     },
-    "reviewed": "c58baa0f476e3867452b3563821f4cbc867f137fbd780a1b18a437f75d259ad9"
+    "reviewed": "f93dc2af314195e48745c94d58eedc47ff1b535b94798d52a3003b4abf82a053"
   }
 }

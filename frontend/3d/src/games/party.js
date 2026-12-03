@@ -1,8 +1,10 @@
 import { cardPartyGames } from './party-cards.js'
+import { boardPartyGames } from './party-boards.js'
 import './party.css'
 
 export const partyGroups = [
-    ['纸牌桌', cardPartyGames]
+    ['纸牌桌', cardPartyGames],
+    ['棋盘桌', boardPartyGames]
 ]
 export const partyGames = Object.assign({}, ...partyGroups.map(([, games]) => games))
 
