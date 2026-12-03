@@ -210,7 +210,9 @@
       "server/classic_blackjack.go",
       "frontend/3d/src/games/catalog/blackjack.json",
       "server/classic_warcards.go",
-      "frontend/3d/src/games/catalog/warcards.json"
+      "frontend/3d/src/games/catalog/warcards.json",
+      "server/classic_sevens.go",
+      "frontend/3d/src/games/catalog/sevens.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -224,8 +226,9 @@
       "server/party_numbers_test.go": "TestNumberBombRangePrivacyAndRounds",
       "server/classic_blackjack_test.go": "TestBlackjackTable",
       "server/classic_test.go": "checkClassic",
-      "server/classic_warcards_test.go": "TestWarcardsTable"
+      "server/classic_warcards_test.go": "TestWarcardsTable",
+      "server/classic_sevens_test.go": "TestSevensTable"
     },
-    "reviewed": "35b461cfd0aebee89fbab1d1d0b2c3df6b5ba38ad41d3cbf5c0f792ae143af87"
+    "reviewed": "332105c00855f9cd594527ae73a122c33641b4a7e10d47fbccc993f51262ab92"
   }
 }
