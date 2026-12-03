@@ -230,7 +230,9 @@
       "server/classic_chicago.go",
       "frontend/3d/src/games/catalog/chicago.json",
       "server/classic_shipdice.go",
-      "frontend/3d/src/games/catalog/shipdice.json"
+      "frontend/3d/src/games/catalog/shipdice.json",
+      "server/classic_higherlower.go",
+      "frontend/3d/src/games/catalog/higherlower.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -254,8 +256,9 @@
       "server/classic_yacht_test.go": "TestClassicYachtAllSeats",
       "server/classic_beetle_test.go": "TestClassicBeetleAllSeats",
       "server/classic_chicago_test.go": "TestClassicChicagoAllSeats",
-      "server/classic_shipdice_test.go": "TestClassicShipdiceAllSeats"
+      "server/classic_shipdice_test.go": "TestClassicShipdiceAllSeats",
+      "server/classic_higherlower_test.go": "TestClassicHigherlowerAllSeats"
     },
-    "reviewed": "c571fe4e5a70f402ba4e93c3d90b430e8cfb81bb4570025ce2322f1372016878"
+    "reviewed": "6274176bd78ad791a77827777591d95b813e2a9414e78334607703b2a5bc0621"
   }
 }
