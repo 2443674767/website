@@ -226,7 +226,9 @@
       "server/classic_yacht.go",
       "frontend/3d/src/games/catalog/yacht.json",
       "server/classic_beetle.go",
-      "frontend/3d/src/games/catalog/beetle.json"
+      "frontend/3d/src/games/catalog/beetle.json",
+      "server/classic_chicago.go",
+      "frontend/3d/src/games/catalog/chicago.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -248,8 +250,9 @@
       "server/classic_golfcards_test.go": "TestGolfcardsTable",
       "server/classic_farkle_test.go": "TestClassicFarkleAllSeats",
       "server/classic_yacht_test.go": "TestClassicYachtAllSeats",
-      "server/classic_beetle_test.go": "TestClassicBeetleAllSeats"
+      "server/classic_beetle_test.go": "TestClassicBeetleAllSeats",
+      "server/classic_chicago_test.go": "TestClassicChicagoAllSeats"
     },
-    "reviewed": "512eaa78faa2f4a9aa9b46b241ea67b23e6ac2ac0d74b375da08e36a8b1b25aa"
+    "reviewed": "0af76044c0aab52ebd1955f9d5dc243dc38d2120388b584bb0edd924e60c34e7"
   }
 }
