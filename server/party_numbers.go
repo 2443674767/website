@@ -14,7 +14,8 @@ func newNumberParty(game string, players int, _ *arcadePosition) partyModule {
 		}
 	case "nim":
 		return &nimParty{view: nimView{Heaps: [4]int{1, 3, 5, 7}}}
-
+	case "shutbox":
+		return &shutBox{view: boxView{Open: allBoxTiles}}
 	}
 	return nil
 }
@@ -98,4 +99,88 @@ func (n *nimParty) act(pos *arcadePosition, side int, req arcadeRequest) string 
 		pos.Turn = partyNext(side, len(pos.Scores))
 	}
 	return ""
+}
+
+const allBoxTiles = 1<<9 - 1
+
+type boxView struct {
+	Open int    `json:"open"` // Bit 0 is tile 1.
+	Dice [2]int `json:"dice"` // A zero second die denotes a single-die roll.
+	Last string `json:"last,omitempty"`
+}
+
+type shutBox struct{ view boxView }
+
+func (b *shutBox) snapshot(_ int) any { return b.view }
+
+func boxTileSum(mask int) int {
+	total := 0
+	for tile := 1; mask > 0; tile++ {
+		if mask&1 != 0 {
+			total += tile
+		}
+		mask >>= 1
+	}
+	return total
+}
+
+func (b *shutBox) act(pos *arcadePosition, side int, req arcadeRequest) string {
+	v := &b.view
+	switch req.Choice {
+	case "roll":
+		if v.Dice[0] != 0 {
+			return "请先根据点数关门"
+		}
+		dice := [2]int{rand.IntN(6) + 1, 0}
+		if v.Open>>6 != 0 {
+			dice[1] = rand.IntN(6) + 1
+		}
+		b.resolveRoll(pos, side, dice)
+	case "close":
+		if v.Dice[0] == 0 {
+			return "请先掷骰"
+		}
+		if req.X == nil || *req.X <= 0 || *req.X&v.Open != *req.X {
+			return "请选择尚未关闭的门牌"
+		}
+		points := v.Dice[0] + v.Dice[1]
+		if boxTileSum(*req.X) != points {
+			return fmt.Sprintf("所选门牌之和须为 %d", points)
+		}
+		v.Open &^= *req.X
+		v.Dice = [2]int{}
+		pos.Scores[side-1] += points
+		v.Last = fmt.Sprintf("玩家 %d 关门获得 %d 分。", side, points)
+		if v.Open == 0 {
+			v.Last = fmt.Sprintf("玩家 %d 关上了全部门牌，得到满分 45 分。", side)
+			b.finishSeat(pos, side)
+		}
+	default:
+		return "请选择掷骰或关门"
+	}
+	return ""
+}
+
+func (b *shutBox) resolveRoll(pos *arcadePosition, side int, dice [2]int) {
+	v := &b.view
+	v.Dice = dice
+	target := dice[0] + dice[1]
+	// Enumerate only subsets of the currently open tiles.
+	for mask := v.Open; mask != 0; mask = (mask - 1) & v.Open {
+		if boxTileSum(mask) == target {
+			return
+		}
+	}
+	v.Last = fmt.Sprintf("玩家 %d 掷出 %d 点，无门可关，本轮得 %d 分。", side, target, pos.Scores[side-1])
+	b.finishSeat(pos, side)
+}
+
+func (b *shutBox) finishSeat(pos *arcadePosition, side int) {
+	if side == len(pos.Scores) {
+		partyFinishScores(pos)
+		return
+	}
+	pos.Turn = side + 1
+	b.view.Open = allBoxTiles
+	b.view.Dice = [2]int{}
 }

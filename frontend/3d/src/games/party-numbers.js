@@ -83,6 +83,53 @@ function paintNim(stage, state, canMove, move) {
     panel.querySelector('.pn-note').textContent = v.last || ''
 }
 
+function paintBox(stage, state, canMove, move) {
+    const v = state?.detail || {}
+    const open = v.open ?? 511, [first, second] = v.dice || [0, 0]
+    const panel = surface(stage, 'box', `
+        <div class="pn-throw"><span class="pn-dice" aria-hidden="true"></span><strong></strong></div>
+        <div class="pn-tiles" role="group" aria-label="选择要关闭的门牌">` +
+        Array.from({ length: 9 }, (_, i) => '<button type="button">' + (i + 1) + '</button>').join('') +
+        `</div><div class="pn-actions"><button type="button" class="pn-primary pn-roll">掷骰</button>
+        <button type="button" class="pn-primary pn-close"></button></div><p class="pn-note"></p>`)
+    const key = [state?.room, state?.turn, open, first, second].join('/')
+    if (key !== panel.dataset.roll) {
+        panel.dataset.roll = key
+        panel.dataset.selected = '0'
+    }
+    const target = first + second
+    const buttons = Array.from(panel.querySelectorAll('.pn-tiles button'))
+    const roll = panel.querySelector('.pn-roll'), close = panel.querySelector('.pn-close')
+    const nextDice = open >> 6 ? '双骰' : '单骰'
+    const ended = state?.status === 'won' || state?.status === 'draw'
+    const faces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅']
+    panel.querySelector('.pn-dice').textContent = first ? [first, second].filter(Boolean).map(n => faces[n - 1]).join(' ') : '⚄'
+    panel.querySelector('.pn-throw strong').textContent = ended ? '本局已结束' : first ? '需关 ' + target + ' 点' : '本次掷' + nextDice
+    roll.textContent = '掷' + nextDice
+    roll.hidden = !!first || ended
+    roll.disabled = !canMove
+    roll.onclick = () => move({ choice: 'roll' })
+    close.hidden = !first || ended
+    close.onclick = () => move({ choice: 'close', x: Number(panel.dataset.selected) })
+    function selectTiles(mask) {
+        panel.dataset.selected = mask
+        let sum = 0
+        buttons.forEach((button, i) => {
+            const bit = 1 << i, available = !!(open & bit), selected = !!(mask & bit)
+            if (selected) sum += i + 1
+            button.dataset.open = available
+            button.setAttribute('aria-label', (i + 1) + ' 号门，' + (available ? '开' : '已关'))
+            button.setAttribute('aria-pressed', String(selected))
+            button.disabled = !canMove || !first || !available
+            button.onclick = () => selectTiles(Number(panel.dataset.selected) ^ bit)
+        })
+        close.textContent = '关门（' + sum + ' / ' + target + '）'
+        close.disabled = !canMove || sum !== target || !first
+    }
+    selectTiles(Number(panel.dataset.selected))
+    panel.querySelector('.pn-note').textContent = v.last || ''
+}
+
 export const numberPartyGames = {
     numberbomb: {
         name: '数字炸弹', summary: '轮流缩小范围，小心猜中炸弹。', icon: '💣',
@@ -93,5 +140,10 @@ export const numberPartyGames = {
         name: '取石子', summary: '看准四堆石子，留下最后一手。', icon: '🪨',
         rule: '四堆石子各有 1、3、5、7 颗。按座位顺序，每次从一堆取走至少 1 颗，也可以整堆取走。拿走桌上最后一颗石子的人获胜。',
         paint: paintNim,
+    },
+    shutbox: {
+        name: '数字关门', summary: '掷出点数，挑选门牌凑成总和。', icon: '🎲',
+        rule: '每人各玩一轮。从 1–9 号门全开起步，掷双骰后选择一组开着的门牌，使数字之和等于点数，关门后继续掷骰。7、8、9 号门全部关闭后改掷单骰。无组合可关或关完全部门牌时交棒。关掉的门牌数字之和就是得分，最高分获胜，同分并列最高则平局。',
+        paint: paintBox,
     }
 }

@@ -96,3 +96,64 @@ func TestNimRotatesAndLastStoneWins(t *testing.T) {
 		}
 	}
 }
+
+func TestShutBoxRejectsInvalidMovesAndScoresClosedTiles(t *testing.T) {
+	for players := 2; players <= 6; players++ {
+		p := numberTestPosition(players)
+		b := newNumberParty("shutbox", players, p).(*shutBox)
+		for seat := 1; seat <= players; seat++ {
+			if p.Turn != seat || b.view.Open != 511 {
+				t.Fatal("new seat", p, b.view)
+			}
+			if err := b.act(p, seat, arcadeRequest{Choice: "roll"}); err != "" {
+				t.Fatal(err)
+			}
+			if b.view.Dice[0] < 1 || b.view.Dice[0] > 6 || b.view.Dice[1] < 1 || b.view.Dice[1] > 6 {
+				t.Fatal("two dice expected", b.view)
+			}
+			b.view.Dice = [2]int{4, 5}
+			before := b.view
+			for _, bad := range []arcadeRequest{{Choice: "roll"}, numberAction("close", 0, 0), numberAction("close", 512, 0), numberAction("close", 1, 0)} {
+				if b.act(p, seat, bad) == "" || before != b.view || p.Scores[seat-1] != 0 {
+					t.Fatal("invalid close", bad, p, b.view)
+				}
+			}
+			if err := b.act(p, seat, numberAction("close", (1<<3)|(1<<4), 0)); err != "" || p.Scores[seat-1] != 9 || b.view.Open != 487 {
+				t.Fatal("closed 4+5", p, b.view, err)
+			}
+			b.view.Dice = [2]int{2, 2}
+			if b.act(p, seat, numberAction("close", 1<<3, 0)) == "" {
+				t.Fatal("closed tile reused")
+			}
+			b.view.Open = 1
+			b.view.Dice = [2]int{1, 0}
+			p.Scores[seat-1] = 44
+			if err := b.act(p, seat, numberAction("close", 1, 0)); err != "" || p.Scores[seat-1] != 45 {
+				t.Fatal("shut all tiles", p, b.view, err)
+			}
+		}
+		if p.Status != "draw" || p.Turn != 0 {
+			t.Fatal("tied seats", p)
+		}
+	}
+}
+
+func TestShutBoxSingleDieAndBlockedSeat(t *testing.T) {
+	p := numberTestPosition(2)
+	b := newNumberParty("shutbox", 2, p).(*shutBox)
+	b.view.Open = 63
+	if err := b.act(p, 1, arcadeRequest{Choice: "roll"}); err != "" || b.view.Dice[1] != 0 || b.view.Dice[0] < 1 || b.view.Dice[0] > 6 || p.Turn != 1 {
+		t.Fatal("single die", b.view, p, err)
+	}
+	b.view.Open = 1
+	b.resolveRoll(p, 1, [2]int{6, 0})
+	if p.Turn != 2 || b.view.Open != 511 || b.view.Dice != [2]int{} {
+		t.Fatal("blocked seat did not pass", b.view, p)
+	}
+	p.Scores = []int{44, 30}
+	b.view.Open = 1
+	b.resolveRoll(p, 2, [2]int{2, 0})
+	if p.Winner != 1 || p.Status != "won" {
+		t.Fatal("blocked final seat", b.view, p)
+	}
+}
