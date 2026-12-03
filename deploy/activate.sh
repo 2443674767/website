@@ -253,4 +253,16 @@ sed -i '/^SITE_VERSION=/d; /^NGINX_IMAGE=/d' .env
 printf 'SITE_VERSION=%s\n' "$v" >> .env
 rm -f "$write_lock"
 trap - ERR
+if [[ -s "releases/$v/release-note.json" ]]; then
+    # Verify the public version filter after writes reopen. Older releases have no note.
+    curl -fsS --retry 4 --retry-all-errors --max-time 8 --resolve zhangyuan.click:443:127.0.0.1 \
+        --get --data-urlencode "version=$v" --data "state=finished&limit=1" \
+        https://zhangyuan.click/chat/api/requirements | python3 -c '
+import json, sys
+page = json.load(sys.stdin)
+version = sys.argv[1]
+if version not in page["versions"] or not any(row["version"] == version and row["state"] == "finished" for row in page["items"]):
+    sys.exit("发布已激活，书架版本筛选未返回本次更新: " + version)
+' "$v"
+fi
 dc ps

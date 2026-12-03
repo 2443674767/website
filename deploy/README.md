@@ -4,7 +4,7 @@
 
 ## 发布新版本
 
-在项目根目录更新 `version`，为每次内容变更使用新版本。开发机需要 Node.js 22、Go 1.24 或兼容版本、Python 和 boto3。以下命令从包含 `deploy/` 的 Git 仓库根目录执行。SSH 脚本使用本地部署环境文件和已登记的服务器主机密钥。
+在项目根目录更新 `version`，并在 `deploy/release-note.json` 填写相同的版本号、面向访客的标题和功能说明。提交本次代码并同步到云端 Git。生产探测通过后，激活脚本将本版本写入需求书架；重复激活保留原书架编号。发布完成后核验 `/chat/api/requirements?state=finished&version=<版本>` 和书架页面。开发机需要 Node.js 22、Go 1.24 或兼容版本、Python 和 boto3。以下命令从包含 `deploy/` 的 Git 仓库根目录执行。SSH 脚本使用本地部署环境文件和已登记的服务器主机密钥。
 
 ```sh
 uv run --with boto3==1.44.17 python deploy/release.py

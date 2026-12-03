@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import CANNON from 'cannon'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { groupRequirements, requirementChatURL, requirementPage } from '../../blogClient.js'
+import { groupRequirements, requirementChatURL, requirementPage, requirementRefreshMs } from '../../blogClient.js'
 
 import { createRequirementLedger } from './RequirementLedger.js'
 
@@ -368,7 +368,7 @@ export default class RequirementShelf
     {
         if(this.panel || this.previewBusy || elapsed < this.nextRefresh || document.hidden) return
         this.previewBusy = true
-        this.nextRefresh = elapsed + 15000
+        this.nextRefresh = elapsed + requirementRefreshMs
         const generation = this.generation
         try
         {
@@ -378,7 +378,7 @@ export default class RequirementShelf
             this.latestVersions = versions
             this.display(items, null, versions)
         }
-        catch { this.nextRefresh = elapsed + 5000 }
+        catch { this.nextRefresh = elapsed + requirementRefreshMs }
         finally { this.previewBusy = false }
     }
 

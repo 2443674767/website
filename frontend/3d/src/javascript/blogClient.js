@@ -98,6 +98,8 @@ export const requirementChatURL = id => id ? '/chat/#development/' + id : '/chat
 
 export const requirementStates = { pending: '待确认', queued: '已确认·待领取', started: '开发中', finished: '已实现' }
 
+export const requirementRefreshMs = 5000
+
 export async function requirementPage(before = 0, {state, version} = {}, limit = 6)
 {
     const query = new URLSearchParams({ limit: String(limit) })

@@ -1,6 +1,6 @@
 import {
     blogNode as node, blogButton as button, RequirementCatalog, requirementPage,
-    requirementChatURL, requirementStates, groupRequirements
+    requirementChatURL, requirementRefreshMs, requirementStates, groupRequirements
 } from '../../blogClient.js'
 
 function chatLink(text, id, style)
@@ -184,6 +184,8 @@ export function createRequirementLedger(content, preferred, onPage)
 
     syncControls()
     run('load')
-    const timer = setInterval(() => { if(!document.hidden && retry.hidden) run('load') }, 10000)
+    const timer = setInterval(() => {
+        if(!document.hidden && (retry.hidden || retryAction === 'load')) run('load')
+    }, requirementRefreshMs)
     return { close() { closed = true; clearInterval(timer) } }
 }

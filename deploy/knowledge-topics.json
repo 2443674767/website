@@ -128,13 +128,17 @@
     "source": [
       "frontend/3d/src/javascript/World/Sections/RequirementShelf.js",
       "frontend/3d/src/javascript/blogClient.js",
-      "tcp_comm/internal/chat/ai_requirement_commands.go"
+      "tcp_comm/internal/chat/ai_requirement_commands.go",
+      "frontend/3d/src/javascript/World/Sections/RequirementLedger.js",
+      "deploy/release.py",
+      "deploy/activate.sh"
     ],
     "tests": {
       "frontend/3d/test/requirement-shelf.test.js": "version and state filters apply on both sides of a pagination boundary",
-      "tcp_comm/internal/chat/requirements_test.go": "TestRequirementShelfAndApproval"
+      "tcp_comm/internal/chat/requirements_test.go": "TestRequirementShelfAndApproval",
+      "deploy/test_release_note.py": "test_public_note_is_keyed_by_release_and_plain_text_is_quoted"
     },
-    "reviewed": "21d760b5d340ac95b762a67116406a7383badb19892a720649bb7d15f9f3b02a"
+    "reviewed": "6172d31eea9ec36e15a4fc7c75cf62e613e5d56335f977384627c6faa730d588"
   },
   "青湾环线": {
     "source": [

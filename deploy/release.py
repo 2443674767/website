@@ -189,12 +189,37 @@ def upload_stage(tmp, version, files, reuse):
             reuse = {}
 
 
+def shelf_release_sql(version, note):
+    if not isinstance(note, dict) or note.get("version") != version or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", version):
+        raise ValueError("deploy/release-note.json 必须对应本次发布版本")
+    fields = []
+    for key, limit in (("title", 160), ("result", 2000)):
+        value = note.get(key)
+        if not isinstance(value, str) or not value.strip() or len(value) > limit or not value.isprintable():
+            raise ValueError(f"版本说明 {key} 须为 1–{limit} 字的单行公开文字")
+        fields.append("'" + value.strip().replace("'", "''") + "'")
+    title, result = fields
+    return (
+        "SET LOCAL standard_conforming_strings = on;\n"
+        "INSERT INTO ai_requirements(archive_key,release_version,title,result,state)\n"
+        f"VALUES ('release:{version}','{version}',{title},{result},'finished')\n"
+        "ON CONFLICT (archive_key) DO NOTHING;"
+    )
+
+
 def stage(tmp, version):
     import boto3
     from botocore.config import Config
 
     import knowledge_release
 
+    note = json.loads((DEPLOY / "release-note.json").read_text())
+    history = (DEPLOY / "requirement-history.sql").read_text()
+    marker = "-- Insert the current public release note here."
+    if history.count(marker) != 1:
+        raise ValueError("Missing release note insertion point")
+    (tmp / "requirement-history.sql").write_text(history.replace(marker, shelf_release_sql(version, note)))
+    (tmp / "release-note.json").write_text(json.dumps(note, ensure_ascii=False))
     evidence = tmp / "knowledge.zip"
     knowledge_release.archive(ROOT, knowledge_release.load_topics(), version, evidence)
     dist = tmp / "dist"
@@ -243,7 +268,7 @@ def stage(tmp, version):
         tunnel.wait()
     (tmp / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False))
     scripts = ("activate.sh", "init-blog.sh", "init-blog-user.js", "init-services.sh")
-    configs = ("requirement-history.sql", "Dockerfile.api", "Dockerfile.service", "Dockerfile.nginx", "nginx.conf.template", "chat-security.conf")
+    configs = ("Dockerfile.api", "Dockerfile.service", "Dockerfile.nginx", "nginx.conf.template", "chat-security.conf")
     for name in (*configs, *scripts):
         (tmp / name).write_bytes((DEPLOY / name).read_bytes())
     (tmp / "blog-enabled").touch()
@@ -256,7 +281,7 @@ def stage(tmp, version):
     (tmp / "webmaster-inbox-enabled").touch()
     files = ["api", "content", "chat", "chat-web", "manifest.json", "blog-enabled",
              "blog-admin-enabled", "services-enabled", "world-enabled", "map-voice-enabled", "map-assistant-enabled", "world-ws-enabled",
-             "webmaster-inbox-enabled", *configs, *scripts]
+             "webmaster-inbox-enabled", "release-note.json", "requirement-history.sql", *configs, *scripts]
     # Recheck reviewed files after compilation and before transferring the release.
     knowledge_release.archive(ROOT, knowledge_release.load_topics(), version, tmp / "knowledge-check.zip")
     if evidence.read_bytes() != (tmp / "knowledge-check.zip").read_bytes():
