@@ -1,3 +1,4 @@
+import { attachCallMicrophone, openCallMicrophone } from './callMicrophone'
 import { chatPath } from './paths'
 
 const $ = (id) => document.getElementById(id)
@@ -358,8 +359,11 @@ export function setupMedia({
       $('enable-audio').hidden = true
     }
   }
+  let detachMicrophone
   function leaveVoice(notifyServer = true) {
     state.voiceEpoch++
+    detachMicrophone?.()
+    detachMicrophone = null
     stopCamera()
     videoSender = null
     remoteVideos.clear()
@@ -491,7 +495,7 @@ export function setupMedia({
     $('join-voice').textContent = '正在连接…'
     let pc
     try {
-      const mic = await getMicrophone()
+      const mic = await openCallMicrophone()
       if (epoch !== state.voiceEpoch) {
         releaseStream(mic)
         return
@@ -502,7 +506,7 @@ export function setupMedia({
       // expose an explicit playback button if the browser still blocks autoplay.
       pc = new window.RTCPeerConnection({ iceServers: [] })
       state.pc = pc
-      pc.addTransceiver(mic.getAudioTracks()[0], { direction: 'sendonly', streams: [mic] })
+      const uplink = pc.addTransceiver(mic.getAudioTracks()[0], { direction: 'sendonly', streams: [mic] })
       for (let i = 0; i < 4; i++) pc.addTransceiver('audio', { direction: 'recvonly' })
       const videoTransceiver = pc.addTransceiver('video', { direction: 'sendonly' })
       videoSender = videoTransceiver.sender
@@ -556,6 +560,8 @@ export function setupMedia({
       }
       await pc.setRemoteDescription(answer)
       if (epoch !== state.voiceEpoch) return
+      detachMicrophone = attachCallMicrophone($('call-microphone'), uplink.sender, mic,
+        stream => { state.mic = stream }, notice)
       state.joining = false
       voiceUI(true)
       $('mute-voice').textContent = '静音'

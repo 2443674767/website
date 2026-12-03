@@ -117,6 +117,7 @@ function submitOnEnter(event) {
           <button id="mute-voice" class="secondary" aria-label="静音麦克风">静音</button
           ><button id="leave-voice" class="danger" aria-label="退出群语音">退出语音</button>
         </div>
+        <div id="call-microphone" hidden></div>
         <div id="camera-controls" class="camera-controls" hidden>
           <button id="camera-toggle" class="secondary" aria-pressed="false">开启摄像头</button
           ><button id="camera-switch" class="secondary" disabled>切换镜头</button>

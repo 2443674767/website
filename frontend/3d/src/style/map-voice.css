@@ -80,3 +80,6 @@
 .map-voice-row :is(.map-voice-join,.map-voice-invite):enabled { background: var(--ui-blue); color: #fff; }
 .map-voice-row :is(.map-voice-join,.map-voice-invite):hover:enabled { background: var(--ui-blue-hover); }
 .map-voice-row .map-voice-leave { color: #a52e2f; background: #ffebec; }
+
+.map-voice-microphone label { display: grid; gap: 3px; }
+.map-voice-microphone meter { width: 100%; }

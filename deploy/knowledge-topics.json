@@ -65,12 +65,15 @@
     "source": [
       "tcp_comm/internal/chat/ai_harness.go",
       "tcp_comm/internal/chat/map_ai.go",
-      "server/world_memory.go"
+      "server/world_memory.go",
+      "frontend/3d/src/javascript/World/MapVoice.js",
+      "tcp_comm/frontend/src/callMicrophone.js"
     ],
     "tests": {
-      "tcp_comm/internal/chat/ai_memory_test.go": "TestPublicHarnessAcceptsOnlyWorldProvidedMemory"
+      "tcp_comm/internal/chat/ai_memory_test.go": "TestPublicHarnessAcceptsOnlyWorldProvidedMemory",
+      "tcp_comm/tests/voice-microphone.spec.js": "switching a silent desktop input restores outgoing audio during the same call"
     },
-    "reviewed": "17110ba5b6c14fa37a694e1f98d03bed91bc3507e558d7838b69c1008ff25c55"
+    "reviewed": "22335577ec773bc47bd9268c99148c3de30a707b9b815f96d30242eedbee18d9"
   },
   "站点与站长": {
     "source": [
@@ -95,13 +98,16 @@
     "source": [
       "frontend/3d/src/javascript/World/Sections/ChatSection.js",
       "tcp_comm/internal/chat/hub.go",
-      "tcp_comm/internal/chat/server.go"
+      "tcp_comm/internal/chat/server.go",
+      "tcp_comm/frontend/src/media.js",
+      "tcp_comm/frontend/src/callMicrophone.js"
     ],
     "tests": {
       "tcp_comm/internal/chat/online_count_test.go": "TestPublicOnlineCountDeduplicatesActiveSessions",
-      "frontend/3d/test/chat-terminal.test.js": "the chat terminal at the central plaza has an entrance and refreshes the online count"
+      "frontend/3d/test/chat-terminal.test.js": "the chat terminal at the central plaza has an entrance and refreshes the online count",
+      "tcp_comm/tests/voice-microphone.spec.js": "switching a silent desktop input restores outgoing audio during the same call"
     },
-    "reviewed": "da470d8896b059f4e79bb33fb66e5857970fd3e50616d668688053b1cafba9b9"
+    "reviewed": "27039ea244e89e0833a86bddd9238e28ce988106367c05854fdf79f67f6f8c78"
   },
   "长城与联系入口": {
     "source": [

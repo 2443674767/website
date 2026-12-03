@@ -1,4 +1,5 @@
 import '../../style/map-voice.css'
+import { attachCallMicrophone, openCallMicrophone } from '../../../../../tcp_comm/frontend/src/callMicrophone.js'
 
 const voiceAPI = '/chat/api/map'
 const channelAPI = '/api/world/channels'
@@ -143,7 +144,9 @@ export default class MapVoice
         this.target.setAttribute('aria-label', '选择要邀请的在线车友')
         this.invite = button('map-voice-invite', '邀请语音', () => this.inviteDriver())
         inviteRow.append(this.target, this.invite)
-        this.panel.append(header, this.channel, createForm, this.roster, controls, inviteRow)
+        this.microphone = element('div', 'map-voice-microphone')
+        this.microphone.hidden = true
+        this.panel.append(header, this.channel, createForm, this.roster, controls, this.microphone, inviteRow)
         this.panel.onkeydown = event => { if(event.key === 'Escape' && !event.isComposing) this.show(false) }
         this.alerts = element('div', 'map-voice-incoming')
         this.flash = element('p', 'map-voice-notice')
@@ -474,6 +477,7 @@ export default class MapVoice
                 call.pc.ontrack = call.pc.onconnectionstatechange = null
                 call.pc.close()
             }
+            call.detachMicrophone?.()
             release(call.mic)
             if(call.posted) closeServerCall(call)
         }
@@ -496,18 +500,12 @@ export default class MapVoice
         this.render()
         try
         {
-            const mic = await navigator.mediaDevices.getUserMedia({
-                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false
-            })
+            const mic = await openCallMicrophone()
             if(this.call !== call) { release(mic); return false }
             call.mic = mic
             const pc = call.pc = new RTCPeerConnection({ iceServers: [] })
             const track = mic.getAudioTracks()[0]
-            track.onended = () =>
-            {
-                if(this.call === call) { this.endCall(); this.notice('麦克风已断开，请重新加入语音') }
-            }
-            pc.addTransceiver(track, { direction: 'sendonly', streams: [mic] })
+            const uplink = pc.addTransceiver(track, { direction: 'sendonly', streams: [mic] })
             for(let i = 0; i < 4; i++) pc.addTransceiver('audio', { direction: 'recvonly' })
             pc.ontrack = ({ track }) =>
             {
@@ -560,6 +558,8 @@ export default class MapVoice
                 call.checkConnected()
             })
             if(this.call !== call) return false
+            call.detachMicrophone = attachCallMicrophone(this.microphone, uplink.sender, mic,
+                stream => { call.mic = stream; this.render() }, message => this.notice(message))
             call.joined = true
             this.render()
             return true
