@@ -238,7 +238,9 @@
       "server/classic_halma.go",
       "frontend/3d/src/games/catalog/halma.json",
       "server/classic_ludo.go",
-      "frontend/3d/src/games/catalog/ludo.json"
+      "frontend/3d/src/games/catalog/ludo.json",
+      "server/classic_battleships.go",
+      "frontend/3d/src/games/catalog/battleships.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -266,8 +268,9 @@
       "server/classic_higherlower_test.go": "TestClassicHigherlowerAllSeats",
       "server/classic_bingonumbers_test.go": "TestClassicBingonumbersAllSeats",
       "server/classic_halma_test.go": "TestHalmaClassic",
-      "server/classic_ludo_test.go": "TestLudoClassic"
+      "server/classic_ludo_test.go": "TestLudoClassic",
+      "server/classic_battleships_test.go": "TestBattleshipsClassic"
     },
-    "reviewed": "1bcd776fd2ada104983e0574bfd504faa2ff32c0b2b9a148ad0babd7faba12dc"
+    "reviewed": "65eb9069bc898a2e21cf4210f2f5d13743d51dd7667d0ce684945dd73f4ef54b"
   }
 }
