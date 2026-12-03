@@ -16,6 +16,7 @@ var partyFactories = map[string]partyFactory{
 	"oldmaid": newCardParty,
 	"gofish":  newCardParty,
 	"boxes":   newBoardParty,
+	"pairs":   newBoardParty,
 }
 
 func roomSeats(game string) int {

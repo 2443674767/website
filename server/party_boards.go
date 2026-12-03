@@ -1,11 +1,23 @@
 package main
 
-import ()
+import (
+	"math/rand/v2"
+	"time"
+)
 
 func newBoardParty(game string, _ int, _ *arcadePosition) partyModule {
 	switch game {
 	case "boxes":
 		return &boxBoard{}
+	case "pairs":
+		b := &pairBoard{first: -1}
+		for i := range b.deck {
+			b.deck[i] = i/2 + 1
+		}
+		rand.Shuffle(len(b.deck), func(i, j int) {
+			b.deck[i], b.deck[j] = b.deck[j], b.deck[i]
+		})
+		return b
 
 	}
 	return nil
@@ -53,5 +65,65 @@ func (b *boxBoard) act(pos *arcadePosition, side int, req arcadeRequest) string 
 	if total == 16 {
 		partyFinishScores(pos)
 	}
+	return ""
+}
+
+type pairBoard struct {
+	deck      [20]int
+	owners    [20]int
+	first     int
+	miss      [2]int
+	showUntil time.Time
+}
+
+type pairView struct {
+	Faces       [20]int `json:"faces"`
+	Owners      [20]int `json:"owners"`
+	ShowingMiss bool    `json:"showingMiss"`
+}
+
+func (b *pairBoard) snapshot(_ int) any {
+	v := pairView{Owners: b.owners, ShowingMiss: time.Now().Before(b.showUntil)}
+	for i, owner := range b.owners {
+		if owner > 0 || i == b.first || (v.ShowingMiss && (i == b.miss[0] || i == b.miss[1])) {
+			v.Faces[i] = b.deck[i]
+		}
+	}
+	return v
+}
+
+func (b *pairBoard) act(pos *arcadePosition, side int, req arcadeRequest) string {
+	if time.Now().Before(b.showUntil) {
+		return "请等这两张牌盖回去"
+	}
+	if req.X == nil || req.Y == nil || *req.X < 0 || *req.X >= 5 || *req.Y < 0 || *req.Y >= 4 {
+		return "请选择牌桌上的一张牌"
+	}
+	index := *req.Y*5 + *req.X
+	if b.owners[index] != 0 || index == b.first {
+		return "请选择另一张未翻开的牌"
+	}
+	if b.first < 0 {
+		b.first = index
+		return ""
+	}
+	first := b.first
+	b.first = -1
+	if b.deck[first] != b.deck[index] {
+		b.miss = [2]int{first, index}
+		// The room polls for changes, so the next player must leave this
+		// reveal visible long enough for the other seats to observe it.
+		b.showUntil = time.Now().Add(3 * time.Second)
+		pos.Turn = partyNext(side, len(pos.Scores))
+		return ""
+	}
+	b.owners[first], b.owners[index] = side, side
+	pos.Scores[side-1]++
+	for _, owner := range b.owners {
+		if owner == 0 {
+			return ""
+		}
+	}
+	partyFinishScores(pos)
 	return ""
 }

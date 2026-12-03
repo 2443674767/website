@@ -59,9 +59,44 @@ function paintBoxes(stage, state, canMove, move) {
     })
 }
 
+function paintPairs(stage, state, canMove, move) {
+    let grid = stage.querySelector('.pb-pairs')
+    if (!grid) {
+        grid = makeGrid(stage, '水果配对牌桌', 'pairs')
+        for (let i = 0; i < 20; i++) {
+            const button = element('button', 'pb-card')
+            button.append(element('span', 'pb-card-art'), element('small', 'pb-card-label'))
+            grid.append(button)
+        }
+        const note = element('p', 'pb-note')
+        note.setAttribute('role', 'status')
+        stage.append(note)
+    }
+    const { faces: visible, owners, showingMiss } = state.detail
+    visible.forEach((face, index) => {
+        const x = index % 5, y = Math.floor(index / 5)
+        const coord = gridCoord(x, y), side = owners[index]
+        const button = grid.children[index]
+        button.dataset.seat = side
+        button.classList.toggle('pb-faceup', !!face)
+        button.firstChild.textContent = face ? faces[face][0] : '✦'
+        button.lastChild.textContent = side ? 'P' + side : coord
+        const card = face ? faces[face][1] : '盖牌'
+        updateButton(button, coord + '，' + card + (side ? '，玩家 ' + side + ' 已配对' : ''), canMove && !showingMiss && !face, () => move({ x, y }))
+    })
+    const note = stage.querySelector('.pb-note')
+    const open = visible.some((face, i) => face && !owners[i])
+    note.textContent = showingMiss ? '两张图案不同，3 秒后盖牌。' : state.status !== 'playing' ? '所有水果都已配对。' :
+        '玩家 ' + state.turn + (open ? ' 正在选择第二张牌。' : ' 选择第一张牌。')
+}
+
 export const boardPartyGames = {
     boxes: {
         name: '点格棋', summary: '轮流连线，围出属于自己的方格。', icon: '⊞',
         rule: '点击两点之间的虚线。画出方格的最后一条边得 1 分，并继续行动。一笔可以同时圈下两格。16 格全部占满后，高分者胜。', paint: paintBoxes
+    },
+    pairs: {
+        name: '翻牌配对赛', summary: '记住水果的位置，抢先找到更多配对。', icon: '♧',
+        rule: '每回合翻开两张牌。相同的水果组成一对，得 1 分并继续翻牌。不同的水果展示 3 秒后盖回，再由下一位翻牌。10 对配完后，高分者胜。', paint: paintPairs
     }
 }

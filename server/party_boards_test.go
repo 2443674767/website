@@ -3,6 +3,7 @@ package main
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 func boardPosition(players int) *arcadePosition {
@@ -62,6 +63,63 @@ func TestBoxesRoundsAndDoubleCapture(t *testing.T) {
 		}
 		if !reflect.DeepEqual(totals, p.Scores) || p.Turn != 0 || (p.Status != "won" && p.Status != "draw") {
 			t.Fatalf("boxes completion: %+v, owners %v", p, totals)
+		}
+	}
+}
+
+func TestPairsPrivateFacesAndMissWindow(t *testing.T) {
+	for n := 2; n <= 6; n++ {
+		p := boardPosition(n)
+		g := newBoardParty("pairs", n, p).(*pairBoard)
+		indices := make(map[int][]int)
+		for i, face := range g.deck {
+			indices[face] = append(indices[face], i)
+		}
+		if len(indices) != 10 {
+			t.Fatalf("invalid deck: %v", indices)
+		}
+		for face, pair := range indices {
+			if face < 1 || face > 10 || len(pair) != 2 {
+				t.Fatalf("invalid pair: %v", indices)
+			}
+		}
+		first, different := indices[1][0], indices[2][0]
+		pick := func(index int) arcadeRequest { return boardPoint(index%5, index/5) }
+		for i := 0; i < n; i++ {
+			side := p.Turn
+			boardAction(t, p, g, pick(first))
+			view := g.snapshot(n).(pairView)
+			for k, face := range view.Faces {
+				if (k == first && face != 1) || (k != first && face != 0) {
+					t.Fatalf("leaked or missing face %v", view.Faces)
+				}
+			}
+			if g.act(p, side, pick(first)) == "" || p.Turn != side {
+				t.Fatal("duplicated card")
+			}
+			boardAction(t, p, g, pick(different))
+			view = g.snapshot(n).(pairView)
+			if p.Turn != (i+1)%n+1 || !view.ShowingMiss || view.Faces[first] != 1 || view.Faces[different] != 2 {
+				t.Fatalf("mismatch not visible to next player: %+v", view)
+			}
+			if g.act(p, p.Turn, pick(indices[3][0])) == "" {
+				t.Fatal("move erased the mismatch before others could see it")
+			}
+			g.showUntil = time.Now().Add(-time.Second)
+		}
+		for face := 1; face <= 10; face++ {
+			indicesForFace := indices[face]
+			boardAction(t, p, g, pick(indicesForFace[0]))
+			boardAction(t, p, g, pick(indicesForFace[1]))
+			if p.Scores[0] != face {
+				t.Fatalf("missing pair score: %v", p.Scores)
+			}
+			if face != 10 && (p.Turn != 1 || g.act(p, 1, pick(indicesForFace[0])) == "") {
+				t.Fatal("matched cards or retained turn invalid")
+			}
+		}
+		if p.Winner != 1 || p.Status != "won" {
+			t.Fatalf("pairs completion: %+v", p)
 		}
 	}
 }

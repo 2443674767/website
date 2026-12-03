@@ -213,6 +213,6 @@
       "server/party_test.go": "TestPartyRoomsSupportEveryTableSize",
       "server/party_boards_test.go": "TestBoxesRoundsAndDoubleCapture"
     },
-    "reviewed": "f93dc2af314195e48745c94d58eedc47ff1b535b94798d52a3003b4abf82a053"
+    "reviewed": "6e539873ad09a69cd52b37ae0347a0ffd0deebdb28ec60639ff9ba0873c5bdb8"
   }
 }
