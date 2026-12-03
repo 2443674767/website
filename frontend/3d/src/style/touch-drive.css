@@ -1,0 +1,33 @@
+.drive-pedal-surface,
+.drive-ring,
+.drive-thumb {
+    border: 1px solid rgb(255 255 255 / 76%);
+    box-shadow: 0 2px 8px rgb(21 39 64 / 16%), inset 0 0 0 1px rgb(37 55 80 / 12%);
+}
+
+.drive-pedal-surface {
+    border-radius: 20px;
+    background: rgb(40 56 76 / 76%);
+    transition: background-color 120ms, box-shadow 120ms;
+}
+
+.drive-ring {
+    background: rgb(216 227 239 / 42%);
+}
+
+.drive-thumb {
+    z-index: 1;
+    background: radial-gradient(at 38% 28%, #ffffff 0, #e5edf6 65%, #bdcbdb 100%);
+}
+
+.drive-pedal-surface.is-pressed {
+    background: #005fc7;
+}
+
+.drive-ring.is-pressed {
+    border-color: #1261b5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .drive-pedal-surface { transition: none; }
+}

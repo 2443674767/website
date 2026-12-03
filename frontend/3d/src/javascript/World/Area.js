@@ -1,3 +1,4 @@
+import { finish, labelFont, panel } from './sceneInterface.js'
 import * as THREE from 'three'
 import gsap from 'gsap'
 
@@ -6,6 +7,24 @@ import AreaFloorBorderGeometry from '../Geometries/AreaFloorBorderGeometry.js'
 import AreaFenceGeometry from '../Geometries/AreaFenceGeometry.js'
 import AreaFenceMaterial from '../Materials/AreaFence.js'
 import AreaFloorBordereMaterial from '../Materials/AreaFloorBorder.js'
+
+function interactionLabel(text, keycap = false)
+{
+    const canvas = document.createElement('canvas')
+    canvas.width = keycap ? 96 : 256
+    canvas.height = keycap ? 96 : 64
+    const ctx = canvas.getContext('2d')
+    panel(ctx, 2, 2, canvas.width - 4, canvas.height - 4, keycap ? 22 : 30, finish.silver)
+    panel(ctx, 5, 5, canvas.width - 10, canvas.height - 11, keycap ? 19 : 27, keycap ? finish.blue : finish.white)
+    ctx.fillStyle = keycap ? finish.white : finish.ink
+    ctx.font = labelFont(keycap ? 62 : 42)
+    ctx.textBaseline = 'middle'
+    ctx.textAlign = 'center'
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2)
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.colorSpace = THREE.SRGBColorSpace
+    return texture
+}
 
 export default class Area extends EventEmitter
 {
@@ -72,7 +91,7 @@ export default class Area extends EventEmitter
 
         this.floorBorder.geometry = new AreaFloorBorderGeometry(this.halfExtents.x * 2, this.halfExtents.y * 2, 0.25)
         this.floorBorder.material = new AreaFloorBordereMaterial()
-        this.floorBorder.material.uniforms.uColor.value = new THREE.Color(0xffffff)
+        this.floorBorder.material.uniforms.uColor.value = new THREE.Color(finish.blue)
         this.floorBorder.material.uniforms.uAlpha.value = 0.5
         this.floorBorder.material.uniforms.uLoadProgress.value = 1
         this.floorBorder.material.uniforms.uProgress.value = 1
@@ -126,11 +145,11 @@ export default class Area extends EventEmitter
         this.key.enter.size = 1.4
         this.key.enter.geometry = new THREE.PlaneGeometry(this.key.enter.size, this.key.enter.size / 4, 1, 1)
 
-        this.key.enter.texture = this.resources.items.areaEnterTexture
-        this.key.enter.texture.magFilter = THREE.NearestFilter
+        this.key.enter.texture = this.resources.items.interactLabelTexture ??= interactionLabel('互动')
+        this.key.enter.texture.magFilter = THREE.LinearFilter
         this.key.enter.texture.minFilter = THREE.LinearFilter
 
-        this.key.enter.material = new THREE.MeshBasicMaterial({ color: 0xffffff, alphaMap: this.key.enter.texture, transparent: true, opacity: 0, depthWrite: false })
+        this.key.enter.material = new THREE.MeshBasicMaterial({ map: this.key.enter.texture, transparent: true, opacity: 0, depthWrite: false })
 
         this.key.enter.mesh = new THREE.Mesh(this.key.enter.geometry, this.key.enter.material)
         this.key.enter.mesh.rotation.x = Math.PI * 0.5
@@ -144,11 +163,11 @@ export default class Area extends EventEmitter
         this.key.icon.size = 0.75
         this.key.icon.geometry = new THREE.PlaneGeometry(this.key.icon.size, this.key.icon.size, 1, 1)
 
-        this.key.icon.texture = this.resources.items.areaKeyEnterTexture
-        this.key.icon.texture.magFilter = THREE.NearestFilter
+        this.key.icon.texture = this.resources.items.interactKeyTexture ??= interactionLabel('E', true)
+        this.key.icon.texture.magFilter = THREE.LinearFilter
         this.key.icon.texture.minFilter = THREE.LinearFilter
 
-        this.key.icon.material = new THREE.MeshBasicMaterial({ color: 0xffffff, alphaMap: this.key.icon.texture, transparent: true, opacity: 0, depthWrite: false })
+        this.key.icon.material = new THREE.MeshBasicMaterial({ map: this.key.icon.texture, transparent: true, opacity: 0, depthWrite: false })
 
         this.key.icon.mesh = new THREE.Mesh(this.key.icon.geometry, this.key.icon.material)
         this.key.icon.mesh.rotation.x = Math.PI * 0.5
@@ -299,7 +318,9 @@ export default class Area extends EventEmitter
 
         window.addEventListener('keydown', (_event) =>
         {
-            if((_event.key === 'f' || _event.key === 'e' || _event.key === 'Enter') && this.isIn)
+            if(_event.repeat || _event.ctrlKey || _event.metaKey || _event.altKey || _event.isComposing ||
+                _event.target.closest?.('input, textarea, select, button, a, summary, [contenteditable], dialog')) return
+            if((_event.code === 'KeyF' || _event.code === 'KeyE' || _event.key === 'Enter') && this.isIn)
             {
                 this.interact()
             }

@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#181b20">
+<meta name="description" content="张源的 2026 技术回顾。通过三张技术图回顾智巡平台、仿真平台、实验室三维地图与 AI 协作开发。">
+<title>2026 技术回顾 · 张源</title>
+<style>
+    :root { color-scheme: dark; --ink: #181b20; --surface: #23272f; --text: #f4f0e7; --muted: #c3c6cb; --line: #3d424a; --highlight: #ffe080; --mono: "IBM Plex Mono", Menlo, ui-monospace, monospace; }
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 1.5rem; }
+    body { margin: 0; background: var(--ink); color: var(--text); font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.75; }
+    a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: .25em; }
+    a:hover { color: var(--highlight); }
+    a:focus-visible { outline: 2px solid var(--highlight); outline-offset: 5px; }
+    .wrap { width: min(100% - 3rem, 1180px); margin: auto; }
+    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding: 1rem 0; gap: 1rem; }
+    header span { font-weight: 750; }
+    header a { font-size: .86rem; color: var(--muted); }
+    .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem 2rem; align-items: center; padding: clamp(2.75rem, 7vw, 6rem) 0 2.75rem; }
+    .hero .era { margin: 0; color: var(--highlight); font: 650 clamp(5.3rem, 16vw, 12rem)/.95 var(--mono); letter-spacing: -.115em; margin-right: .1em; }
+    h1 { font-size: clamp(2.2rem, 6.2vw, 5.3rem); line-height: 1.08; margin: .7rem 0 1.2rem; letter-spacing: -.085em; }
+    .hero p { max-width: 37em; margin: 0; color: var(--muted); font-size: clamp(.98rem, 1.7vw, 1.15rem); }
+    nav { display: flex; gap: .5rem 1rem; flex-wrap: wrap; border-block: 1px solid var(--line); padding: .7rem 0; }
+    nav a { color: var(--muted); padding: .2rem 0; font-size: .88rem; }
+    .timeline { padding: clamp(2.25rem, 6vw, 4.5rem) 0; border-bottom: 1px solid var(--line); }
+    .timeline h2 { margin: 0 0 1.4rem; font-size: clamp(1.65rem, 4vw, 2.5rem); letter-spacing: -.045em; }
+    .halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .half { min-width: 0; background: var(--surface); padding: clamp(1rem, 3vw, 2rem); border-top: 3px solid var(--half-color); }
+    .half:first-child { --half-color: #a3e8c4; }
+    .half:last-child { --half-color: #ffe080; }
+    .half h3 { color: var(--half-color); margin: 0 0 .55rem; font-size: 1.3rem; }
+    .half p { margin: 0; color: var(--text); }
+    .half ol { list-style: none; margin: .9rem 0 0; padding: 0; }
+    .half li { border-top: 1px solid var(--line); color: var(--muted); padding: .65rem 0; font-size: .9rem; }
+    .half li strong { color: var(--text); }
+    .chapter { --accent: #a3e8c4; padding: clamp(2.25rem, 6vw, 4.5rem) 0; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(16rem, 1fr); gap: 1.6rem clamp(1.6rem, 4vw, 3rem); align-items: center; border-bottom: 1px solid var(--line); }
+    #simulation { --accent: #a8c8ff; }
+    #ai { --accent: #ffe080; }
+    .poster { margin: 0; aspect-ratio: 31 / 18; container-type: inline-size; position: relative; overflow: hidden; background: #20262a; border: 1px solid color-mix(in srgb, var(--accent) 38%, #20262a); }
+    #simulation .poster { background: #1e2735; }
+    #ai .poster { background: #2d2924; }
+    .poster svg { display: block; width: 100%; height: 100%; }
+    .poster-copy { position: absolute; inset: 7% 6.2% auto; pointer-events: none; }
+    .poster-copy .year { font: 600 2.3cqw/1.2 var(--mono); color: var(--accent); }
+    .poster-copy strong { display: block; margin-top: .09em; font-size: 5.8cqw; line-height: 1.08; letter-spacing: -.055em; }
+    .poster-copy small { display: block; font: 500 1.95cqw/1.45 var(--mono); margin-top: .55em; color: #e3e4df; }
+    .poster text { fill: currentColor; stroke: none; font-family: system-ui, "PingFang SC", sans-serif; }
+    .copy h2 { color: var(--accent); font-size: clamp(1.55rem, 3vw, 2rem); line-height: 1.2; margin: 0 0 1rem; letter-spacing: -.04em; }
+    .copy p { color: var(--muted); margin: 0 0 1rem; }
+    .copy ul { margin: 0; padding: 0; list-style: none; }
+    .copy li { padding: .65rem 0; border-top: 1px solid var(--line); color: var(--muted); font-size: .92rem; }
+    .copy li strong { color: var(--text); font-weight: 680; }
+    footer { padding: 1.25rem 0 3rem; color: var(--muted); max-width: 64em; font-size: .88rem; }
+    @media (max-width: 780px) { .chapter, .halves { grid-template-columns: 1fr; } }
+    @media (max-width: 560px) { .wrap { width: min(100% - 1.6rem, 1180px); } .hero { grid-template-columns: 1fr; } .hero .era { grid-row: 1; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><span>张源</span><a href="https://zhangyuan.click/">返回 3D 小站</a></header>
+<main>
+    <div class="hero">
+        <div><h1>技术回顾</h1><p>上半年从机器人、激光雷达、ROS 和自主导航入手。下半年把这些问题带进巡检、机械臂、隧道导航和仿真平台，也开始用 AI Agent 协同开发和验证。</p></div>
+        <p class="era" aria-label="2026 年">2026</p>
+    </div>
+    <nav aria-label="回顾目录"><a href="#timeline">年度时间线</a><a href="#robotics">智巡平台</a><a href="#simulation">仿真平台</a><a href="#ai">工程交付与 AI 协作</a><a href="#lab-map">实验室地图</a></nav>
+
+    <section class="timeline" id="timeline" aria-labelledby="timeline-title">
+        <h2 id="timeline-title">从感知入门到巡检落地</h2>
+        <div class="halves">
+            <article class="half">
+                <h3>2026 年上半年</h3>
+                <p>理解机器人怎样看见环境、建立地图、定位自己并走到目标。</p>
+                <ol>
+                    <li><strong>激光雷达与点云。</strong> 从连接雷达、确认数据发布出发，梳理原始回波、点云和地图之间的区别。</li>
+                    <li><strong>ROS 与容器环境。</strong> 对照 ROS 1 和 ROS 2 的话题与通信，从 Docker 里的雷达驱动和可视化工具搭起实验环境。</li>
+                    <li><strong>SLAM 与自主导航。</strong> 追问地图坐标系、定位与规划各自解决什么，理解导航目标里的位置、姿态和参考坐标系。</li>
+                    <li><strong>网页点云。</strong> 到六月底，开始比较 PCD 的网页渲染方案和前端点云工具，探索把机器人数据带进浏览器。</li>
+                </ol>
+            </article>
+            <article class="half">
+                <h3>2026 年下半年</h3>
+                <p>把定位、设备和任务放进同一套巡检流程，再用仿真和测试反复核对。</p>
+                <ol>
+                    <li><strong>机械狗智能巡检。</strong> 将地面航点、任务点和观测目标对应起来，探索从点云中选定位置，并换算云台需要的方向。</li>
+                    <li><strong>机械臂接入与控制。</strong> 梳理多型号接入、坐标变换和六维力传感器重力补偿，通过只读状态反馈做联调。</li>
+                    <li><strong>隧道导航。</strong> 针对狭长、重复结构下的定位困难，梳理点云、IMU、里程计和录包回放，用链路数据区分定位与通信问题。</li>
+                    <li><strong>巡检仿真平台。</strong> 将航线、实机位姿和任务点设备视角放进同一张图，并验证数据断线后的显示恢复。</li>
+                    <li><strong>AI Agent 与多智能体协作。</strong> 用 Git 工作树拆分前后端任务，显式约定输入、边界和验收，再通过构建、测试与浏览器实测汇合。</li>
+                </ol>
+            </article>
+        </div>
+    </section>
+
+    <section class="chapter" id="robotics" aria-labelledby="robotics-title">
+        <figure class="poster" aria-label="机器狗、点云、巡检航线与仿真视图的技术示意">
+            <div class="poster-copy" aria-hidden="true"><span class="year">2026</span><strong>智巡平台</strong><small>航线 · 任务点 · 设备联动</small></div>
+            <svg viewBox="0 0 1240 720" role="img" aria-label="用点云地图和遥测数据还原巡检航线，模型搭载机械臂">
+                <defs>
+                    <pattern id="map-grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#45524f" stroke-width="1"/></pattern>
+                </defs>
+                <path d="M30 275H1210V688H30Z" fill="url(#map-grid)" opacity=".65"/>
+                <g fill="none" stroke="#6a9785" stroke-width="2" opacity=".56">
+                    <path d="M0 608 202 493 440 478 574 385 843 390 1042 270 1240 255"/>
+                    <path d="M0 626 224 512 456 500 605 405 852 413 1080 299 1240 294"/>
+                    <path d="M0 654 245 536 474 515 626 425 890 438 1100 328 1240 326"/>
+                    <path d="M174 720 385 600 553 584 702 516 941 529 1218 391"/>
+                    <path d="M192 720 417 620 576 602 720 539 966 551 1240 423"/>
+                    <path d="M255 720 448 649 610 621 744 562 1006 575 1240 463"/>
+                </g>
+                <path d="M85 628 273 548 449 557 660 449 849 461 1072 361 1131 328" fill="none" stroke="#a3e8c4" stroke-width="5" stroke-dasharray="10 10"/>
+                <g fill="#20262a" stroke="#a3e8c4" stroke-width="4">
+                    <circle cx="85" cy="628" r="9"/><circle cx="273" cy="548" r="9"/><circle cx="449" cy="557" r="9"/>
+                    <circle cx="849" cy="461" r="9"/><circle cx="1072" cy="361" r="9"/><circle cx="1131" cy="328" r="9"/>
+                </g>
+                <g fill="none" stroke="#a3e8c4" stroke-width="3">
+                    <path d="M492 347 556 313 722 321 779 391 718 427 553 420Z" fill="#31483e"/>
+                    <path d="m549 363 174 10 56 18m-226 29-4-57-57-16m65-34-8 50m173-42 1 52-5 54"/>
+                    <path d="m500 381-54 20-37 57 24 21m118-68-55 60 31 44 31-6m159-93 48 58-21 54-33 5m62-150 51 51-12 56 24 5" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="m620 337-5-43 55-53 51 10 34 51m-73-55 40 70 52 16" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+                    <circle cx="621" cy="294" r="11" fill="#20262a"/><circle cx="670" cy="241" r="12" fill="#20262a"/><circle cx="722" cy="317" r="11" fill="#20262a"/>
+                    <path d="M470 338q-38-23-81 0m91-21q-49-37-104-3m113-19q-61-52-129-5" stroke-width="2" opacity=".85"/>
+                </g>
+                <g font-size="23" style="color:#d8f0e5"><text x="77" y="685">点云地图</text><text x="387" y="613">巡检航点</text><text x="923" y="511">位置与朝向</text></g>
+            </svg>
+        </figure>
+        <div class="copy">
+            <h2 id="robotics-title">智巡平台</h2>
+            <p>把现场的一次巡检拆成可配置、可观察的任务。操作员从地图上选航点和目标，平台把行走、到点作业与设备反馈放到同一条任务链上。</p>
+            <ul>
+                <li><strong>地图与航线。</strong> 在三维点云中区分地面导航点和设备观测点。以地图坐标、机身朝向为基准，换算云台指向。</li>
+                <li><strong>设备联动。</strong> 到站后关联该航点的设备与预置位，集中查看云台、机械臂和巡检任务的状态。</li>
+                <li><strong>现场复盘。</strong> 用 ROS bag 核对雷达、IMU、里程计与通信时序，区分定位偏差、网络延迟和显示滞后。</li>
+            </ul>
+        </div>
+    </section>
+
+    <section class="chapter" id="simulation" aria-labelledby="simulation-title">
+        <figure class="poster" aria-label="仿真平台中的三维场景与任务回放示意">
+            <div class="poster-copy" aria-hidden="true"><span class="year">2026</span><strong>仿真平台</strong><small>三维地图 · 实机位姿 · 任务回放</small></div>
+            <svg viewBox="0 0 1240 720" role="img" aria-label="把场景、航线和设备反馈放进一个仿真视图">
+                <defs><pattern id="sim-grid" width="44" height="44" patternUnits="userSpaceOnUse"><path d="M44 0H0V44" fill="none" stroke="#374660" stroke-width="1"/></pattern></defs>
+                <rect x="76" y="245" width="1088" height="405" rx="15" fill="#1a2532" stroke="#a8c8ff" stroke-width="3"/>
+                <path d="M76 302H1164M829 302V650" fill="none" stroke="#a8c8ff" stroke-width="3"/>
+                <circle cx="109" cy="274" r="6" fill="#a8c8ff"/><circle cx="129" cy="274" r="6" fill="#a8c8ff"/><circle cx="149" cy="274" r="6" fill="#a8c8ff"/>
+                <rect x="80" y="304" width="746" height="342" fill="url(#sim-grid)"/>
+                <g fill="#263a4c" stroke="#668399" stroke-width="3">
+                    <path d="m134 546 212-137 204 31 202-112 53 88-206 125-216-18-187 101z"/>
+                    <path d="m329 437 28-90 61-22 67 33-21 94z"/><path d="m535 470 57-100 84-19 49 30-69 100z"/>
+                </g>
+                <path d="m172 562 212-75 182 19 169-112" fill="none" stroke="#a8c8ff" stroke-width="6" stroke-dasharray="8 10"/>
+                <g fill="#1a2532" stroke="#a8c8ff" stroke-width="4"><circle cx="172" cy="562" r="11"/><circle cx="384" cy="487" r="11"/><circle cx="566" cy="506" r="11"/><circle cx="735" cy="394" r="11"/></g>
+                <path d="m544 537 36-21-15 45-9-17z" fill="#ffe080"/>
+                <g style="color:#eef6ff" font-size="28" font-weight="650">
+                    <text x="184" y="284">三维场景</text><text x="870" y="364">任务回放</text>
+                    <text x="870" y="455">位姿同步</text><text x="870" y="550">设备视角</text>
+                </g>
+                <g style="color:#a8c8ff" font-size="21">
+                    <text x="870" y="401">航线与任务进度</text><text x="870" y="492">位置、朝向和时间</text><text x="870" y="587">查看当前航点目标</text>
+                </g>
+                <path d="M869 423h248m-248 94h248" fill="none" stroke="#536784" stroke-width="2"/>
+            </svg>
+        </figure>
+        <div class="copy">
+            <h2 id="simulation-title">仿真平台</h2>
+            <p>把实验室三维场景、机械狗位置、规划航线和设备视角叠到一处。用同一张地图检查预设任务，也能对照实际运行的轨迹。</p>
+            <ul>
+                <li><strong>轨迹跟随。</strong> 将实时位置和朝向与航线上的航点对应，在浏览器中还原机器狗行进。</li>
+                <li><strong>任务视角。</strong> 到站时显示这一航点的目标设备与预置位，自动调整取景，便于同时核对多个观测目标。</li>
+                <li><strong>断线恢复。</strong> 在仿真前端验证数据中断与重连，等定位数据重新有效后平滑恢复，避免画面停住或瞬移。</li>
+            </ul>
+        </div>
+    </section>
+
+    <section class="chapter" id="ai" aria-labelledby="ai-title">
+        <figure class="poster" aria-label="两个 AI 开发分支经过检查后合并的流程图">
+            <div class="poster-copy" aria-hidden="true"><span class="year">2026</span><strong>工程交付与 AI 协作</strong><small>接口约定 · 独立开发 · 验证发布</small></div>
+            <svg viewBox="0 0 1240 720" role="img" aria-label="拆分任务，前后端分支分别开发和验证，最后合并并发布">
+                <defs><pattern id="ai-grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#564c3a" stroke-width="1"/></pattern></defs>
+                <path d="M30 255H1210V688H30Z" fill="url(#ai-grid)" opacity=".78"/>
+                <g fill="none" stroke="#ffe080" stroke-width="4">
+                    <path d="M86 465H1154" stroke-dasharray="7 10" opacity=".4"/>
+                    <path d="M92 465H235Q270 465 289 434L336 356Q351 330 382 330H748Q780 330 803 360L856 436Q876 465 907 465H1147"/>
+                    <path d="M235 465Q270 465 289 496L336 574Q351 600 382 600H748Q780 600 803 570L856 494Q876 465 907 465"/>
+                </g>
+                <g fill="#2d2924" stroke="#ffe080" stroke-width="4">
+                    <circle cx="131" cy="465" r="14"/><circle cx="412" cy="330" r="13"/><circle cx="681" cy="330" r="13"/>
+                    <circle cx="412" cy="600" r="13"/><circle cx="681" cy="600" r="13"/>
+                    <circle cx="939" cy="465" r="14"/><circle cx="1106" cy="465" r="14"/>
+                </g>
+                <g style="color:#fff0c5" text-anchor="middle" font-size="26" font-weight="650">
+                    <text x="131" y="424">拆分任务</text><text x="412" y="292">前端分支</text><text x="681" y="292">界面验证</text>
+                    <text x="412" y="658">后端分支</text><text x="681" y="658">接口测试</text>
+                    <text x="939" y="424">合并检查</text><text x="1106" y="424">预检发布</text>
+                </g>
+                <rect x="459" y="423" width="176" height="82" rx="11" fill="#2d2924" stroke="#ffe080" stroke-width="2"/>
+                <text x="547" y="476" style="color:#fff0c5" font-size="27" text-anchor="middle">Git worktree</text>
+            </svg>
+        </figure>
+        <div class="copy">
+            <h2 id="ai-title">工程交付与 AI 协作</h2>
+            <p>当多个 AI 在同一个项目上改代码，我用 Git 分支和工作树分开前后端任务，再把结果放进同一套验收流程。</p>
+            <ul>
+                <li><strong>先明确任务。</strong> 把提问里的目标、边界和验收方式写清，分别交给各自的工作树，避免在同一目录互相覆盖。</li>
+                <li><strong>明确交接。</strong> 先约定接口和样例，再让不同智能体并行处理前端、后端或验证。合并时检查边界上的数据和错误处理。</li>
+                <li><strong>服务与部署。</strong> 在局域网聊天工具中，用 Vue 3 和 Go 分开前后端，MongoDB 管理消息，MinIO 存放文件，用 Docker Compose 验证部署与升级。</li>
+                <li><strong>把修改变成证据。</strong> 构建、测试和浏览器实测都要能复现。3D 小站里，既要看模型能否显示，也要验证车辆通行、字块碰撞和画板跳转。</li>
+            </ul>
+        </div>
+    </section>
+    <section class="timeline" id="lab-map" aria-labelledby="lab-map-title">
+        <h2 id="lab-map-title">实验室仿真地图</h2>
+        <p>2026 展区最右侧的画框展示实验室三维地图，初始视角从斜上方看全景。驾车靠近画框后可点击「全屏查看」，用左键拖动旋转、右键拖动平移，或滚轮缩放。「重置视角」可恢复全景。</p>
+        <p><a href="https://zhangyuan.click/">前往 3D 展区</a></p>
+    </section>
+</main>
+<footer>截至 2026 年 12 月 2 日。内容来自可查阅的 2026 年技术提问和项目记录。图为示意，涵盖的问题包括实际实现和方案探索。</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,196 @@
+.map-overview,
+.map-overview-dialog {
+    color: var(--ui-label);
+    background: var(--ui-material);
+    border: 1px solid var(--ui-border);
+    font-family: inherit;
+}
+.map-overview {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    width: 174px;
+    padding: 0;
+    border-radius: 14px;
+    box-shadow: var(--ui-shadow);
+    backdrop-filter: var(--ui-material-filter);
+    overflow: hidden;
+    cursor: zoom-in;
+    pointer-events: auto;
+    text-align: start;
+}
+.map-overview:focus-visible,
+.map-overview-dialog button:focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 3px;
+}
+.map-overview:hover { border-color: var(--ui-blue); }
+.map-overview-caption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px;
+    min-height: 25px;
+    border-bottom: 1px solid var(--ui-border);
+    font-size: 12px;
+    gap: 4px;
+    white-space: nowrap;
+}
+.map-overview-online {
+    margin-left: auto;
+    color: var(--ui-secondary);
+    font: 600 11px/1.2 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.map-overview-expand {
+    position: relative;
+    width: 13px;
+    height: 13px;
+    overflow: hidden;
+    font-size: 0;
+    background: linear-gradient(var(--ui-blue), var(--ui-blue)) right top / 6px 1.5px no-repeat,
+                linear-gradient(var(--ui-blue), var(--ui-blue)) right top / 1.5px 6px no-repeat,
+                linear-gradient(var(--ui-blue), var(--ui-blue)) left bottom / 6px 1.5px no-repeat,
+                linear-gradient(var(--ui-blue), var(--ui-blue)) left bottom / 1.5px 6px no-repeat;
+}
+.map-overview-field {
+    position: relative;
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    isolation: isolate;
+    background: #e4edf1;
+}
+.map-overview-field canvas { display: block; width: 100%; height: 100%; touch-action: manipulation; }
+.map-overview .map-overview-field { height: 96px; }
+.map-overview-north {
+    position: absolute;
+    top: 4px;
+    right: 5px;
+    display: grid;
+    place-items: center;
+    gap: 1px;
+    color: #334961;
+    font-size: 9px;
+    font-weight: 650;
+    line-height: 1;
+    pointer-events: none;
+}
+.map-overview-name {
+    position: absolute;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: calc(100% - 4px);
+    padding: 2px 5px;
+    border-radius: 7px;
+    color: white;
+    background: var(--ui-dark);
+    font: 600 10px/1.4 system-ui, sans-serif;
+    white-space: nowrap;
+    pointer-events: none;
+}
+.map-overview-name[hidden] { display: none; }
+.map-overview-name::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--car-color);
+}
+.map-overview-north::before {
+    content: '';
+    width: 7px;
+    height: 8px;
+    background: linear-gradient(90deg, #405c7d 50%, #a0b5ce 50%);
+    clip-path: polygon(50% 0, 100% 100%, 50% 75%, 0 100%);
+}
+.map-overview-arrow {
+    --size: 12px;
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: calc(var(--size) / -2);
+    width: var(--size);
+    height: var(--size);
+    pointer-events: none;
+    filter: drop-shadow(0 0 1px #27364a);
+}
+.map-overview-arrow::before,
+.map-overview-arrow::after,
+.map-overview-self-key::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: white;
+    clip-path: polygon(100% 50%, 4% 3%, 20% 50%, 4% 97%);
+}
+.map-overview-arrow::after { inset: 1.8px; background: var(--ui-blue); }
+.map-overview-dialog {
+    margin: auto;
+    width: min(630px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    border-radius: 20px;
+    overflow: hidden;
+    background: var(--ui-panel);
+    box-shadow: var(--ui-modal-shadow);
+}
+.map-overview-dialog::backdrop { background: var(--ui-backdrop); }
+.map-overview-dialog header, .map-overview-dialog footer {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 8px 16px;
+}
+.map-overview-dialog header {
+    min-height: 49px;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--ui-border);
+}
+.map-overview-dialog h2 { font-size: 18px; }
+.map-overview-dialog .map-overview-online { font-size: 13px; }
+.map-overview-dialog .map-overview-name { font-size: 13px; padding: 3px 7px; }
+.map-overview-dialog canvas { cursor: crosshair; }
+.map-overview-dialog button {
+    display: grid;
+    place-content: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--ui-border);
+    border-radius: 7px;
+    background: var(--ui-inset);
+    color: var(--ui-blue);
+    font: 24px/1 system-ui, sans-serif;
+    cursor: pointer;
+}
+.map-overview-dialog .map-overview-field { height: min(61dvh, 490px); }
+.map-overview-dialog .map-overview-arrow { --size: 17px; }
+.map-overview-dialog .map-overview-north { top: 12px; right: 14px; font-size: 11px; }
+.map-overview-dialog .map-overview-north::before { width: 10px; height: 13px; }
+.map-overview-dialog footer { border-top: 1px solid var(--ui-border); font-size: 12px; }
+.map-overview-dialog footer a { color: var(--ui-blue); font-weight: 600; text-underline-offset: 3px; }
+.map-overview-dialog footer a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 3px; }
+.map-overview-dialog footer span { display: inline-flex; align-items: center; gap: 5px; }
+.map-overview-self-key::before { position: static; width: 13px; height: 13px; background: var(--ui-blue); }
+.map-overview-peer-key::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    border: 1px solid #45556b;
+    background: linear-gradient(90deg,#848ac4 50%,#ee785f 50%);
+    border-radius: 50%;
+}
+@media(max-width: 520px), (max-height: 500px) {
+    .map-overview { width: 135px; top: calc(100% + 6px); border-radius: 8px; }
+    .map-overview .map-overview-field { height: 66px; }
+    .map-overview-caption { min-height: 21px; padding: 2px 6px; font-size: 11px; }
+    .map-overview-online { font-size: 10px; }
+    .map-overview-expand { width: 11px; height: 11px; }
+    .site-header:has(.site-guide[open]) .map-overview { visibility: hidden; }
+}
+@media(max-height: 380px) {
+    .map-overview { width: 125px; }
+    .map-overview .map-overview-field { height: 46px; }
+}

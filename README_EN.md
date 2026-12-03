@@ -1,212 +1,25 @@
-# 🌐 Website
+# Zhang Yuan’s personal site
 
-Personal technical website built with **Go + Vue + MySQL**, integrating **3D modeling and visualization** for modern interactive web experiences.
+Drive through Zhang Yuan’s name in 3D, visit the GitHub and annual work boards and contact area, or knock down the bowling pins. The site uses the handle **zhangyuan** and the nickname **源大侠**. [Visit the site](https://zhangyuan.click/) · [中文](README.md)
 
-> Author: Yuan Zhang
-> Repository: Website
+## Run locally
 
----
+With Node.js 22 installed, start Vite and open the local URL it prints.
 
-# 📖 Project Introduction
-
-**Website** is a personal technical website designed to showcase projects, technical blogs, and interactive 3D content.
-
-The system is built using a **modern full-stack architecture**:
-
-* Backend: **Go**
-* Frontend: **Vue**
-* Database: **MySQL**
-* Visualization: **3D Models (GLB / WebGL)**
-
-The website integrates **3D modeling technology** to create a more immersive technical portfolio experience.
-
----
-
-# 🧱 System Architecture
-
-```
-Website
-│
-├── frontend (Vue)
-│   ├── UI Interface
-│   ├── Blog Display
-│   ├── 3D Model Rendering
-│   └── API Requests
-│
-├── backend (Go)
-│   ├── REST API
-│   ├── Authentication
-│   ├── Content Management
-│   └── Data Processing
-│
-└── database (MySQL)
-    ├── User
-    ├── Articles
-    ├── Projects
-    └── Media Resources
-```
-
----
-
-# 🚀 Tech Stack
-
-## Backend
-
-* Go
-* Gin / HTTP Framework
-* RESTful API
-* JWT Authentication
-
-## Frontend
-
-* Vue3
-* Vue Router
-* Axios
-* WebGL / Three.js (3D Rendering)
-
-## Database
-
-* MySQL
-* SQL schema design
-* Data persistence
-
-## 3D Visualization
-
-* Blender (3D modeling)
-* GLB / GLTF models
-* Web-based rendering
-
----
-
-# ✨ Features
-
-### Personal Technical Homepage
-
-* Project showcase
-* Technical introduction
-* Resume style presentation
-
-### Technical Blog
-
-* Article publishing
-* Markdown support
-* Category management
-
-### 3D Interactive Content
-
-* Web-based 3D models
-* Interactive visualization
-* Digital portfolio presentation
-
-### Backend API System
-
-* RESTful API design
-* Content management
-* Data persistence
-
----
-
-# 📂 Project Structure
-
-```
-Website
-├── backend
-│   ├── api
-│   ├── controller
-│   ├── service
-│   ├── model
-│   └── main.go
-│
-├── frontend
-│   ├── src
-│   ├── components
-│   ├── views
-│   └── assets
-│
-├── database
-│   └── schema.sql
-│
-└── README.md
-```
-
----
-
-# ⚙️ Installation
-
-## 1 Clone Repository
-
-```
-git clone https://github.com/2443674767/Website.git
-cd Website
-```
-
----
-
-## 2 Backend Setup (Go)
-
-```
-cd backend
-go mod tidy
-go run main.go
-```
-
----
-
-## 3 Frontend Setup (Vue)
-
-```
-cd frontend
-npm install
+```sh
+cd frontend/3d
+npm ci
 npm run dev
 ```
 
----
+Drive with the arrow keys or WASD, brake with Space, and press R to right the car. Touch devices provide a joystick and driving buttons. Run `npm run build` to create a production build in `dist/`.
 
-## 4 Database
+The frontend reads the public profile from `/api/site` and includes a local fallback. Vite proxies `/api/` to the public cloud API. Set `API_PROXY_TARGET=http://127.0.0.1:8080` to use a local backend.
 
-Create database:
+## Services and assets
 
-```
-CREATE DATABASE website;
-```
+- `frontend/3d/` contains the Three.js and Cannon.js scene, GLB assets under `static/models/`, and Blender source files under `resources/3d/`.
+- `server/` contains the Go 1.24 service. Configure `DATABASE_URL` and `ASSET_MANIFEST`, then run `go run .` in that directory. PostgreSQL stores the site profile and release manifest. The public endpoints are `/api/site`, `/api/assets`, and `/api/health`.
+- `deploy/` contains the Docker Compose stack, Nginx configuration, and release scripts. The project’s `version` file identifies each release. The client requests signed URLs from the Go API for each region. MinIO stores all models and associated textures, and Nginx forwards signed downloads.
 
-Import schema:
-
-```
-mysql -u root -p website < schema.sql
-```
-
----
-
-# 🌍 Live Website
-
-Personal Website:
-
-```
-https://zhangyuan.click
-```
-
----
-
-# 🧑‍💻 Author
-
-**Yuan Zhang**
-
-Software Engineer focused on:
-
-* Industrial Systems
-* Backend Architecture
-* IoT Platforms
-* Digital Twin Technology
-
-GitHub:
-
-```
-https://github.com/2443674767
-```
-
----
-
-# 📄 License
-
-This project is licensed under the **MIT License**.
+The original Folio 2019 scene is credited to Bruno Simon under the [MIT license](frontend/3d/license.md). The [Draco decoder notes](frontend/3d/static/draco/README.md) document its source and license.

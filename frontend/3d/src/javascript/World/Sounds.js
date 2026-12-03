@@ -21,6 +21,11 @@ export default class Sounds
         this.setSettings()
         this.setMasterVolume()
         this.setMute()
+    }
+
+    start()
+    {
+        this.started = true
         this.setEngine()
     }
 
@@ -250,6 +255,7 @@ export default class Sounds
         this.time.on('tick', () =>
         {
             let progress = Math.abs(this.engine.speed) * this.engine.speedMultiplier + Math.max(this.engine.acceleration, 0) * this.engine.accelerationMultiplier
+            if(!Number.isFinite(progress)) return
             progress = Math.min(Math.max(progress, 0), 1)
 
             this.engine.progress += (progress - this.engine.progress) * this.engine[progress > this.engine.progress ? 'progressEasingUp' : 'progressEasingDown']
@@ -296,7 +302,7 @@ export default class Sounds
 
         for(const _sound of _options.sounds)
         {
-            const sound = new Howl({ src: [_sound] })
+            const sound = new Howl({ src: [_sound], preload: false })
 
             item.sounds.push(sound)
         }
@@ -306,6 +312,7 @@ export default class Sounds
 
     play(_name, _velocity)
     {
+        if(!this.started || this.muted || document.hidden) return
         const item = this.items.find((_item) => _item.name === _name)
         const time = Date.now()
         const velocity = typeof _velocity === 'undefined' ? 0 : _velocity
@@ -325,6 +332,7 @@ export default class Sounds
             sound.rate(item.rateMin + Math.random() * rateAmplitude)
 
             // Play
+            if(sound.state() === 'unloaded') sound.load()
             sound.play()
 
             // Save last play time

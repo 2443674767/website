@@ -92,7 +92,7 @@ void main() {
     // gl_FragColor = vec4(vec3(worldNormal), 1.0);
     // gl_FragColor = vec4(outgoingLight, diffuseColor.a);
     // gl_FragColor = vec4(vec3(indirectStrength), diffuseColor.a);
-    gl_FragColor = vec4(mix(outgoingLight, uIndirectColor, indirectStrength), diffuseColor.a);
+    outgoingLight = mix(outgoingLight, uIndirectColor, indirectStrength);
     // Custom end
 
 	#include <opaque_fragment>

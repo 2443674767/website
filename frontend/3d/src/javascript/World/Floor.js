@@ -17,10 +17,10 @@ export default class Floor
 
         // Colors
         this.colors = {}
-        this.colors.topLeft = '#f5883c'
-        this.colors.topRight = '#ff9043'
-        this.colors.bottomRight = '#fccf92'
-        this.colors.bottomLeft = '#f5aa58'
+        this.colors.topLeft = '#d8e4ef'
+        this.colors.topRight = '#c9d9e8'
+        this.colors.bottomRight = '#f3f5f7'
+        this.colors.bottomLeft = '#e8ecf1'
 
         // Material
         this.material = new FloorMaterial()
@@ -45,6 +45,7 @@ export default class Floor
             ])
 
             this.backgroundTexture = new THREE.DataTexture(data, 2, 2)
+            this.backgroundTexture.colorSpace = THREE.SRGBColorSpace
             this.backgroundTexture.magFilter = THREE.LinearFilter
             this.backgroundTexture.needsUpdate = true
 

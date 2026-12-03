@@ -9,32 +9,26 @@ export default class Time extends EventEmitter
     {
         super()
 
-        this.start = Date.now()
+        this.start = performance.now()
         this.current = this.start
         this.elapsed = 0
         this.delta = 16
 
         this.tick = this.tick.bind(this)
-        this.tick()
+        this.ticker = window.requestAnimationFrame(this.tick)
     }
 
     /**
      * Tick
      */
-    tick()
+    tick(current)
     {
         this.ticker = window.requestAnimationFrame(this.tick)
 
-        const current = Date.now()
-
-        this.delta = current - this.current
+        if(current <= this.current) return
+        this.delta = Math.min(current - this.current, 60)
         this.elapsed = current - this.start
         this.current = current
-
-        if(this.delta > 60)
-        {
-            this.delta = 60
-        }
 
         this.trigger('tick')
     }

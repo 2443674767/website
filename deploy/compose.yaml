@@ -1,0 +1,191 @@
+name: zhangyuan
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: website
+      POSTGRES_DB: website
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U website -d website"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  minio:
+    image: ${MINIO_IMAGE:?}
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: website-store
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
+      MINIO_BROWSER: "off"
+      HOME: /tmp
+      GOMEMLIMIT: 380MiB
+    volumes: [minio-data:/data]
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:19000:9000"]
+    networks: [objects]
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
+    mem_limit: 550m
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: blog-root
+      MONGO_INITDB_ROOT_PASSWORD: ${BLOG_MONGO_ROOT_PASSWORD:-}
+      MONGO_INITDB_DATABASE: personal_hub_blog
+      BLOG_MONGO_PASSWORD: ${BLOG_MONGO_PASSWORD:-}
+    volumes:
+      - mongo-data:/data/db
+      - ./init-blog-user.js:/docker-entrypoint-initdb.d/10-blog-user.js:ro
+    networks: [blog]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "const blog = db.getSiblingDB(process.env.MONGO_INITDB_DATABASE); if (!blog.auth('website_blog', process.env.BLOG_MONGO_PASSWORD).ok || !blog.runCommand({ping: 1}).ok) quit(1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "24mb"]
+    mem_limit: 64m
+    networks: [world]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+  api:
+    image: zhangyuan-api:${SITE_VERSION:?}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://website_app:${APP_DB_PASSWORD:?}@postgres:5432/website?sslmode=disable
+      ASSET_MANIFEST: /release/manifest.json
+      WORLD_REDIS_ADDR: redis:6379
+      MAP_ASSISTANT_URL: http://chat:18084/api/map/assistant-answer
+      MINIO_ENDPOINT: http://minio:9000
+      MODEL_PUBLIC_ORIGIN: https://zhangyuan.click
+      MINIO_READER_ACCESS_KEY: website-model-reader
+      MINIO_READER_SECRET_KEY: ${MINIO_READER_SECRET_KEY:-}
+      BLOG_MONGO_URI: ${BLOG_MONGO_URI:-}
+      BLOG_MONGO_DATABASE: personal_hub_blog
+      BLOG_MONGO_USER: website_blog
+      BLOG_MONGO_PASSWORD: ${BLOG_MONGO_PASSWORD:-}
+      BLOG_ADMIN_USERNAME: ${BLOG_ADMIN_USERNAME:-zhangyuan}
+      BLOG_ADMIN_PASSWORD_HASH: ${BLOG_ADMIN_PASSWORD_HASH:-}
+      BLOG_ADMIN_TOKEN: ${BLOG_ADMIN_TOKEN:-}
+    volumes:
+      - ./releases/${SITE_VERSION}/manifest.json:/release/manifest.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    read_only: true
+    networks: [database, web, objects, blog, world]
+  content:
+    image: zhangyuan-content:${SITE_VERSION:?}
+    restart: unless-stopped
+    environment:
+      CONTENT_DATABASE_URL: postgres://website_content:${CONTENT_DB_PASSWORD:-}@postgres:5432/website_content?sslmode=disable
+      AI_CONTROL_URL: http://chat:18084
+      AI_CONTROL_TOKEN: ${AI_CONTROL_TOKEN:-}
+      BLOG_ADMIN_USERNAME: ${BLOG_ADMIN_USERNAME:-zhangyuan}
+      BLOG_ADMIN_PASSWORD_HASH: ${BLOG_ADMIN_PASSWORD_HASH:-}
+      BLOG_MONGO_URI: ${BLOG_MONGO_URI:-}
+      BLOG_MONGO_DATABASE: personal_hub_blog
+      BLOG_MONGO_USER: website_blog
+      BLOG_MONGO_PASSWORD: ${BLOG_MONGO_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    networks: [database, web, blog]
+  chat:
+    image: zhangyuan-chat:${SITE_VERSION:?}
+    restart: unless-stopped
+    environment:
+      SITE_VERSION: ${SITE_VERSION:?}
+      EDGE_HTTP: "1"
+      TRUSTED_PROXY_CIDR: 172.30.83.0/28
+      WEBMASTER_INBOX_TOKEN: ${WEBMASTER_INBOX_TOKEN:-}
+      AI_CONTROL_TOKEN: ${AI_CONTROL_TOKEN:-}
+      AI_MODEL_BASE_URL: ${AI_MODEL_BASE_URL:-http://172.30.83.1:18172/v1}
+      AI_MODEL_NAME: ${AI_MODEL_NAME:-site-requirements}
+      AI_MODEL_API_KEY: ${AI_MODEL_API_KEY:-}
+      LISTEN_ADDR: :18084
+      MAP_IDENTITY_URL: http://api:8080/api/world/identity
+      VOICE_HOST_IP: ${CHAT_PUBLIC_IP:-47.113.218.74}
+      VOICE_UDP_ADDR: :18087
+      VOICE_TCP_ADDR: :18085
+      DATABASE_URL: postgres://website_chat:${CHAT_DB_PASSWORD:-}@postgres:5432/website_chat?sslmode=disable
+      MINIO_ENDPOINT: minio:9000
+      MINIO_BUCKET: comm-tcp
+      MINIO_ACCESS_KEY: website-chat
+      MINIO_SECRET_KEY: ${CHAT_MINIO_SECRET_KEY:-}
+    ports:
+      - "18085:18085/tcp"
+      - "18087:18087/udp"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "/service", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      database: {}
+      objects: {}
+      chat_proxy:
+        aliases: [chat-edge]
+  nginx:
+    image: ${NGINX_IMAGE:-zhangyuan-nginx:${SITE_VERSION:?}}
+    restart: unless-stopped
+    environment:
+      SITE_VERSION: ${SITE_VERSION}
+      API_HOST: api
+      CONTENT_HOST: content
+      CHAT_HOST: chat-edge
+      NGINX_ENVSUBST_FILTER: ^(SITE_VERSION|API_HOST|CONTENT_HOST|CHAT_HOST)$$
+    ports:
+      - "${HTTP_BIND:-80}:80"
+      - "${HTTPS_BIND:-443}:443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/website-acme:/var/www/acme:ro
+      - ./migration-state:/run/site-migration:ro
+      - /var/www/html/work:/var/www/html/work:ro
+      - /var/www/html/status:/var/www/html/status:ro
+      - /var/www/html/prompt:/var/www/html/prompt:ro
+      - /var/www/html/ai:/var/www/html/ai:ro
+      - /var/www/html/my:/var/www/html/my:ro
+      - /var/www/html/happly:/var/www/html/happly:ro
+    networks: [web, objects, chat_proxy]
+networks:
+  database:
+    internal: true
+  blog:
+    internal: true
+  web: {}
+  world:
+    internal: true
+  chat_proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.83.0/28
+  objects: {}
+volumes:
+  postgres-data: {}
+  minio-data: {}
+  mongo-data: {}

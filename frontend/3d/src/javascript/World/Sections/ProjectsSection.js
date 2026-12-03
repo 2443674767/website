@@ -1,7 +1,37 @@
+import { finish } from '../sceneInterface.js'
 import * as THREE from 'three'
-import Project from './Project'
+import Project from './Project.js'
+import BoardViewer from './BoardViewer.js'
+import ExhibitPatrol from './ExhibitPatrol.js'
+import LabMapBoard from './LabMapBoard.js'
 import gsap from 'gsap'
-import { SITE_BASE_URL } from '../../config.js'
+
+function boardBezel(plane)
+{
+    plane.geometry.computeBoundingBox()
+    const { min, max } = plane.geometry.boundingBox
+    const pad = 0.048
+    const x = min.x - pad, y = min.z - pad, right = max.x + pad, top = max.z + pad
+    const shape = new THREE.Shape()
+    shape.moveTo(x + pad, y)
+    shape.lineTo(right - pad, y)
+    shape.quadraticCurveTo(right, y, right, y + pad)
+    shape.lineTo(right, top - pad)
+    shape.quadraticCurveTo(right, top, right - pad, top)
+    shape.lineTo(x + pad, top)
+    shape.quadraticCurveTo(x, top, x, top - pad)
+    shape.lineTo(x, y + pad)
+    shape.quadraticCurveTo(x, y, x + pad, y)
+    shape.holes.push(new THREE.Path([
+        new THREE.Vector2(min.x, min.z), new THREE.Vector2(min.x, max.z),
+        new THREE.Vector2(max.x, max.z), new THREE.Vector2(max.x, min.z)
+    ]))
+    const bezel = new THREE.Mesh(new THREE.ShapeGeometry(shape, 4),
+        new THREE.MeshBasicMaterial({ color: finish.silver, side: THREE.DoubleSide }))
+    bezel.rotation.x = Math.PI / 2
+    bezel.position.y = min.y - .008
+    return bezel
+}
 
 export default class ProjectsSection
 {
@@ -11,11 +41,14 @@ export default class ProjectsSection
         this.time = _options.time
         this.resources = _options.resources
         this.camera = _options.camera
+        this.renderer = _options.renderer
         this.passes = _options.passes
         this.objects = _options.objects
+        this.shadows = _options.shadows
         this.areas = _options.areas
         this.zones = _options.zones
         this.tiles = _options.tiles
+        this.roadSigns = _options.roadSigns
         this.debug = _options.debug
         this.x = _options.x
         this.y = _options.y
@@ -48,6 +81,20 @@ export default class ProjectsSection
         {
             this.add(_options)
         }
+        const annualExhibit = this.items[2]
+        const labBoard = annualExhibit.boards.items.at(-1)
+        labBoard.name = '实验室仿真地图'
+        labBoard.href = '/work/2026work.html#lab-map'
+        this.viewer = new BoardViewer(this.items, this.camera, this.time)
+        this.labMap = new LabMapBoard({
+            board: labBoard,
+            camera: this.camera,
+            renderer: this.renderer,
+            resources: this.resources,
+            time: this.time,
+            releaseDriving: () => _options.controls.releaseActions()
+        })
+        this.setPatrol(annualExhibit)
     }
 
     setGeometries()
@@ -64,21 +111,20 @@ export default class ProjectsSection
         this.resources.items.areaOpenTexture.magFilter = THREE.NearestFilter
         this.resources.items.areaOpenTexture.minFilter = THREE.LinearFilter
         this.meshes.boardPlane = this.resources.items.projectsBoardPlane.scene.children[0]
-        this.meshes.areaLabel = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.5), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: 0xffffff, alphaMap: this.resources.items.areaOpenTexture }))
+        this.meshes.boardBezel = boardBezel(this.meshes.boardPlane)
+        this.meshes.areaLabel = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.5), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: finish.blue, alphaMap: this.resources.items.areaOpenTexture }))
         this.meshes.areaLabel.matrixAutoUpdate = false
     }
 
     setList()
     {
-        // 完整地址：域名 + /work/2025work.html
-        const work2025Href = `${SITE_BASE_URL}/work/2025work.html`
-
         this.list = [
             {
                 name: 'My GitHub',
-                imageSources:
+                profileBoard: true,
+                boardImages:
                 [
-                    "./models/projects/threejsJourney/mygithub.webp"
+                    this.resources.items.projectsGitHubProfile
                 ],
                 floorTexture: this.resources.items.projectsHelloGitHubFloorTexture,
                 link:
@@ -102,16 +148,17 @@ export default class ProjectsSection
             },
             {
                 name: 'My Learning Way',
-                imageSources:
+                roadLabel: '2025 年度工作',
+                boardImages:
                 [
-                    "./models/projects/threejsJourney/slideZ_A.png",
-                    "./models/projects/threejsJourney/slideZ_B.png",
-                    "./models/projects/threejsJourney/slideZ_C.png"
+                    this.resources.items.projectsWorksAFloor,
+                    this.resources.items.projectsWorksBFloor,
+                    this.resources.items.projectsWorksCFloor
                 ],
                 floorTexture: this.resources.items.projectsWorksAFloorTexture,
                 link:
                 {
-                    href: work2025Href,
+                    href: 'https://zhangyuan.click/work/2025work.html',
                     x: - 4.8,
                     y: - 3.3,
                     halfExtents:
@@ -126,336 +173,37 @@ export default class ProjectsSection
                     { type: 'fwa', x: 5.6, y: 4.15 },
                     { type: 'cssda', x: 7.2, y: 4.15 }
                 ]
+            },
+            {
+                name: '2026 技术回顾',
+                roadLabel: '2026 技术回顾',
+                fullColor: true,
+                boardSpacing: 5.7,
+                boardImages: [
+                    this.resources.items.projects2026Robotics,
+                    this.resources.items.projects2026Simulation,
+                    this.resources.items.projects2026AI,
+                    this.resources.items.projectsLabMapPoster
+                ],
+                floorTexture: this.resources.items.projects2026FloorTexture,
+                floorIsMask: true,
+                link: {
+                    href: '/work/2026work.html',
+                    x: -5.15,
+                    y: -5.65,
+                    halfExtents: { x: 2.65, y: 1.35 }
+                }
             }
         ]
     }
-    // {
-    //     this.list = [
-    //         {
-    //             name: 'Three.js Journey',
-    //             imageSources:
-    //             [
-    //                 './models/projects/threejsJourney/slideA.webp',
-    //                 './models/projects/threejsJourney/slideB.webp',
-    //                 './models/projects/threejsJourney/slideC.webp',
-    //                 './models/projects/threejsJourney/slideD.webp'
-    //             ],
-    //             floorTexture: this.resources.items.projectsThreejsJourneyFloorTexture,
-    //             link:
-    //             {
-    //                 href: 'https://threejs-journey.com?c=p3',
-    //                 x: - 4.8,
-    //                 y: - 3,
-    //                 halfExtents:
-    //                 {
-    //                     x: 3.2,
-    //                     y: 1.5
-    //                 }
-    //             },
-    //             distinctions:
-    //             [
-    //                 { type: 'fwa', x: 3.95, y: 4.15 }
-    //             ]
-    //         },
-    //         {
-    //             name: 'Chartogne Taillet',
-    //             imageSources:
-    //             [
-    //                 './models/projects/chartogne/slideA.jpg',
-    //                 './models/projects/chartogne/slideB.jpg',
-    //                 './models/projects/chartogne/slideC.jpg'
-    //             ],
-    //             floorTexture: this.resources.items.projectsChartogneFloorTexture,
-    //             link:
-    //             {
-    //                 href: 'https://chartogne-taillet.com',
-    //                 x: - 4.8,
-    //                 y: - 3.3,
-    //                 halfExtents:
-    //                 {
-    //                     x: 3.2,
-    //                     y: 1.5
-    //                 }
-    //             },
-    //             distinctions:
-    //             [
-    //                 { type: 'awwwards', x: 3.95, y: 4.15 },
-    //                 { type: 'fwa', x: 5.6, y: 4.15 },
-    //                 { type: 'cssda', x: 7.2, y: 4.15 }
-    //             ]
-    //         },
-    //         {
-    //             name: 'Bonhomme | 10 ans',
-    //             imageSources:
-    //             [
-    //                 './models/projects/bonhomme10ans/slideA.webp',
-    //                 './models/projects/bonhomme10ans/slideB.webp',
-    //                 './models/projects/bonhomme10ans/slideC.webp',
-    //                 './models/projects/bonhomme10ans/slideD.webp'
-    //             ],
-    //             floorTexture: this.resources.items.projectsBonhomme10ansFloorTexture,
-    //             link:
-    //             {
-    //                 href: 'https://anniversary.bonhommeparis.com/',
-    //                 x: - 4.8,
-    //                 y: - 2,
-    //                 halfExtents:
-    //                 {
-    //                     x: 3.2,
-    //                     y: 1.5
-    //                 }
-    //             },
-    //             distinctions:
-    //             [
-    //                 { type: 'awwwards', x: 3.95, y: 4.15 },
-    //                 { type: 'fwa', x: 5.6, y: 4.15 },
-    //             ]
-    //         },
-    //         {
-    //             name: 'Luni.app',
-    //             imageSources:
-    //             [
-    //                 './models/projects/luni/slideA.webp',
-    //                 './models/projects/luni/slideB.webp',
-    //                 './models/projects/luni/slideC.webp',
-    //                 './models/projects/luni/slideD.webp'
-    //             ],
-    //             floorTexture: this.resources.items.projectsLuniFloorTexture,
-    //             link:
-    //             {
-    //                 href: 'https://luni.app',
-    //                 x: - 4.8,
-    //                 y: - 3,
-    //                 halfExtents:
-    //                 {
-    //                     x: 3.2,
-    //                     y: 1.5
-    //                 }
-    //             },
-    //             distinctions:
-    //             [
-    //                 { type: 'awwwards', x: 3.95, y: 4.15 },
-    //                 { type: 'fwa', x: 5.6, y: 4.15 },
-    //             ]
-    //         },
-    //         {
-    //             name: 'Madbox',
-    //             imageSources:
-    //             [
-    //                 './models/projects/madbox/slideA.jpg',
-    //                 './models/projects/madbox/slideB.jpg',
-    //                 './models/projects/madbox/slideC.jpg'
-    //             ],
-    //             floorTexture: this.resources.items.projectsMadboxFloorTexture,
-    //             link:
-    //             {
-    //                 href: 'https://madbox.io',
-    //                 x: - 4.8,
-    //                 y: - 4,
-    //                 halfExtents:
-    //                 {
-    //                     x: 3.2,
-    //                     y: 1.5
-    //                 }
-    //             },
-    //             distinctions:
-    //             [
-    //                 { type: 'awwwards', x: 3.95, y: 4.15 },
-    //                 { type: 'fwa', x: 5.6, y: 4.15 }
-    //             ]
-    //         },
-    //         {
-    //             name: 'Scout',
-    //             imageSources:
-    //             [
-    //                 './models/projects/scout/slideA.jpg',
-    //                 './models/projects/scout/slideB.jpg',
-    //                 './models/projects/scout/slideC.jpg'
-    //             ],
-    //             floorTexture: this.resources.items.projectsScoutFloorTexture,
-    //             link:
-    //             {
-    //                 href: 'https://fromscout.com',
-    //                 x: - 4.8,
-    //                 y: - 2,
-    //                 halfExtents:
-    //                 {
-    //                     x: 3.2,
-    //                     y: 1.5
-    //                 }
-    //             },
-    //             distinctions:
-    //             [
-    //             ]
-    //         },
-    //         // {
-    //         //     name: 'Zenly',
-    //         //     imageSources:
-    //         //     [
-    //         //         './models/projects/zenly/slideA.jpg',
-    //         //         './models/projects/zenly/slideB.jpg',
-    //         //         './models/projects/zenly/slideC.jpg'
-    //         //     ],
-    //         //     floorTexture: this.resources.items.projectsZenlyFloorTexture,
-    //         //     link:
-    //         //     {
-    //         //         href: 'https://zen.ly',
-    //         //         x: - 4.8,
-    //         //         y: - 4.2,
-    //         //         halfExtents:
-    //         //         {
-    //         //             x: 3.2,
-    //         //             y: 1.5
-    //         //         }
-    //         //     },
-    //         //     distinctions:
-    //         //     [
-    //         //         { type: 'awwwards', x: 3.95, y: 4.15 },
-    //         //         { type: 'fwa', x: 5.6, y: 4.15 },
-    //         //         { type: 'cssda', x: 7.2, y: 4.15 }
-    //         //     ]
-    //         // },
-    //         {
-    //             name: 'priorHoldings',
-    //             imageSources:
-    //             [
-    //                 './models/projects/priorHoldings/slideA.jpg',
-    //                 './models/projects/priorHoldings/slideB.jpg',
-    //                 './models/projects/priorHoldings/slideC.jpg'
-    //             ],
-    //             floorTexture: this.resources.items.projectsPriorHoldingsFloorTexture,
-    //             link:
-    //             {
-    //                 href: 'https://prior.co.jp/discover/',
-    //                 x: - 4.8,
-    //                 y: - 3,
-    //                 halfExtents:
-    //                 {
-    //                     x: 3.2,
-    //                     y: 1.5
-    //                 }
-    //             },
-    //             distinctions:
-    //             [
-    //                 { type: 'awwwards', x: 3.95, y: 4.15 },
-    //                 { type: 'fwa', x: 5.6, y: 4.15 },
-    //                 { type: 'cssda', x: 7.2, y: 4.15 }
-    //             ]
-    //         },
-    //         {
-    //             name: 'orano',
-    //             imageSources:
-    //             [
-    //                 './models/projects/orano/slideA.jpg',
-    //                 './models/projects/orano/slideB.jpg',
-    //                 './models/projects/orano/slideC.jpg'
-    //             ],
-    //             floorTexture: this.resources.items.projectsOranoFloorTexture,
-    //             link:
-    //             {
-    //                 href: 'https://orano.imm-g-prod.com/experience/innovation/en',
-    //                 x: - 4.8,
-    //                 y: - 3.4,
-    //                 halfExtents:
-    //                 {
-    //                     x: 3.2,
-    //                     y: 1.5
-    //                 }
-    //             },
-    //             distinctions:
-    //             [
-    //                 { type: 'awwwards', x: 3.95, y: 4.15 },
-    //                 { type: 'fwa', x: 5.6, y: 4.15 },
-    //                 { type: 'cssda', x: 7.2, y: 4.15 }
-    //             ]
-    //         },
-    //         {
-    //             name: 'citrixRedbull',
-    //             imageSources:
-    //             [
-    //                 './models/projects/citrixRedbull/slideA.jpg',
-    //                 './models/projects/citrixRedbull/slideB.jpg',
-    //                 './models/projects/citrixRedbull/slideC.jpg'
-    //             ],
-    //             floorTexture: this.resources.items.projectsCitrixRedbullFloorTexture,
-    //             link:
-    //             {
-    //                 href: 'https://thenewmobileworkforce.imm-g-prod.com/',
-    //                 x: - 4.8,
-    //                 y: - 4.4,
-    //                 halfExtents:
-    //                 {
-    //                     x: 3.2,
-    //                     y: 1.5
-    //                 }
-    //             },
-    //             distinctions:
-    //             [
-    //                 { type: 'awwwards', x: 3.95, y: 4.15 },
-    //                 { type: 'fwa', x: 5.6, y: 4.15 },
-    //                 { type: 'cssda', x: 7.2, y: 4.15 }
-    //             ]
-    //         },
-    //         // {
-    //         //     name: 'gleecChat',
-    //         //     imageSources:
-    //         //     [
-    //         //         './models/projects/gleecChat/slideA.jpg',
-    //         //         './models/projects/gleecChat/slideB.jpg',
-    //         //         './models/projects/gleecChat/slideC.jpg',
-    //         //         './models/projects/gleecChat/slideD.jpg'
-    //         //     ],
-    //         //     floorTexture: this.resources.items.projectsGleecChatFloorTexture,
-    //         //     link:
-    //         //     {
-    //         //         href: 'http://gleec.imm-g-prod.com',
-    //         //         x: - 4.8,
-    //         //         y: - 3.4,
-    //         //         halfExtents:
-    //         //         {
-    //         //             x: 3.2,
-    //         //             y: 1.5
-    //         //         }
-    //         //     },
-    //         //     distinctions:
-    //         //     [
-    //         //         { type: 'awwwards', x: 3.95, y: 4.15 },
-    //         //         { type: 'fwa', x: 5.6, y: 4.15 },
-    //         //         { type: 'cssda', x: 7.2, y: 4.15 }
-    //         //     ]
-    //         // },
-    //         // {
-    //         //     name: 'keppler',
-    //         //     imageSources:
-    //         //     [
-    //         //         './models/projects/keppler/slideA.jpg',
-    //         //         './models/projects/keppler/slideB.jpg',
-    //         //         './models/projects/keppler/slideC.jpg'
-    //         //     ],
-    //         //     floorTexture: this.resources.items.projectsKepplerFloorTexture,
-    //         //     link:
-    //         //     {
-    //         //         href: 'https://brunosimon.github.io/keppler/',
-    //         //         x: 2.75,
-    //         //         y: - 1.1,
-    //         //         halfExtents:
-    //         //         {
-    //         //             x: 3.2,
-    //         //             y: 1.5
-    //         //         }
-    //         //     },
-    //         //     distinctions: []
-    //         // }
-    //     ]
-    // }
-
     setZone()
     {
-        const totalWidth = this.list.length * (this.interDistance / 2)
+        const left = this.x - this.projectHalfWidth - 6
+        const right = this.x + (this.list.length - 1) * this.interDistance + this.projectHalfWidth + 5
 
         const zone = this.zones.add({
-            position: { x: this.x + totalWidth - this.projectHalfWidth - 6, y: this.y },
-            halfExtents: { x: totalWidth, y: 12 },
+            position: { x: (left + right) / 2, y: this.y },
+            halfExtents: { x: (right - left) / 2, y: 12 },
             data: { cameraAngle: 'projects' }
         })
 
@@ -471,6 +219,46 @@ export default class ProjectsSection
             this.camera.angle.set('default')
             gsap.to(this.passes.horizontalBlurPass.material.uniforms.uStrength.value, { x: this.passes.horizontalBlurPass.strength, duration: 2 })
             gsap.to(this.passes.verticalBlurPass.material.uniforms.uStrength.value, { y: this.passes.verticalBlurPass.strength, duration: 2 })
+        })
+    }
+
+    setPatrol(exhibit)
+    {
+        const toggle = document.querySelector('.patrol-toggle')
+        let loading = false
+        let retryAt = 0
+        this.time.on('tick', () =>
+        {
+            const { x, y } = this.camera.target
+            if(Math.hypot(x - exhibit.x, y - exhibit.y) > 23) return
+            if(this.patrol)
+            {
+                this.patrol.update(this.time.delta)
+                return
+            }
+            if(loading || this.time.elapsed < retryAt) return
+
+            loading = true
+            this.resources.loadGroup('projectPatrol').then(() =>
+            {
+                const items = this.resources.items
+                const autoplay = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                this.patrol = new ExhibitPatrol(items.projects2026Unitree.scene, exhibit.x, exhibit.y, items.matcapGrayTexture, autoplay)
+                this.container.add(this.patrol.container)
+                this.shadows.add(this.patrol.container, { sizeX: 2.75, sizeY: 1.45, offsetZ: 0, alpha: 0.55 })
+                const updateLabel = () => { toggle.textContent = this.patrol.running ? '暂停机械狗巡检' : '继续机械狗巡检' }
+                toggle.addEventListener('click', () =>
+                {
+                    this.patrol.running = !this.patrol.running
+                    updateLabel()
+                })
+                updateLabel()
+                toggle.hidden = false
+            }).catch(error =>
+            {
+                retryAt = this.time.elapsed + 5000
+                console.warn('2026 展区巡检模型加载失败', error)
+            }).finally(() => { loading = false })
         })
     }
 
@@ -506,6 +294,7 @@ export default class ProjectsSection
             const start = new THREE.Vector2(previousProject.x + this.projectHalfWidth, previousProject.y)
             const end = new THREE.Vector2(project.x - this.projectHalfWidth, project.y)
             const delta = end.clone().sub(start)
+            this.roadSigns.add(_options.roadLabel, start.x + 1, start.y - 2.2, delta)
             this.tiles.add({
                 start: start,
                 delta: delta

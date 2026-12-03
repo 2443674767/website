@@ -1,0 +1,24 @@
+.stream-status {
+    position: fixed;
+    z-index: 5;
+    bottom: max(1.5rem, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    padding: .55rem .95rem;
+    border-radius: 1rem;
+    background: var(--ui-dark);
+    box-shadow: 0 3px 12px #15233830;
+    backdrop-filter: var(--ui-material-filter);
+    color: white;
+    font: 500 .85rem/1.4 system-ui, sans-serif;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.stream-status:empty {
+    display: none;
+}
+
+.shared-cars-status {
+    bottom: max(4.25rem, calc(env(safe-area-inset-bottom) + 2.75rem));
+}

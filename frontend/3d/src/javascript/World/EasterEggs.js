@@ -18,8 +18,6 @@ export default class EasterEggs
         this.container.matrixAutoUpdate = false
 
         this.setKonamiCode()
-        this.setWigs()
-        // this.setEggs()
     }
 
     setKonamiCode()
@@ -38,45 +36,7 @@ export default class EasterEggs
         this.konamiCode.latestKeys = []
         this.konamiCode.count = 0
 
-        // Label
-        if(this.config.touch)
-        {
-            this.konamiCode.labelTexture = this.resources.items.konamiLabelTouchTexture
-        }
-        else
-        {
-            this.konamiCode.labelTexture = this.resources.items.konamiLabelTexture
-        }
-
-        this.konamiCode.labelTexture.magFilter = THREE.NearestFilter
-        this.konamiCode.labelTexture.minFilter = THREE.LinearFilter
-        this.konamiCode.label = new THREE.Mesh(new THREE.PlaneGeometry(8, 8 / 16), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: 0xffffff, alphaMap: this.konamiCode.labelTexture }))
-        this.konamiCode.label.position.x = this.konamiCode.x + 5
-        this.konamiCode.label.position.y = this.konamiCode.y
-        this.konamiCode.label.matrixAutoUpdate = false
-        this.konamiCode.label.updateMatrix()
-        this.container.add(this.konamiCode.label)
-
-        // Lemon option
-        this.konamiCode.lemonOption = {
-            base: this.resources.items.lemonBase.scene,
-            collision: this.resources.items.lemonCollision.scene,
-            offset: new THREE.Vector3(0, 0, 0),
-            rotation: new THREE.Euler(Math.PI * 0.5, - Math.PI * 0.3, 0),
-            duplicated: true,
-            shadow: { sizeX: 1.2, sizeY: 1.8, offsetZ: - 0.15, alpha: 0.35 },
-            mass: 0.5,
-            sleep: true,
-            soundName: 'woodHit'
-        }
-
-        // First lemon
-        this.objects.add({
-            ...this.konamiCode.lemonOption,
-            offset: new THREE.Vector3(this.konamiCode.x, this.konamiCode.y, 0.4)
-        })
-
-        this.konamiCode.testInput = (_input) =>
+        this.konamiCode.testInput = async (_input) =>
         {
             this.konamiCode.latestKeys.push(_input)
 
@@ -87,6 +47,16 @@ export default class EasterEggs
 
             if(this.konamiCode.sequence.toString() === this.konamiCode.latestKeys.toString())
             {
+                try
+                {
+                    await this.resources.loadGroup('konami')
+                }
+                catch(error)
+                {
+                    console.warn('彩蛋资源加载失败', error)
+                    return
+                }
+                this.setLemonOptions()
                 this.konamiCode.count++
 
                 for(let i = 0; i < Math.pow(3, this.konamiCode.count); i++)
@@ -102,13 +72,6 @@ export default class EasterEggs
                             rotation: new THREE.Euler(Math.random() * Math.PI * 2, Math.random() * Math.PI * 2, Math.random() * Math.PI * 2),
                             sleep: false
                         })
-                        // this.eggs.add({
-                        //     offset: new THREE.Vector3(x, y, 10),
-                        //     rotation: new THREE.Euler(Math.random() * Math.PI * 2, Math.random() * Math.PI * 2, Math.random() * Math.PI * 2),
-                        //     material: this.materials.shades.items.yellow,
-                        //     code: 'MjAyMWVnZ2N2b3V6ZXI=',
-                        //     sleep: false
-                        // })
                     }, i * 50)
                 }
             }
@@ -176,6 +139,51 @@ export default class EasterEggs
             }
         }
         window.addEventListener('touchstart', this.konamiCode.touch.touchstart)
+    }
+
+    setLemonOptions()
+    {
+        // Lemon option
+        this.konamiCode.lemonOption = {
+            base: this.resources.items.lemonBase.scene,
+            collision: this.resources.items.lemonCollision.scene,
+            offset: new THREE.Vector3(0, 0, 0),
+            rotation: new THREE.Euler(Math.PI * 0.5, - Math.PI * 0.3, 0),
+            duplicated: true,
+            shadow: { sizeX: 1.2, sizeY: 1.8, offsetZ: - 0.15, alpha: 0.35 },
+            mass: 0.5,
+            sleep: true,
+            soundName: 'woodHit'
+        }
+    }
+
+    setKonamiScenery()
+    {
+        this.setLemonOptions()
+        // Label
+        if(this.config.touch)
+        {
+            this.konamiCode.labelTexture = this.resources.items.konamiLabelTouchTexture
+        }
+        else
+        {
+            this.konamiCode.labelTexture = this.resources.items.konamiLabelTexture
+        }
+
+        this.konamiCode.labelTexture.magFilter = THREE.NearestFilter
+        this.konamiCode.labelTexture.minFilter = THREE.LinearFilter
+        this.konamiCode.label = new THREE.Mesh(new THREE.PlaneGeometry(8, 8 / 16), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: 0xffffff, alphaMap: this.konamiCode.labelTexture }))
+        this.konamiCode.label.position.x = this.konamiCode.x + 5
+        this.konamiCode.label.position.y = this.konamiCode.y
+        this.konamiCode.label.matrixAutoUpdate = false
+        this.konamiCode.label.updateMatrix()
+        this.container.add(this.konamiCode.label)
+
+        // First lemon
+        this.objects.add({
+            ...this.konamiCode.lemonOption,
+            offset: new THREE.Vector3(this.konamiCode.x, this.konamiCode.y, 0.4)
+        })
     }
 
     setWigs()
@@ -256,12 +264,6 @@ export default class EasterEggs
                 _mesh.material = randomMaterial
             }
 
-            // this.eggs.add({
-            //     offset: new THREE.Vector3(0, 80, 10),
-            //     material: this.materials.shades.items.metal,
-            //     code: 'MjAyMWVnZ2F6ZW9jYmI=',
-            //     sleep: false
-            // })
         }
 
         // Area
@@ -280,106 +282,5 @@ export default class EasterEggs
         this.wigs.areaLabel.matrixAutoUpdate = false
         this.wigs.areaLabel.updateMatrix()
         this.container.add(this.wigs.areaLabel)
-    }
-
-    setEggs()
-    {
-        this.eggs = {}
-        this.eggs.items = []
-
-        // Console
-        console.log('🥚 2021eggbvpoabe')
-
-        // Base eggs options
-        const eggOptions = [
-            {
-                offset: new THREE.Vector3(- 29.80, - 18.94, 0.5),
-                material: this.materials.shades.items.emeraldGreen,
-                code: 'MjAyMWVnZ2Fvem5kZXo='
-            },
-            {
-                offset: new THREE.Vector3(103.91, 128.56, 0.5),
-                material: this.materials.shades.items.red,
-                code: 'MjAyMWVnZ3Fxc3ZwcG8='
-            },
-            {
-                offset: new THREE.Vector3(39.68, -23.67, 0.5),
-                material: this.materials.shades.items.purple,
-                code: 'MjAyMWVnZ212b2Focnc='
-            },
-            {
-                offset: new THREE.Vector3(107.62, -155.75, 0.5),
-                material: this.materials.shades.items.blue,
-                code: 'MjAyMWVnZ2N1ZHBhaW4='
-            },
-        ]
-
-        this.eggs.add = (_options) =>
-        {
-            const egg = {}
-            egg.found = false
-            egg.code = _options.code
-
-            // Create object
-            egg.object = this.objects.add({
-                base: this.resources.items.eggBase.scene,
-                collision: this.resources.items.eggCollision.scene,
-                duplicated: true,
-                shadow: { sizeX: 1.2, sizeY: 1.8, offsetZ: - 0.15, alpha: 0.35 },
-                mass: 0.5,
-                sleep: typeof _options.sleep !== 'undefined' ? _options.sleep : true,
-                soundName: 'woodHit',
-                offset: _options.offset,
-                rotation: typeof _options.sleep !== 'undefined' ? _options.rotation : new THREE.Euler(0, 0, 0)
-            })
-
-            // Change material
-            egg.object.container.children[0].material = _options.material
-
-            // Collision callback
-            egg.collisionCallback = (_event) =>
-            {
-                // Collision with car
-                if(_event.body === this.physics.car.chassis.body && !egg.found)
-                {
-                    egg.found = true
-
-                    // egg.object.collision.body.removeEventListener('collide', egg.collisionCallback)
-
-                    const code = atob(egg.code)
-
-                    window.setTimeout(() =>
-                    {
-                        if(window.confirm(`
-You find an egg!
-Here is your code for a 30% discount on https://threejs-journey.xyz
-${code}
-
-Would you like to go on the subscription page?
-                        `))
-                        {
-                            window.open(`https://threejs-journey.xyz/subscribe/${code}`, '_blank')
-                        }
-
-                        window.setTimeout(() =>
-                        {
-                            egg.found = false
-                        }, 1000)
-                    }, 600)
-                }
-            }
-
-            // Listen to collide event
-            egg.object.collision.body.addEventListener('collide', egg.collisionCallback)
-
-            // Save
-            this.eggs.items.push(egg)
-        }
-
-        // Create base eggs
-        for(const _eggOption of eggOptions)
-        {
-            this.eggs.add(_eggOption)
-        }
     }
 }

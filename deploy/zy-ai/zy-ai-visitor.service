@@ -1,0 +1,17 @@
+[Unit]
+Description=FRP visitor for the zy-ai model
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+LoadCredential=visitor.toml:/etc/zy-ai/visitor.toml
+ExecStart=/opt/zy-ai/frpc -c ${CREDENTIALS_DIRECTORY}/visitor.toml
+Restart=always
+RestartSec=4
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

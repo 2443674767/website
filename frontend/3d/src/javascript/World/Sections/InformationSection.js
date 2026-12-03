@@ -1,4 +1,6 @@
+import { finish, labelFont, panel } from '../sceneInterface.js'
 import * as THREE from 'three'
+import createCourtyardDecorations from './courtyardDecorations.js'
 
 export default class InformationSection
 {
@@ -13,15 +15,14 @@ export default class InformationSection
         this.debug = _options.debug
         this.x = _options.x
         this.y = _options.y
+        this.exhibit = this.resources.items.informationStaticBase.parser.json.asset.extras?.contactExhibit
 
         // Set up
         this.container = new THREE.Object3D()
         this.container.matrixAutoUpdate = false
 
         this.setStatic()
-        this.setBaguettes()
         this.setLinks()
-        this.setActivities()
         this.setTiles()
     }
 
@@ -34,49 +35,46 @@ export default class InformationSection
             offset: new THREE.Vector3(this.x, this.y, 0),
             mass: 0
         })
+
+        if(this.exhibit?.gates?.length)
+        {
+            this.objects.add({
+                ...createCourtyardDecorations(this.exhibit.gates),
+                offset: new THREE.Vector3(this.x, this.y, 0),
+                mass: 0
+            })
+        }
     }
 
-    setBaguettes()
+    makeLabel(text, active)
     {
-        this.baguettes = {}
-
-        this.baguettes.x = - 4
-        this.baguettes.y = 6
-
-        this.baguettes.a = this.objects.add({
-            base: this.resources.items.informationBaguetteBase.scene,
-            collision: this.resources.items.informationBaguetteCollision.scene,
-            offset: new THREE.Vector3(this.x + this.baguettes.x - 0.56, this.y + this.baguettes.y - 0.666, 0.2),
-            rotation: new THREE.Euler(0, 0, - Math.PI * 37 / 180),
-            duplicated: true,
-            shadow: { sizeX: 0.6, sizeY: 3.5, offsetZ: - 0.15, alpha: 0.35 },
-            mass: 1.5,
-            // soundName: 'woodHit'
-        })
-
-        this.baguettes.b = this.objects.add({
-            base: this.resources.items.informationBaguetteBase.scene,
-            collision: this.resources.items.informationBaguetteCollision.scene,
-            offset: new THREE.Vector3(this.x + this.baguettes.x - 0.8, this.y + this.baguettes.y - 2, 0.5),
-            rotation: new THREE.Euler(0, - 0.5, Math.PI * 60 / 180),
-            duplicated: true,
-            shadow: { sizeX: 0.6, sizeY: 3.5, offsetZ: - 0.15, alpha: 0.35 },
-            mass: 1.5,
-            sleep: false,
-            // soundName: 'woodHit'
-        })
+        const canvas = document.createElement('canvas')
+        canvas.width = 256
+        canvas.height = 64
+        const ctx = canvas.getContext('2d')
+        panel(ctx, 20, 2, 216, 60, 30, finish.edge)
+        panel(ctx, 22, 4, 212, 56, 28, active ? finish.white : finish.fog)
+        ctx.fillStyle = active ? finish.blue : finish.secondary
+        ctx.font = labelFont(38)
+        ctx.textBaseline = 'middle'
+        ctx.textAlign = 'center'
+        ctx.fillText(text, 128, 32)
+        const texture = new THREE.CanvasTexture(canvas)
+        texture.colorSpace = THREE.SRGBColorSpace
+        return texture
     }
 
     setLinks()
     {
         // Set up
         this.links = {}
-        this.links.x = 1.95
-        this.links.y = - 1.5
+        // Model-space positions are shared with the ten-slot courtyard.
+        this.links.x = this.exhibit?.firstX ?? 1.95
+        this.links.y = this.exhibit?.interactionY ?? -1.5
         this.links.halfExtents = {}
         this.links.halfExtents.x = 1
         this.links.halfExtents.y = 1
-        this.links.distanceBetween = 2.4
+        this.links.distanceBetween = this.exhibit?.spacing ?? 2.4
         this.links.labelWidth = this.links.halfExtents.x * 2 + 1
         this.links.labelGeometry = new THREE.PlaneGeometry(this.links.labelWidth, this.links.labelWidth * 0.25, 1, 1)
         this.links.labelOffset = - 1.6
@@ -86,24 +84,12 @@ export default class InformationSection
         this.links.container.matrixAutoUpdate = false
         this.container.add(this.links.container)
 
-        // Options
+        // The driving guide exposes the same controls to keyboard and screen-reader users.
         this.links.options = [
-            {
-                href: 'https://blog.csdn.net/qq_52640808?spm=1000.2115.3001.10640',
-                labelTexture: this.resources.items.informationContactTwitterLabelTexture
-            },
-            {
-                href: 'https://github.com/2443674767/',
-                labelTexture: this.resources.items.informationContactGithubLabelTexture
-            },
-            {
-                href: '',
-                labelTexture: this.resources.items.informationContactLinkedinLabelTexture
-            },
-            {
-                href: 'yuan_zhang_daxia@163.com',
-                labelTexture: this.resources.items.informationContactMailLabelTexture
-            }
+            { label: 'GitHub', control: document.querySelector('[data-contact="github"]') },
+            { label: '163 邮箱', control: document.querySelector('[data-contact="mail"]') },
+            { label: '微信', control: document.querySelector('[data-contact="wechat"]') },
+            { label: 'TikTok' }
         ]
 
         // Create each link
@@ -114,25 +100,26 @@ export default class InformationSection
             const item = {}
             item.x = this.x + this.links.x + this.links.distanceBetween * i
             item.y = this.y + this.links.y
-            item.href = _option.href
 
             // Create area
             item.area = this.areas.add({
                 position: new THREE.Vector2(item.x, item.y),
-                halfExtents: new THREE.Vector2(this.links.halfExtents.x, this.links.halfExtents.y)
+                halfExtents: new THREE.Vector2(this.links.halfExtents.x, this.links.halfExtents.y),
+                active: Boolean(_option.control),
+                hasKey: Boolean(_option.control)
             })
-            item.area.on('interact', () =>
+            if(_option.control)
             {
-                window.open(_option.href, '_blank')
-            })
+                item.area.on('interact', () => _option.control.click())
+            }
 
             // Texture
-            item.texture = _option.labelTexture
-            item.texture.magFilter = THREE.NearestFilter
+            item.texture = this.makeLabel(_option.label, Boolean(_option.control))
+            item.texture.magFilter = THREE.LinearFilter
             item.texture.minFilter = THREE.LinearFilter
 
             // Create label
-            item.labelMesh = new THREE.Mesh(this.links.labelGeometry, new THREE.MeshBasicMaterial({ wireframe: false, color: 0xffffff, alphaMap: _option.labelTexture, depthTest: true, depthWrite: false, transparent: true }))
+            item.labelMesh = new THREE.Mesh(this.links.labelGeometry, new THREE.MeshBasicMaterial({ wireframe: false, map: item.texture, depthTest: true, depthWrite: false, transparent: true }))
             item.labelMesh.position.x = item.x + this.links.labelWidth * 0.5 - this.links.halfExtents.x
             item.labelMesh.position.y = item.y + this.links.labelOffset
             item.labelMesh.matrixAutoUpdate = false
@@ -146,39 +133,12 @@ export default class InformationSection
         }
     }
 
-    setActivities()
-    {
-        // Set up
-        this.activities = {}
-        this.activities.x = this.x + 0
-        this.activities.y = this.y - 10
-        this.activities.multiplier = 5.5
-
-        // Geometry
-        this.activities.geometry = new THREE.PlaneGeometry(2 * this.activities.multiplier, 1 * this.activities.multiplier, 1, 1)
-
-        // Texture
-        this.activities.texture = this.resources.items.informationActivitiesTexture
-        this.activities.texture.magFilter = THREE.NearestFilter
-        this.activities.texture.minFilter = THREE.LinearFilter
-
-        // Material
-        this.activities.material = new THREE.MeshBasicMaterial({ wireframe: false, color: 0xffffff, alphaMap: this.activities.texture, transparent: true })
-
-        // Mesh
-        this.activities.mesh = new THREE.Mesh(this.activities.geometry, this.activities.material)
-        this.activities.mesh.position.x = this.activities.x
-        this.activities.mesh.position.y = this.activities.y
-        this.activities.mesh.matrixAutoUpdate = false
-        this.activities.mesh.updateMatrix()
-        this.container.add(this.activities.mesh)
-    }
-
     setTiles()
     {
         this.tiles.add({
-            start: new THREE.Vector2(this.x - 1.2, this.y + 13),
-            delta: new THREE.Vector2(0, - 20)
+            // The crossroads supply the first two approach tiles.
+            start: new THREE.Vector2(this.x + (this.exhibit?.roadX ?? -1.2), this.y + 9.5),
+            delta: new THREE.Vector2(0, -24)
         })
     }
 }

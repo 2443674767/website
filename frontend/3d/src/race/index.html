@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>青湾环线 · 张源的赛车场</title>
+<link rel="stylesheet" href="./race.css">
+<link rel="stylesheet" href="./rc.css">
+</head>
+<body>
+<header><a data-return href="/">← 返回地图</a><a data-mode href="/race/?mode=rc">雷速登遥控赛车</a><b><i></i> 张源的赛车场</b></header>
+<p data-loading role="status">正在加载赛道…</p>
+<main hidden>
+<section class="circuit">
+<div class="title"><h1>青湾环线</h1><span>900 m / 圈</span></div>
+<canvas width="900" height="560" aria-label="三车道环形赛道，亮绿色箭头标记加速带"></canvas>
+<div class="timing"><div><small>比赛状态</small><strong id="phase">等待发车</strong></div><div><small>圈数</small><strong id="laps">1 / 3</strong></div><div><small>剩余时间</small><strong id="clock">02:50</strong></div></div>
+</section>
+<aside><h2 id="heading">发车区</h2>
+<p>三圈冲线，先到者胜。赛车自动前进，用 ← → 或下方按钮换道，沿绿色加速带提速。170 秒到时按里程排名。</p>
+<form><label for="name">车手昵称</label><input id="name" maxlength="24" autocomplete="nickname" placeholder="输入昵称"><button id="enter">创建比赛</button></form>
+<div id="lobby" hidden><div class="actions"><button id="invite">复制邀请链接</button><button id="start">发车</button></div><input id="link" readonly hidden aria-label="比赛邀请链接"></div>
+<div id="drive" hidden><strong id="guidance"></strong><div class="actions"><button id="left">← 向内换道</button><button id="right">向外换道 →</button></div></div>
+<p id="message" role="status"></p>
+<section id="board" hidden><h2>车手排名</h2><ol></ol></section>
+<a id="again" href="/race/" hidden>创建下一场 →</a>
+</aside>
+</main>
+<script type="module" src="./entry.js"></script>
+</body></html>

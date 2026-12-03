@@ -1,3 +1,4 @@
+import { raceIsOpen } from './raceOverlay.js'
 import * as THREE from 'three'
 import * as dat from 'dat.gui'
 
@@ -6,7 +7,6 @@ import Time from './Utils/Time.js'
 import World from './World/index.js'
 import Resources from './Resources.js'
 import Camera from './Camera.js'
-import ThreejsJourney from './ThreejsJourney.js'
 
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
@@ -35,8 +35,6 @@ export default class Application
         this.setCamera()
         this.setPasses()
         this.setWorld()
-        this.setTitle()
-        this.setThreejsJourney()
     }
 
     /**
@@ -54,9 +52,9 @@ export default class Application
             this.config.touch = true
             this.world.controls.setTouch()
 
-            this.passes.horizontalBlurPass.strength = 1
+            this.passes.horizontalBlurPass.strength = 0
             this.passes.horizontalBlurPass.material.uniforms.uStrength.value = new THREE.Vector2(this.passes.horizontalBlurPass.strength, 0)
-            this.passes.verticalBlurPass.strength = 1
+            this.passes.verticalBlurPass.strength = 0
             this.passes.verticalBlurPass.material.uniforms.uStrength.value = new THREE.Vector2(0, this.passes.verticalBlurPass.strength)
         }, { once: true })
     }
@@ -87,9 +85,9 @@ export default class Application
             powerPreference: 'high-performance'
         })
         // this.renderer.setClearColor(0x414141, 1)
-        this.renderer.setClearColor(0x000000, 1)
-        // this.renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio, 1.5), 2))
-        this.renderer.setPixelRatio(2)
+        this.renderer.setClearColor(0xe8ecf1, 1)
+        const pixelRatioLimit = window.matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioLimit))
         this.renderer.setSize(this.sizes.viewport.width, this.sizes.viewport.height)
         this.renderer.autoClear = false
 
@@ -142,12 +140,12 @@ export default class Application
         this.passes.renderPass = new RenderPass(this.scene, this.camera.instance)
 
         this.passes.horizontalBlurPass = new ShaderPass(BlurPass)
-        this.passes.horizontalBlurPass.strength = this.config.touch ? 0 : 1
+        this.passes.horizontalBlurPass.strength = this.config.touch ? 0 : 0.28
         this.passes.horizontalBlurPass.material.uniforms.uResolution.value = new THREE.Vector2(this.sizes.viewport.width, this.sizes.viewport.height)
         this.passes.horizontalBlurPass.material.uniforms.uStrength.value = new THREE.Vector2(this.passes.horizontalBlurPass.strength, 0)
 
         this.passes.verticalBlurPass = new ShaderPass(BlurPass)
-        this.passes.verticalBlurPass.strength = this.config.touch ? 0 : 1
+        this.passes.verticalBlurPass.strength = this.config.touch ? 0 : 0.28
         this.passes.verticalBlurPass.material.uniforms.uResolution.value = new THREE.Vector2(this.sizes.viewport.width, this.sizes.viewport.height)
         this.passes.verticalBlurPass.material.uniforms.uStrength.value = new THREE.Vector2(0, this.passes.verticalBlurPass.strength)
 
@@ -162,12 +160,11 @@ export default class Application
         }
 
         this.passes.glowsPass = new ShaderPass(GlowsPass)
-        this.passes.glowsPass.color = '#ffcfe0'
+        this.passes.glowsPass.color = '#e9f3ff'
         this.passes.glowsPass.material.uniforms.uPosition.value = new THREE.Vector2(0, 0.25)
         this.passes.glowsPass.material.uniforms.uRadius.value = 0.7
         this.passes.glowsPass.material.uniforms.uColor.value = new THREE.Color(this.passes.glowsPass.color)
-        this.passes.glowsPass.material.uniforms.uColor.value.convertLinearToSRGB()
-        this.passes.glowsPass.material.uniforms.uAlpha.value = 0.55
+        this.passes.glowsPass.material.uniforms.uAlpha.value = 0.14
 
         // Debug
         if(this.debug)
@@ -194,6 +191,7 @@ export default class Application
         // Time tick
         this.time.on('tick', () =>
         {
+            if(raceIsOpen() || this.world?.sections?.projects?.labMap?.renderFullscreen()) return
             this.passes.horizontalBlurPass.enabled = this.passes.horizontalBlurPass.material.uniforms.uStrength.value.x > 0
             this.passes.verticalBlurPass.enabled = this.passes.verticalBlurPass.material.uniforms.uStrength.value.y > 0
 
@@ -232,52 +230,6 @@ export default class Application
             passes: this.passes
         })
         this.scene.add(this.world.container)
-    }
-
-    /**
-     * Set title
-     */
-    setTitle()
-    {
-        // this.title = {}
-        // this.title.frequency = 300
-        // this.title.width = 20
-        // this.title.position = 0
-        // this.title.$element = document.querySelector('title')
-        // this.title.absolutePosition = Math.round(this.title.width * 0.25)
-
-        // this.time.on('tick', () =>
-        // {
-        //     if(this.world.physics)
-        //     {
-        //         this.title.absolutePosition += this.world.physics.car.forwardSpeed
-
-        //         if(this.title.absolutePosition < 0)
-        //         {
-        //             this.title.absolutePosition = 0
-        //         }
-        //     }
-        // })
-
-        // window.setInterval(() =>
-        // {
-        //     this.title.position = Math.round(this.title.absolutePosition % this.title.width)
-
-        //     document.title = `${'_'.repeat(this.title.width - this.title.position)}🚗${'_'.repeat(this.title.position)}`
-        // }, this.title.frequency)
-        document.title = '源大侠的小站'
-    }
-
-    /**
-     * Set Three.js Journey
-     */
-    setThreejsJourney()
-    {
-        this.threejsJourney = new ThreejsJourney({
-            config: this.config,
-            time: this.time,
-            world: this.world
-        })
     }
 
     /**

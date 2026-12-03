@@ -3,3 +3,5 @@
 # 忽略目录
 status/
 
+.DS_Store
+__pycache__/

@@ -1,0 +1,82 @@
+.map-chat-toolbar .map-voice-toggle {
+    white-space: nowrap;
+    background: var(--ui-blue-tint);
+}
+.map-chat-toolbar .map-voice-toggle[data-active="true"] {
+    background: var(--ui-blue);
+    color: white;
+}
+.map-voice-panel, .map-voice-card {
+    box-sizing: border-box;
+    display: grid;
+    gap: 8px;
+    padding: 11px;
+    margin: 0 0 6px;
+    color: var(--ui-label);
+    background: var(--ui-panel);
+    border: 1px solid var(--ui-border);
+    border-radius: 15px;
+    box-shadow: var(--ui-shadow);
+    backdrop-filter: var(--ui-material-filter);
+    pointer-events: auto;
+    overflow-wrap: anywhere;
+}
+.map-voice-panel {
+    width: min(100%, 328px);
+    max-height: min(49dvh, 330px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+.map-voice-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.map-voice-panel header { justify-content: space-between; }
+.map-voice-panel input, .map-voice-panel select {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    padding: 5px 8px;
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    color: var(--ui-label);
+    background: #fff;
+    font: inherit;
+}
+.map-voice-row input, .map-voice-row select { flex: 1 1 0; }
+.map-voice-panel button, .map-voice-card button {
+    flex: 0 0 auto;
+    padding: 5px 9px;
+    border: 0;
+    border-radius: 8px;
+    color: var(--ui-blue);
+    background: var(--ui-blue-tint);
+}
+.map-voice-panel button:disabled { opacity: .55; cursor: default; }
+.map-voice-panel button:where(:hover:enabled), .map-voice-card button:where(:hover) { background: #cbdfff; }
+.map-voice-roster { margin: 0; color: var(--ui-secondary); }
+.map-voice-notice {
+    width: fit-content;
+    margin: 0 0 6px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    color: white;
+    background: var(--ui-dark);
+}
+.map-voice-notice:empty, .map-voice-incoming:empty { display: none; }
+.map-voice-incoming { max-height: 30dvh; overflow-y: auto; pointer-events: auto; }
+.map-voice-card { width: fit-content; max-width: 100%; border-color: #9abce8; }
+@media (pointer: coarse) {
+    .map-voice-panel input, .map-voice-panel select { min-height: 36px; font-size: 16px; }
+    .map-voice-panel button, .map-voice-card button { min-height: 36px; }
+}
+@media (pointer: coarse) and (max-height: 460px) {
+    .map-voice-panel { max-height: 54dvh; }
+}
+
+.map-chat-toolbar .map-voice-toggle:not([data-active="true"]) { color: var(--ui-blue); }
+.map-voice-row :is(.map-voice-join,.map-voice-invite):enabled { background: var(--ui-blue); color: #fff; }
+.map-voice-row :is(.map-voice-join,.map-voice-invite):hover:enabled { background: var(--ui-blue-hover); }
+.map-voice-row .map-voice-leave { color: #a52e2f; background: #ffebec; }

@@ -2,6 +2,18 @@ import * as THREE from 'three'
 import CANNON from 'cannon'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 
+export function carModels(items, cyberTruck)
+{
+    const prefix = cyberTruck ? 'carCyberTruck' : 'carDefault'
+    return {
+        chassis: items[prefix + 'Chassis'],
+        wheel: items[prefix + 'Wheel'],
+        antena: items[prefix + 'Antena'],
+        backLightsBrake: items[prefix + 'BackLightsBrake'],
+        backLightsReverse: items[prefix + 'BackLightsReverse']
+    }
+}
+
 export default class Car
 {
     constructor(_options)
@@ -44,29 +56,7 @@ export default class Car
 
     setModels()
     {
-        this.models = {}
-
-        // Cyber truck
-        if(this.config.cyberTruck)
-        {
-            this.models.chassis = this.resources.items.carCyberTruckChassis
-            this.models.antena = this.resources.items.carCyberTruckAntena
-            this.models.backLightsBrake = this.resources.items.carCyberTruckBackLightsBrake
-            this.models.backLightsReverse = this.resources.items.carCyberTruckBackLightsReverse
-            this.models.wheel = this.resources.items.carCyberTruckWheel
-        }
-
-        // Default
-        else
-        {
-            this.models.chassis = this.resources.items.carDefaultChassis
-            this.models.antena = this.resources.items.carDefaultAntena
-            // this.models.bunnyEarLeft = this.resources.items.carDefaultBunnyEarLeft
-            // this.models.bunnyEarRight = this.resources.items.carDefaultBunnyEarRight
-            this.models.backLightsBrake = this.resources.items.carDefaultBackLightsBrake
-            this.models.backLightsReverse = this.resources.items.carDefaultBackLightsReverse
-            this.models.wheel = this.resources.items.carDefaultWheel
-        }
+        this.models = carModels(this.resources.items, this.config.cyberTruck)
     }
 
     setMovement()
@@ -77,19 +67,21 @@ export default class Car
         this.movement.acceleration = new THREE.Vector3()
         this.movement.localAcceleration = new THREE.Vector3()
         this.movement.lastScreech = 0
+        const movementSpeed = new THREE.Vector3()
+        const up = new THREE.Vector3(0, 0, 1)
 
         // Time tick
         this.time.on('tick', () =>
         {
-            // Movement
-            const movementSpeed = new THREE.Vector3()
-            movementSpeed.copy(this.chassis.object.position).sub(this.chassis.oldPosition)
-            movementSpeed.multiplyScalar(1 / this.time.delta * 17)
-            this.movement.acceleration = movementSpeed.clone().sub(this.movement.speed)
+            // The engine and antenna are tuned to distance per 17 ms of driving.
+            // A teleport changes position without adding any chassis velocity.
+            movementSpeed.copy(this.physics.car.chassis.body.velocity).multiplyScalar(17 / 1000)
+            this.movement.acceleration.subVectors(movementSpeed, this.movement.speed)
             this.movement.speed.copy(movementSpeed)
 
-            this.movement.localSpeed = this.movement.speed.clone().applyAxisAngle(new THREE.Vector3(0, 0, 1), - this.chassis.object.rotation.z)
-            this.movement.localAcceleration = this.movement.acceleration.clone().applyAxisAngle(new THREE.Vector3(0, 0, 1), - this.chassis.object.rotation.z)
+            const yaw = this.chassis.object.rotation.z
+            this.movement.localSpeed.copy(movementSpeed).applyAxisAngle(up, -yaw)
+            this.movement.localAcceleration.copy(this.movement.acceleration).applyAxisAngle(up, -yaw)
 
             // Sound
             this.sounds.engine.speed = this.movement.localSpeed.x
@@ -107,9 +99,8 @@ export default class Car
     {
         this.chassis = {}
         this.chassis.offset = new THREE.Vector3(0, 0, - 0.28)
-        this.chassis.object = this.objects.getConvertedMesh(this.models.chassis.scene.children)
+        this.chassis.object = this.objects.getConvertedMesh(this.models.chassis.scene.children, { duplicated: true })
         this.chassis.object.position.copy(this.physics.car.chassis.body.position)
-        this.chassis.oldPosition = this.chassis.object.position.clone()
         this.container.add(this.chassis.object)
 
         this.shadows.add(this.chassis.object, { sizeX: 3, sizeY: 2, offsetZ: 0.2 })
@@ -117,9 +108,6 @@ export default class Car
         // Time tick
         this.time.on('tick', () =>
         {
-            // Save old position for movement calculation
-            this.chassis.oldPosition = this.chassis.object.position.clone()
-
             // Update if mode physics
             if(!this.transformControls.enabled)
             {
@@ -140,7 +128,7 @@ export default class Car
         this.antena.damping = 0.035
         this.antena.pullBackStrength = 0.02
 
-        this.antena.object = this.objects.getConvertedMesh(this.models.antena.scene.children)
+        this.antena.object = this.objects.getConvertedMesh(this.models.antena.scene.children, { duplicated: true })
         this.chassis.object.add(this.antena.object)
 
         // this.antena.bunnyEarLeft = this.objects.getConvertedMesh(this.models.bunnyEarLeft.scene.children)
@@ -205,7 +193,7 @@ export default class Car
         this.backLightsBrake.material.transparent = true
         this.backLightsBrake.material.opacity = 0.5
 
-        this.backLightsBrake.object = this.objects.getConvertedMesh(this.models.backLightsBrake.scene.children)
+        this.backLightsBrake.object = this.objects.getConvertedMesh(this.models.backLightsBrake.scene.children, { duplicated: true })
         for(const _child of this.backLightsBrake.object.children)
         {
             _child.material = this.backLightsBrake.material
@@ -220,7 +208,7 @@ export default class Car
         this.backLightsReverse.material.transparent = true
         this.backLightsReverse.material.opacity = 0.5
 
-        this.backLightsReverse.object = this.objects.getConvertedMesh(this.models.backLightsReverse.scene.children)
+        this.backLightsReverse.object = this.objects.getConvertedMesh(this.models.backLightsReverse.scene.children, { duplicated: true })
         for(const _child of this.backLightsReverse.object.children)
         {
             _child.material = this.backLightsReverse.material
@@ -239,7 +227,7 @@ export default class Car
     setWheels()
     {
         this.wheels = {}
-        this.wheels.object = this.objects.getConvertedMesh(this.models.wheel.scene.children)
+        this.wheels.object = this.objects.getConvertedMesh(this.models.wheel.scene.children, { duplicated: true })
         this.wheels.items = []
 
         for(let i = 0; i < 4; i++)

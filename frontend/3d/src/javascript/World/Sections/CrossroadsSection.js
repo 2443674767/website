@@ -18,19 +18,15 @@ export default class CrossroadsSection
         this.container = new THREE.Object3D()
         this.container.matrixAutoUpdate = false
 
-        this.setStatic()
         this.setTiles()
-    }
-
-    setStatic()
-    {
-        // this.objects.add({
-        //     base: this.resources.items.crossroadsStaticBase.scene,
-        //     collision: this.resources.items.crossroadsStaticCollision.scene,
-        //     floorShadowTexture: this.resources.items.crossroadsStaticFloorShadowTexture,
-        //     offset: new THREE.Vector3(this.x, this.y, 0),
-        //     mass: 0
-        // })
+        const signs = _options.roadSigns
+        const { x, y } = this
+        _options.camera.crossroadsFocus = new THREE.Vector2(x, y)
+        signs.add('中央广场', x - 3.7, y + 3.5)
+        signs.add('长城联系展区', x + 2.6, y - 8.5, new THREE.Vector2(0, -1))
+        signs.add('保龄球场', x - 7.6, y - 2.2, new THREE.Vector2(-1, 0))
+        signs.add('项目画板', x + 7.6, y + 2.2, new THREE.Vector2(1, 0))
+        signs.add('起点广场', x + 2.5, y + 8.5, new THREE.Vector2(0, 1))
     }
 
     setTiles()
@@ -41,13 +37,19 @@ export default class CrossroadsSection
             delta: new THREE.Vector2(0, this.y + 14)
         })
 
+        // Keep the approach to the north gate visible while its region loads.
+        this.tiles.add({
+            start: new THREE.Vector2(this.x, this.y - 12.5),
+            delta: new THREE.Vector2(0, -3)
+        })
+
         // To projects
         this.tiles.add({
             start: new THREE.Vector2(this.x + 12.5, this.y),
             delta: new THREE.Vector2(7.5, 0)
         })
 
-        // To projects
+        // To playground
         this.tiles.add({
             start: new THREE.Vector2(this.x - 13, this.y),
             delta: new THREE.Vector2(- 6, 0)

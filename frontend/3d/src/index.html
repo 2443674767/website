@@ -1,85 +1,112 @@
-
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-
-    <!-- <title>Bruno Simon</title> -->
-    <title>源大侠的小站</title>
-    <meta name="description" content="Creative developer living in Paris, freelancer, former lead developer at Immersive Garden, former developer at Uzik and teacher." />
-
-    <meta itemprop=name content="Bruno Simon - Creative developer">
-    <meta itemprop="description" content="Creative developer living in Paris, freelancer, former lead developer at Immersive Garden, former developer at Uzik and teacher.">
-    <meta itemprop="image" content=https://bruno-simon.com/social/share-1200x630.png>
-
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Bruno Simon - Creative developer">
-    <meta name="twitter:description" content="Creative developer living in Paris, freelancer, former lead developer at Immersive Garden, former developer at Uzik and teacher.">
-    <meta name="twitter:image" content="https://bruno-simon.com/social/share-1200x600.png">
-
-    <meta property="og:site_name" content="Bruno Simon - Creative developer">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>源大侠的小站 · 张源</title>
+    <meta name="description" content="张源（zhangyuan）的个人小站。开一辆小车，从立体字块旁出发，去看个人项目画板和保龄球场。">
+    <meta name="theme-color" content="#e8edf3">
+    <link rel="canonical" href="https://zhangyuan.click/">
+    <link rel="icon" href="/site-icon.svg" type="image/svg+xml">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://bruno-simon.com">
-    <meta property="og:title" content="Bruno Simon - Creative developer">
-    <meta property="og:description" content="Creative developer living in Paris, freelancer, former lead developer at Immersive Garden, former developer at Uzik and teacher.">
-    <meta property="og:image" content="https://bruno-simon.com/social/share-1200x630.png">
-
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <!-- 使用透明图覆盖默认 favicon，标签页左侧不显示图标 -->
-    <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" type="image/png">
-    
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@700&display=block" rel="stylesheet">
+    <meta property="og:locale" content="zh_CN">
+    <meta property="og:site_name" content="源大侠的小站">
+    <meta property="og:title" content="源大侠的小站 · 张源">
+    <meta property="og:description" content="张源（zhangyuan）的个人小站。开一辆小车，从立体字块旁出发，去看个人项目画板和保龄球场。">
+    <meta property="og:url" content="https://zhangyuan.click/">
+    <meta property="og:image" content="https://zhangyuan.click/social/drive.png">
+    <meta property="og:image:alt" content="源大侠的小站，张源的 3D 驾驶世界">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="源大侠的小站 · 张源">
+    <meta name="twitter:description" content="开一辆小车，逛逛张源的个人小站。">
+    <meta name="twitter:image" content="https://zhangyuan.click/social/drive.png">
 </head>
 <body>
-
-    <canvas class="canvas js-canvas"></canvas>
-
-    <div class="threejs-journey is-hover-none js-threejs-journey">
-        <div class="message js-message">
-            <div class="boy">
-                <div class="variant is-hi">
-                    <div class="body"></div>
-                    <div class="arm js-boy-arm"></div>
+    <main>
+        <canvas class="canvas js-canvas" aria-label="3D 驾驶场景"></canvas>
+        <header class="site-header">
+            <div class="site-brand-actions">
+                <div class="site-identity">
+                    <img class="site-monogram" src="/site-icon.svg" alt="" width="44" height="44">
+                    <div>
+                        <h1><span data-profile="alias">源大侠</span>的小站</h1>
+                        <p><span data-profile="name">张源</span><span aria-hidden="true"> / </span><span data-profile="handle">zhangyuan</span></p>
+                    </div>
                 </div>
-                <div class="variant is-yay"></div>
-                <div class="variant is-shrugging"></div>
+                <a class="site-feedback" href="/chat/#feedback" target="_blank" rel="noopener">给站长留言</a>
             </div>
-            <div class="bubble">
-                <div class="text">Hey! You seem to really enjoy my portfolio.</div>
-                <div class="tip"></div>
+            <a class="site-arcade" data-mountain-open href="/?mountain=1">山地越野</a>
+            <a class="site-chat" href="/chat/" target="_blank" rel="noopener">聊天室</a>
+            <details class="site-guide">
+                <summary>驾驶指南</summary>
+                <div class="site-guide-content" role="region" aria-label="驾驶指南内容" tabindex="0">
+                    <p class="site-keyboard">方向键或 WASD 驾驶，空格刹车，R 键翻正车身。按 Enter 输入和发送地图消息，按 Y 选表情。驶入互动框后按 E 使用。</p>
+                    <p class="site-touch">用左侧方向盘转向，按住右侧按钮前进或倒车。轻点地上的互动框即可使用。用左下方的按钮发消息或表情。</p>
+                    <h2>地图导览</h2>
+                    <dl class="guide-regions">
+                        <dt>起点 · 立体字块</dt>
+                        <dd>小车从张源的立体字块前出发，开过去可以撞动字块。沿石砖路可到中央广场。岔路旁的悬浮路牌写着目的地，顺着牌下的方向箭头行驶即可。</dd>
+                        <dt>起点 · 需求书架</dt>
+                        <dd>点选书封，或驶入书架前的互动框按 E，查看需求进度和实现结果。</dd>
+                        <dt>中央广场 · 聊天室</dt>
+                        <dd>沿主路到广场，在东南侧点按发光通信终端，或驶入互动框按 E 进入聊天室。</dd>
+                        <dt>起点支路 · 博客书屋</dt>
+                        <dd>循着起点石板路上的书屋路牌，可以去读文章、看友链、写留言。<button type="button" data-blog-open hidden>打开博客书屋</button></dd>
+                        <dt>岔口直行 · 长城联系展区</dt>
+                        <dd>从题有「大好河山」的北门驶入，石砖路一直通到南门。两道城门挂着喜庆的红灯笼，门外成对的石狮寓意守护。城内可看飞檐亭、竹景和饰有如意云纹与回纹的照壁。五星红旗旁的地球仪标出了中国。城内还可以逛 GitHub 主页、用 163 邮箱写信、复制微信号，以及观看 TikTok 雕塑。</dd>
+                        <dt>岔口东侧 · 项目画板</dt>
+                        <dd>沿路依次经过 GitHub、2025 年度工作和 <a href="/work/2026work.html">2026 技术回顾</a>。开到画板前可看原图，GitHub 长图可播放滚动预览。驶入 OPEN 方框可打开网页。靠近 2026 展区最右侧画框，可以拖动或全屏查看实验室地图。<button type="button" class="patrol-toggle" hidden>暂停机械狗巡检</button></dd>
+                        <dt>岔口西侧 · 保龄球场</dt>
+                        <dd>用车头推球，试试一次能撞倒几个球瓶。旁边的砖墙也可以撞散，球道和砖墙各有一个 RESET 区，可以重新摆好再玩。</dd>
+                        <dt>地图彩蛋</dt>
+                        <dd>从起点向北找问号，或到长城西南方找柠檬。留意它们旁边的地面提示。</dd>
+                    </dl>
+                    <h2>联系方式</h2>
+                    <nav class="site-contacts" aria-label="联系方式">
+                        <a data-contact="github" href="https://github.com/2443674767/" target="_blank" rel="noopener">GitHub</a>
+                        <a data-contact="mail" href="mailto:yuan_zhang_daxia@163.com">163 邮箱</a>
+                        <a href="https://blog.csdn.net/qq_52640808?spm=1000.2115.3001.10640" target="_blank" rel="noopener">CSDN 博客</a>
+                    </nav>
+                    <div class="site-wechat">
+                        <label for="wechat-id">微信号</label>
+                        <input id="wechat-id" type="text" value="yuan_zhang_daxia" readonly spellcheck="false">
+                        <button type="button" data-contact="wechat" aria-label="复制微信号">复制</button>
+                    </div>
+                    <p class="wechat-status" role="status"></p>
+                </div>
+            </details>
+        </header>
+        <div class="board-actions" hidden>
+            <button type="button">查看原图</button>
+            <a target="_blank" rel="noopener">打开链接 ↗</a>
+        </div>
+        <div class="board-map-controls" hidden>
+            <span role="status"></span>
+            <button type="button" data-map-reset hidden>重置视角</button>
+            <button type="button" data-map-fullscreen hidden>全屏查看</button>
+        </div>
+        <dialog class="lab-map-fullscreen" aria-label="实验室地图全屏">
+            <div class="lab-map-screen">
+                <header class="lab-map-toolbar">
+                    <div><strong>实验室仿真地图</strong><p>左键旋转 · 右键或 Shift + 左键平移 · 滚轮缩放</p></div>
+                    <div class="lab-map-actions">
+                        <button type="button" data-map-reset>重置视角</button>
+                        <button type="button" data-map-close autofocus>退出全屏</button>
+                    </div>
+                </header>
             </div>
-        </div>
-        <div class="message js-message">
-            <div class="bubble">
-                <div class="text">Would you like to learn how to create cool websites like this?</div>
-                <div class="tip"></div>
+        </dialog>
+        <dialog class="board-original" aria-label="画板原图">
+            <div class="board-original-toolbar">
+                <button type="button" class="board-preview-play" hidden>播放滚动预览</button>
+                <button type="button" class="board-preview-native" hidden>原尺寸</button>
+                <button type="button" class="board-original-close" autofocus>关闭原图</button>
             </div>
-        </div>
-        <div class="message js-message is-answers">
-            <a href="#" class="answer is-no js-no">
-                <span class="background"></span>
-                <span class="hover"></span>
-                <span class="label">Nah, I'm good</span>
-            </a>
-            <a href="https://threejs-journey.com?c=p1" target="_blank" rel="noopener" class="answer is-yes js-yes">
-                <span class="background"></span>
-                <span class="hover"></span>
-                <span class="label">Yes, teach me!</span>
-            </a>
-        </div>
-        <div class="message js-message">
-            <div class="bubble">
-                <div class="text">Alright then.<br>Have fun and try not to break my car!</div>
-                <div class="tip"></div>
-            </div>
-        </div>
-    </div>
-
+            <div class="board-original-image" tabindex="0" aria-label="原图，可滚动查看"></div>
+        </dialog>
+        <p class="site-unavailable" role="status" hidden>此浏览器无法显示 3D 场景。请在支持 WebGL 的浏览器中打开小站。</p>
+        <noscript><p class="site-unavailable">请启用 JavaScript，进入张源的 3D 驾驶小站。</p></noscript>
+    </main>
     <script type="module" src="./index.js"></script>
-    <!-- 已移除 Google Analytics，不再向 google-analytics.com 发送请求 -->
-
 </body>
 </html>

@@ -1,3 +1,4 @@
+import '../../style/touch-drive.css'
 import mobileDoubleTriangle from '../../images/mobile/doubleTriangle.png'
 import mobileTriangle from '../../images/mobile/triangle.png'
 import mobileCross from '../../images/mobile/cross.png'
@@ -22,25 +23,21 @@ export default class Controls extends EventEmitter
     setActions()
     {
         this.actions = {}
+        this.releaseActions()
+        document.addEventListener('visibilitychange', () =>
+        {
+            if(!document.hidden) this.releaseActions()
+        })
+    }
+
+    releaseActions()
+    {
         this.actions.up = false
         this.actions.right = false
         this.actions.down = false
         this.actions.left = false
         this.actions.brake = false
         this.actions.boost = false
-
-        document.addEventListener('visibilitychange', () =>
-        {
-            if(!document.hidden)
-            {
-                this.actions.up = false
-                this.actions.right = false
-                this.actions.down = false
-                this.actions.left = false
-                this.actions.brake = false
-                this.actions.boost = false
-            }
-        })
     }
 
     setKeyboard()
@@ -162,12 +159,12 @@ export default class Controls extends EventEmitter
         document.body.appendChild(this.touch.joystick.$element)
 
         this.touch.joystick.$cursor = document.createElement('div')
+        this.touch.joystick.$cursor.className = 'drive-thumb'
         this.touch.joystick.$cursor.style.position = 'absolute'
         this.touch.joystick.$cursor.style.top = 'calc(50% - 30px)'
         this.touch.joystick.$cursor.style.left = 'calc(50% - 30px)'
         this.touch.joystick.$cursor.style.width = '60px'
         this.touch.joystick.$cursor.style.height = '60px'
-        this.touch.joystick.$cursor.style.border = '2px solid #ffffff'
         this.touch.joystick.$cursor.style.borderRadius = '50%'
         this.touch.joystick.$cursor.style.boxSizing = 'border-box'
         this.touch.joystick.$cursor.style.pointerEvents = 'none'
@@ -175,14 +172,13 @@ export default class Controls extends EventEmitter
         this.touch.joystick.$element.appendChild(this.touch.joystick.$cursor)
 
         this.touch.joystick.$limit = document.createElement('div')
+        this.touch.joystick.$limit.className = 'drive-ring'
         this.touch.joystick.$limit.style.position = 'absolute'
         this.touch.joystick.$limit.style.top = 'calc(50% - 75px)'
         this.touch.joystick.$limit.style.left = 'calc(50% - 75px)'
         this.touch.joystick.$limit.style.width = '150px'
         this.touch.joystick.$limit.style.height = '150px'
-        this.touch.joystick.$limit.style.border = '2px solid #ffffff'
         this.touch.joystick.$limit.style.borderRadius = '50%'
-        this.touch.joystick.$limit.style.opacity = '0.25'
         this.touch.joystick.$limit.style.pointerEvents = 'none'
         this.touch.joystick.$limit.style.boxSizing = 'border-box'
         this.touch.joystick.$element.appendChild(this.touch.joystick.$limit)
@@ -263,7 +259,7 @@ export default class Controls extends EventEmitter
                 this.touch.joystick.angle.current.x = touch.clientX
                 this.touch.joystick.angle.current.y = touch.clientY
 
-                this.touch.joystick.$limit.style.opacity = '0.5'
+                this.touch.joystick.$limit.classList.add('is-pressed')
 
                 document.addEventListener('touchend', this.touch.joystick.events.touchend)
                 document.addEventListener('touchmove', this.touch.joystick.events.touchmove, { passive: false })
@@ -297,7 +293,7 @@ export default class Controls extends EventEmitter
             {
                 this.touch.joystick.active = false
 
-                this.touch.joystick.$limit.style.opacity = '0.25'
+                this.touch.joystick.$limit.classList.remove('is-pressed')
 
                 this.touch.joystick.$cursor.style.transform = 'translateX(0px) translateY(0px)'
 
@@ -329,16 +325,13 @@ export default class Controls extends EventEmitter
         document.body.appendChild(this.touch.boost.$element)
 
         this.touch.boost.$border = document.createElement('div')
+        this.touch.boost.$border.className = 'drive-pedal-surface'
         this.touch.boost.$border.style.position = 'absolute'
         this.touch.boost.$border.style.top = 'calc(50% - 30px)'
         this.touch.boost.$border.style.left = 'calc(50% - 30px)'
         this.touch.boost.$border.style.width = '60px'
         this.touch.boost.$border.style.height = '60px'
-        this.touch.boost.$border.style.border = '2px solid #ffffff'
-        this.touch.boost.$border.style.borderRadius = '10px'
         this.touch.boost.$border.style.boxSizing = 'border-box'
-        this.touch.boost.$border.style.opacity = '0.25'
-        this.touch.boost.$border.style.willChange = 'opacity'
         this.touch.boost.$element.appendChild(this.touch.boost.$border)
 
         this.touch.boost.$icon = document.createElement('div')
@@ -369,7 +362,7 @@ export default class Controls extends EventEmitter
                 this.actions.up = true
                 this.actions.boost = true
 
-                this.touch.boost.$border.style.opacity = '0.5'
+                this.touch.boost.$border.classList.add('is-pressed')
 
                 document.addEventListener('touchend', this.touch.boost.events.touchend)
             }
@@ -385,7 +378,7 @@ export default class Controls extends EventEmitter
                 this.actions.up = false
                 this.actions.boost = false
 
-                this.touch.boost.$border.style.opacity = '0.25'
+                this.touch.boost.$border.classList.remove('is-pressed')
 
                 document.removeEventListener('touchend', this.touch.boost.events.touchend)
             }
@@ -413,16 +406,13 @@ export default class Controls extends EventEmitter
         document.body.appendChild(this.touch.forward.$element)
 
         this.touch.forward.$border = document.createElement('div')
+        this.touch.forward.$border.className = 'drive-pedal-surface'
         this.touch.forward.$border.style.position = 'absolute'
         this.touch.forward.$border.style.top = 'calc(50% - 30px)'
         this.touch.forward.$border.style.left = 'calc(50% - 30px)'
         this.touch.forward.$border.style.width = '60px'
         this.touch.forward.$border.style.height = '60px'
-        this.touch.forward.$border.style.border = '2px solid #ffffff'
-        this.touch.forward.$border.style.borderRadius = '10px'
         this.touch.forward.$border.style.boxSizing = 'border-box'
-        this.touch.forward.$border.style.opacity = '0.25'
-        this.touch.forward.$border.style.willChange = 'opacity'
         this.touch.forward.$element.appendChild(this.touch.forward.$border)
 
         this.touch.forward.$icon = document.createElement('div')
@@ -452,7 +442,7 @@ export default class Controls extends EventEmitter
 
                 this.actions.up = true
 
-                this.touch.forward.$border.style.opacity = '0.5'
+                this.touch.forward.$border.classList.add('is-pressed')
 
                 document.addEventListener('touchend', this.touch.forward.events.touchend)
             }
@@ -467,7 +457,7 @@ export default class Controls extends EventEmitter
             {
                 this.actions.up = false
 
-                this.touch.forward.$border.style.opacity = '0.25'
+                this.touch.forward.$border.classList.remove('is-pressed')
 
                 document.removeEventListener('touchend', this.touch.forward.events.touchend)
             }
@@ -495,16 +485,13 @@ export default class Controls extends EventEmitter
         document.body.appendChild(this.touch.brake.$element)
 
         this.touch.brake.$border = document.createElement('div')
+        this.touch.brake.$border.className = 'drive-pedal-surface'
         this.touch.brake.$border.style.position = 'absolute'
         this.touch.brake.$border.style.top = 'calc(50% - 30px)'
         this.touch.brake.$border.style.left = 'calc(50% - 30px)'
         this.touch.brake.$border.style.width = '60px'
         this.touch.brake.$border.style.height = '60px'
-        this.touch.brake.$border.style.border = '2px solid #ffffff'
-        this.touch.brake.$border.style.borderRadius = '10px'
         this.touch.brake.$border.style.boxSizing = 'border-box'
-        this.touch.brake.$border.style.opacity = '0.25'
-        this.touch.brake.$border.style.willChange = 'opacity'
         this.touch.brake.$element.appendChild(this.touch.brake.$border)
 
         this.touch.brake.$icon = document.createElement('div')
@@ -533,7 +520,7 @@ export default class Controls extends EventEmitter
 
                 this.actions.brake = true
 
-                this.touch.brake.$border.style.opacity = '0.5'
+                this.touch.brake.$border.classList.add('is-pressed')
 
                 document.addEventListener('touchend', this.touch.brake.events.touchend)
             }
@@ -548,7 +535,7 @@ export default class Controls extends EventEmitter
             {
                 this.actions.brake = false
 
-                this.touch.brake.$border.style.opacity = '0.25'
+                this.touch.brake.$border.classList.remove('is-pressed')
 
                 document.removeEventListener('touchend', this.touch.brake.events.touchend)
             }
@@ -576,16 +563,13 @@ export default class Controls extends EventEmitter
         document.body.appendChild(this.touch.backward.$element)
 
         this.touch.backward.$border = document.createElement('div')
+        this.touch.backward.$border.className = 'drive-pedal-surface'
         this.touch.backward.$border.style.position = 'absolute'
         this.touch.backward.$border.style.top = 'calc(50% - 30px)'
         this.touch.backward.$border.style.left = 'calc(50% - 30px)'
         this.touch.backward.$border.style.width = '60px'
         this.touch.backward.$border.style.height = '60px'
-        this.touch.backward.$border.style.border = '2px solid #ffffff'
-        this.touch.backward.$border.style.borderRadius = '10px'
         this.touch.backward.$border.style.boxSizing = 'border-box'
-        this.touch.backward.$border.style.opacity = '0.25'
-        this.touch.backward.$border.style.willChange = 'opacity'
         this.touch.backward.$element.appendChild(this.touch.backward.$border)
 
         this.touch.backward.$icon = document.createElement('div')
@@ -616,7 +600,7 @@ export default class Controls extends EventEmitter
 
                 this.actions.down = true
 
-                this.touch.backward.$border.style.opacity = '0.5'
+                this.touch.backward.$border.classList.add('is-pressed')
 
                 document.addEventListener('touchend', this.touch.backward.events.touchend)
             }
@@ -631,7 +615,7 @@ export default class Controls extends EventEmitter
             {
                 this.actions.down = false
 
-                this.touch.backward.$border.style.opacity = '0.25'
+                this.touch.backward.$border.classList.remove('is-pressed')
 
                 document.removeEventListener('touchend', this.touch.backward.events.touchend)
             }

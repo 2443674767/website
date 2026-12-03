@@ -1,0 +1,37 @@
+name: zy-ai
+services:
+  zy-ai:
+    container_name: zy-ai
+    image: zy-ai:${SITE_VERSION:?}
+    build: ./build
+    restart: unless-stopped
+    gpus: all
+    devices:
+      - /dev/nvidia0
+      - /dev/nvidiactl
+      - /dev/nvidia-uvm
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    ports: ["127.0.0.1:18172:18172"]
+    volumes:
+      - ./models:/models:ro
+      - ./model.key:/run/model.key:ro
+    command: ["-m", "/models/Qwen3-4B.gguf", "--alias", "site-requirements",
+      "--host", "0.0.0.0", "--port", "18172", "-ngl", "all", "-np", "2", "-c", "32768",
+      "--no-agent", "--no-webui", "--no-ui-mcp-proxy", "--no-slots", "--reasoning", "off",
+      "--log-disable", "--api-key-file", "/run/model.key"]
+  frpc:
+    container_name: zy-ai-frpc
+    image: alpine:latest
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    entrypoint: ["/usr/local/bin/frpc", "-c", "/run/frpc.toml"]
+    volumes:
+      - ./frpc:/usr/local/bin/frpc:ro
+      - ./frpc.toml:/run/frpc.toml:ro
+    depends_on: [zy-ai]

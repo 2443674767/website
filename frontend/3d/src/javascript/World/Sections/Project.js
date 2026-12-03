@@ -1,7 +1,9 @@
+import { finish } from '../sceneInterface.js'
 import * as THREE from 'three'
 
 import ProjectBoardMaterial from '../../Materials/ProjectBoard.js'
 import gsap from 'gsap'
+import fitProfileBoard from './fitProfileBoard.js'
 
 export default class Project
 {
@@ -19,8 +21,12 @@ export default class Project
         this.name = _options.name
         this.x = _options.x
         this.y = _options.y
-        this.imageSources = _options.imageSources
+        this.boardImages = _options.boardImages
+        this.profileBoard = _options.profileBoard
+        this.fullColor = _options.fullColor
+        this.boardSpacing = _options.boardSpacing
         this.floorTexture = _options.floorTexture
+        this.floorIsMask = _options.floorIsMask
         this.link = _options.link
         this.distinctions = _options.distinctions
 
@@ -38,10 +44,10 @@ export default class Project
         // Set up
         this.boards = {}
         this.boards.items = []
-        this.boards.xStart = - 5
-        this.boards.xInter = 5
+        this.boards.xStart = this.boardSpacing ? -(this.boardImages.length - 1) * this.boardSpacing / 2 : -5
+        this.boards.xInter = this.boardSpacing ?? 5
         this.boards.y = 5
-        this.boards.color = '#8e7161'
+        this.boards.color = finish.silver
         this.boards.threeColor = new THREE.Color(this.boards.color)
 
         if(this.debug)
@@ -55,17 +61,23 @@ export default class Project
         // Create each board
         let i = 0
 
-        for(const _imageSource of this.imageSources)
+        for(const image of this.boardImages)
         {
             // Set up
             const board = {}
             board.x = this.x + this.boards.xStart + i * this.boards.xInter
             board.y = this.y + this.boards.y
 
-            // Create structure with collision
+            board.planeMesh = this.meshes.boardPlane.clone()
+            const profile = this.profileBoard && i === 0
+            const structure = this.resources.items.projectsBoardStructure.scene
+            const collision = this.resources.items.projectsBoardCollision.scene
+            const frame = profile
+                ? fitProfileBoard(board.planeMesh, structure, collision, image)
+                : { base: structure, collision }
+
             this.objects.add({
-                base: this.resources.items.projectsBoardStructure.scene,
-                collision: this.resources.items.projectsBoardCollision.scene,
+                ...frame,
                 floorShadowTexture: this.resources.items.projectsBoardStructureFloorShadowTexture,
                 offset: new THREE.Vector3(board.x, board.y, 0),
                 rotation: new THREE.Euler(0, 0, 0),
@@ -73,40 +85,53 @@ export default class Project
                 mass: 0
             })
 
-            // Image load
-            const image = new Image()
-            image.addEventListener('load', () =>
-            {
-                board.texture = new THREE.Texture(image)
-                // board.texture.magFilter = THREE.NearestFilter
-                // board.texture.minFilter = THREE.LinearFilter
-                board.texture.anisotropy = 4
-                // board.texture.colorSpace = THREE.SRGBColorSpace
-                board.texture.needsUpdate = true
-
-                board.planeMesh.material.uniforms.uTexture.value = board.texture
-
-                gsap.to(board.planeMesh.material.uniforms.uTextureAlpha, { value: 1, duration: 1, ease: 'power4.inOut' })
-            })
-
-            image.src = _imageSource
+            // The region loader has already decoded this board image.
+            board.texture = new THREE.Texture(image)
+            board.texture.colorSpace = THREE.SRGBColorSpace
+            board.texture.anisotropy = 4
+            board.texture.needsUpdate = true
 
             // Plane
-            board.planeMesh = this.meshes.boardPlane.clone()
             board.planeMesh.position.x = board.x
             board.planeMesh.position.y = board.y
             board.planeMesh.matrixAutoUpdate = false
             board.planeMesh.updateMatrix()
-            board.planeMesh.material = new ProjectBoardMaterial()
+            board.planeMesh.material = new ProjectBoardMaterial(profile)
             board.planeMesh.material.uniforms.uColor.value = this.boards.threeColor
             board.planeMesh.material.uniforms.uTextureAlpha.value = 0
+            board.planeMesh.material.uniforms.uTexture.value = board.texture
+            // The bezel sits outside the image and follows the profile board's fitted scale.
+            const bezel = this.meshes.boardBezel.clone()
+            bezel.raycast = () => {} // Keep clicks on the original display surface.
+            board.planeMesh.add(bezel)
             this.container.add(board.planeMesh)
+            if(profile)
+            {
+                board.planeMesh.material.uniforms.uTextureAlpha.value = 1
+                this.playProfilePreview(board.planeMesh.material)
+            }
+            else
+            {
+                gsap.to(board.planeMesh.material.uniforms.uTextureAlpha, { value: 1, duration: 1, ease: 'power4.inOut' })
+            }
 
             // Save
             this.boards.items.push(board)
 
             i++
         }
+    }
+
+    playProfilePreview(material)
+    {
+        const reflection = material.uniforms.uReflection
+        gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', () =>
+        {
+            gsap.fromTo(reflection, { value: 1.3 }, {
+                value: -0.2, duration: 4, delay: 5, repeat: -1, repeatDelay: 7, ease: 'sine.inOut'
+            })
+            return () => { reflection.value = -1 }
+        })
     }
 
     setFloor()
@@ -124,21 +149,19 @@ export default class Project
         this.floor.container.updateMatrix()
         this.container.add(this.floor.container)
 
-        // Texture
-        this.floor.texture = this.floorTexture
-        this.floor.texture.magFilter = THREE.NearestFilter
-        this.floor.texture.minFilter = THREE.LinearFilter
-
-        // Geometry
-        this.floor.geometry = this.geometries.floor
-
-        // Material
-        this.floor.material =  new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, alphaMap: this.floor.texture })
-
-        // Mesh
-        this.floor.mesh = new THREE.Mesh(this.floor.geometry, this.floor.material)
-        this.floor.mesh.matrixAutoUpdate = false
-        this.floor.container.add(this.floor.mesh)
+        if(this.floorTexture)
+        {
+            this.floorTexture.magFilter = THREE.LinearFilter
+            this.floorTexture.minFilter = THREE.LinearMipmapLinearFilter
+            this.floorTexture.anisotropy = 4
+            if(!this.floorIsMask) this.floorTexture.colorSpace = THREE.SRGBColorSpace
+            const material = new THREE.MeshBasicMaterial(this.floorIsMask
+                ? { color: finish.ink, alphaMap: this.floorTexture, transparent: true, depthWrite: false }
+                : { map: this.floorTexture, depthWrite: false })
+            const mesh = new THREE.Mesh(this.geometries.floor, material)
+            mesh.matrixAutoUpdate = false
+            this.floor.container.add(mesh)
+        }
 
         // Distinctions
         if(this.distinctions)
@@ -194,7 +217,7 @@ export default class Project
         })
         this.floor.area.on('interact', () =>
         {
-            window.open(this.link.href, '_blank')
+            window.open(this.link.href, '_blank', 'noopener')
         })
 
         // Area label

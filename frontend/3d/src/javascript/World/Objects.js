@@ -31,6 +31,11 @@ export default class Objects
         this.parsers = {}
 
         this.parsers.items = [
+            // These scene pieces carry their own unlit, vertex-colored materials.
+            {
+                regex: /^(contactArt|sceneArt)_/,
+                apply: (mesh, options) => options.duplicated ? mesh.clone() : mesh
+            },
             // Shade
             {
                 regex: /^shade([a-z]+)_?[0-9]{0,3}?/i,
@@ -101,7 +106,6 @@ export default class Objects
 
                     material.uniforms.tShadow.value = _options.floorShadowTexture
                     material.uniforms.uShadowColor.value = new THREE.Color(this.materials.items.floorShadow.shadowColor)
-                    material.uniforms.uAlpha.value = 0
 
                     const mesh = new THREE.Mesh(geometry, material)
                     mesh.matrixAutoUpdate = false

@@ -1,0 +1,240 @@
+map $http_upgrade $chat_connection {
+    default upgrade;
+    '' close;
+}
+map "$request_method:$uri" $migration_write_request {
+    default 0;
+    ~^(POST|PUT|PATCH|DELETE):/(api/blog|chat/api)/ 1;
+    "GET:/chat/ws" 1;
+    "GET:/chat/api/map/ws" 1;
+}
+map "$uri:$status" $log_website_request {
+    ~^/chat/(files|api/shares)/ 0;
+    ~^/api/world/player:2 0;
+    default 1;
+}
+
+map $request_method $blog_guest_submission_key {
+    default "";
+    POST $binary_remote_addr;
+}
+map "$request_method:$uri" $webmaster_submission_key {
+    default "";
+    "POST:/chat/api/webmaster/messages" $binary_remote_addr;
+    "POST:/api/webmaster/messages" $binary_remote_addr;
+}
+map "$request_method:$uri" $map_ai_key {
+    default "";
+    "POST:/chat/api/map/ai" $binary_remote_addr;
+    "POST:/api/world/assistant" $binary_remote_addr;
+}
+limit_req_zone $map_ai_key zone=map_ai:1m rate=12r/m;
+limit_req_zone $webmaster_submission_key zone=webmaster_submissions:1m rate=12r/m;
+limit_req_zone $blog_guest_submission_key zone=blog_guestbook:1m rate=6r/m;
+limit_req_zone $blog_guest_submission_key zone=blog_activity:1m rate=60r/m;
+limit_req_zone $blog_guest_submission_key zone=blog_login:1m rate=3r/m;
+limit_req_zone $binary_remote_addr zone=world_updates:1m rate=2500r/s;
+
+upstream map_api {
+    zone map_api 64k;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    server ${API_HOST}:8080 resolve;
+    keepalive 32;
+}
+
+server {
+    listen 80;
+    server_name zhangyuan.click www.zhangyuan.click;
+    location ^~ /.well-known/acme-challenge/ { root /var/www/acme; }
+    location / { return 301 https://$host$request_uri; }
+}
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name zhangyuan.click www.zhangyuan.click;
+    ssl_certificate /etc/letsencrypt/live/zhangyuan.click/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/zhangyuan.click/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $store http://minio:9000;
+    set $backend http://${API_HOST}:8080;
+    set $content http://${CONTENT_HOST}:8080;
+    set $chat http://${CHAT_HOST}:18084;
+    access_log /var/log/nginx/access.log combined if=$log_website_request;
+    set $migration_gate 0;
+    if (-f /run/site-migration/write-lock) { set $migration_gate $migration_write_request; }
+    if ($migration_gate = 1) { return 503; }
+    gzip on;
+    gzip_vary on;
+    gzip_types text/css application/javascript text/javascript application/json image/svg+xml;
+    location = / {
+        proxy_pass $store/website/releases/${SITE_VERSION}/index.html;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-cache" always;
+    }
+    location = /race/ {
+        proxy_pass $store/website/releases/${SITE_VERSION}/race/index.html;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-cache" always;
+    }
+    location = /admin {
+        absolute_redirect off;
+        return 308 /admin/$is_args$args;
+    }
+    location ~ ^/blog-admin/?$ {
+        absolute_redirect off;
+        return 308 /admin/$is_args$args;
+    }
+    location = /admin/ {
+        proxy_pass $store/website/releases/${SITE_VERSION}/admin/index.html;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-store" always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+    # Keep signatures out of logs and preserve the exact S3 canonical request.
+    location ^~ /website/model-files/ {
+        limit_except GET { deny all; }
+        access_log off;
+        proxy_set_header Host zhangyuan.click;
+        proxy_pass $store$request_uri;
+    }
+    # Old releases remain available for rollback, but their raw model URLs
+    # are not served by the current edge.
+    location ~ ^/releases/[^/]+/models/ { return 404; }
+    location /releases/ {
+        limit_except GET { deny all; }
+        proxy_pass $store/website$uri;
+        proxy_force_ranges on;
+        add_header X-Content-Type-Options nosniff;
+    }
+    location /api/ {
+        proxy_pass $backend;
+    }
+    location = /api/world/ws {
+        limit_req zone=world_updates burst=512 nodelay;
+        limit_req_status 429;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $chat_connection;
+        proxy_read_timeout 1h;
+        proxy_buffering off;
+        proxy_pass http://map_api;
+    }
+    location = /api/world/player {
+        client_max_body_size 1k;
+        limit_req zone=world_updates burst=512 nodelay;
+        limit_req_status 429;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_pass http://map_api;
+    }
+    location = /api/world/message {
+        client_max_body_size 3k;
+        limit_req zone=world_updates burst=512 nodelay;
+        limit_req_status 429;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_pass http://map_api;
+    }
+    location = /api/world/assistant {
+        client_max_body_size 3k;
+        limit_req zone=map_ai burst=4 nodelay;
+        limit_req_status 429;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_pass http://map_api;
+    }
+    location = /api/world/messages {
+        limit_req zone=world_updates burst=512 nodelay;
+        limit_req_status 429;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_pass http://map_api;
+    }
+    location /api/blog/ {
+        client_max_body_size 64k;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_pass $content;
+    }
+    location = /api/blog/admin/session {
+        client_max_body_size 2k;
+        limit_req zone=blog_login burst=3 nodelay;
+        limit_req_status 429;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_pass $content;
+    }
+    location ~ ^/api/blog/(guestbook|friends|posts)(/[a-f0-9]+/replies)?$ {
+        client_max_body_size 64k;
+        limit_req zone=blog_guestbook burst=5 nodelay;
+        limit_req_status 429;
+        proxy_pass $content;
+    }
+    location ~ ^/api/blog/(guestbook|friends|posts)/[a-f0-9]+/(likes|views)$ {
+        client_max_body_size 2k;
+        limit_req zone=blog_activity burst=20 nodelay;
+        limit_req_status 429;
+        proxy_pass $content;
+    }
+    location = /chat/api/map/assistant-answer { return 404; }
+    location = /chat { return 308 /chat/$is_args$args; }
+    location = /chat/ {
+        root /usr/share/nginx/html;
+        include /etc/nginx/chat-security.conf;
+        add_header Cache-Control "no-store" always;
+        try_files /chat/index.html =404;
+    }
+    location ^~ /chat/assets/ {
+        root /usr/share/nginx/html;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+    location ~ ^/chat/files/[^/]+$ {
+        root /usr/share/nginx/html;
+        include /etc/nginx/chat-security.conf;
+        add_header Cache-Control "no-store" always;
+        try_files /chat/index.html =404;
+    }
+    location ~ ^/chat/(?:api/.*|media/.*|ws|healthz)$ {
+        limit_req zone=map_ai burst=4 nodelay;
+        limit_req zone=webmaster_submissions burst=8 nodelay;
+        limit_req_status 429;
+        client_max_body_size 12m;
+        rewrite ^/chat(/.*)$ $1 break;
+        proxy_pass $chat;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Connection $chat_connection;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_cookie_path / /chat/;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+    root /var/www/html;
+    location = /work { return 301 /work/; }
+    location = /work/2026work.html {
+        proxy_pass $store/website/releases/${SITE_VERSION}/work/2026work.html;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-cache" always;
+    }
+    location = /status { return 301 /status/; }
+    location /work/ { try_files $uri $uri/ =404; }
+    location /status/ { try_files $uri $uri/ =404; }
+    location = /prompt { return 301 /prompt/; }
+    location /prompt/ { index prompt.html; try_files $uri $uri/ /prompt/prompt.html; }
+    location = /ai { return 301 /ai/; }
+    location /ai/ { index claudecodeinstall.html; try_files $uri $uri/ =404; }
+    location = /my { return 301 /my/; }
+    location /my/ { index resume.html; try_files $uri $uri/ =404; }
+    location = /happy { return 301 /happy/$is_args$args; }
+    location /happy/ { alias /var/www/html/happly/birthday-site/; index index.html; }
+    location = /happly { return 301 /happly/; }
+    location /happly/ { alias /var/www/html/happly/birthday-site/; index index.html; }
+    location / { return 404; }
+}

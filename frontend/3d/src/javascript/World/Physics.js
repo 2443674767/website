@@ -1,3 +1,4 @@
+import { raceIsOpen } from '../raceOverlay.js'
 import CANNON from 'cannon'
 import * as THREE from 'three'
 
@@ -27,7 +28,7 @@ export default class Physics
 
         this.time.on('tick', () =>
         {
-            this.world.step(this.time.delta / 1000)
+            if (!raceIsOpen()) this.world.step(this.time.delta / 1000)
         })
     }
 
@@ -36,7 +37,7 @@ export default class Physics
         this.world = new CANNON.World()
         this.world.gravity.set(0, 0, - 3.25 * 4)
         this.world.allowSleep = true
-        // this.world.broadphase = new CANNON.SAPBroadphase(this.world)
+        this.world.broadphase = new CANNON.SAPBroadphase(this.world)
         this.world.defaultContactMaterial.friction = 0
         this.world.defaultContactMaterial.restitution = 0.2
 
@@ -631,12 +632,11 @@ export default class Physics
         // Set up
         const collision = {}
 
-        collision.model = {}
-        collision.model.meshes = []
-        collision.model.container = new THREE.Object3D()
-        this.models.container.add(collision.model.container)
-
-        collision.children = []
+        if(this.debug)
+        {
+            collision.model = { meshes: [], container: new THREE.Object3D() }
+            this.models.container.add(collision.model.container)
+        }
 
         // Material
         const bodyMaterial = this.materials.items.dummy
@@ -735,7 +735,8 @@ export default class Physics
                 // Save
                 shapes.push({ shapeGeometry, shapePosition, shapeQuaternion })
 
-                // Create model object
+                if(!this.debug) continue
+                // Create debug model object
                 let modelGeometry = null
                 if(shape === 'cylinder')
                 {
@@ -760,14 +761,17 @@ export default class Physics
             }
         }
 
-        // Update meshes to match center
-        for(const _mesh of collision.model.meshes)
+        if(this.debug)
         {
-            _mesh.position.x -= collision.center.x
-            _mesh.position.y -= collision.center.y
-            _mesh.position.z -= collision.center.z
+            // Update meshes to match center
+            for(const _mesh of collision.model.meshes)
+            {
+                _mesh.position.x -= collision.center.x
+                _mesh.position.y -= collision.center.y
+                _mesh.position.z -= collision.center.z
 
-            collision.model.container.add(_mesh)
+                collision.model.container.add(_mesh)
+            }
         }
 
         // Update shapes to match center
@@ -792,20 +796,22 @@ export default class Physics
         collision.origin.quaternion = collision.body.quaternion.clone()
         collision.origin.sleep = _options.sleep
 
-        // Time tick update
-        this.time.on('tick', () =>
+        if(this.debug)
         {
-            collision.model.container.position.set(collision.body.position.x, collision.body.position.y, collision.body.position.z)
-            collision.model.container.quaternion.set(collision.body.quaternion.x, collision.body.quaternion.y, collision.body.quaternion.z, collision.body.quaternion.w)
-
-            if(this.models.container.visible && _options.mass > 0)
+            this.time.on('tick', () =>
             {
-                for(const _mesh of collision.model.container.children)
+                if(!this.models.container.visible) return
+                collision.model.container.position.copy(collision.body.position)
+                collision.model.container.quaternion.copy(collision.body.quaternion)
+                if(_options.mass > 0)
                 {
-                    _mesh.material = collision.body.sleepState === 2 ? this.models.materials.dynamicSleeping : this.models.materials.dynamic
+                    for(const mesh of collision.model.meshes)
+                    {
+                        mesh.material = collision.body.sleepState === 2 ? this.models.materials.dynamicSleeping : this.models.materials.dynamic
+                    }
                 }
-            }
-        })
+            })
+        }
 
         // Reset
         collision.reset = () =>

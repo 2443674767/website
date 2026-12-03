@@ -20,6 +20,8 @@ export default class Camera
         this.target = new THREE.Vector3(0, 0, 0)
         this.targetEased = new THREE.Vector3(0, 0, 0)
         this.easing = 0.15
+        this.boardView = null
+        this.introFocus = null
 
         // Debug
         if(this.debug)
@@ -86,6 +88,13 @@ export default class Camera
             this.instance.updateProjectionMatrix()
         })
 
+        const aim = new THREE.Vector3()
+        const eye = new THREE.Vector3()
+        const boardAim = new THREE.Vector3()
+        const boardEye = new THREE.Vector3()
+        const nextEye = new THREE.Vector3()
+        let weight = 0
+
         // Time tick
         this.time.on('tick', () =>
         {
@@ -95,15 +104,51 @@ export default class Camera
                 this.targetEased.y += (this.target.y - this.targetEased.y) * this.easing
                 this.targetEased.z += (this.target.z - this.targetEased.z) * this.easing
 
-                // Apply zoom
-                this.instance.position.copy(this.targetEased).add(this.angle.value.clone().normalize().multiplyScalar(this.zoom.distance))
-
-                // Look at target
-                this.instance.lookAt(this.targetEased)
-
-                // Apply pan
-                this.instance.position.x += this.pan.value.x
-                this.instance.position.y += this.pan.value.y
+                aim.copy(this.targetEased)
+                let distance = this.zoom.distance
+                if(this.introFocus)
+                {
+                    // Frame the opening letters with the car, then return to regular car follow.
+                    const fromSpawn = Math.hypot(this.targetEased.x, this.targetEased.y)
+                    const framing = 1 - THREE.MathUtils.smoothstep(fromSpawn, 1.5, 7)
+                    const portrait = 1 - THREE.MathUtils.smoothstep(this.instance.aspect, 0.55, 0.95)
+                    aim.lerp(this.introFocus, framing * (0.27 + portrait * 0.58))
+                    const fitDistance = Math.min(21.2 / this.instance.aspect, 56)
+                    distance += framing * Math.max(0, fitDistance - distance)
+                }
+                if(this.crossroadsFocus)
+                {
+                    // Open up the view at the junction so portrait drivers can see the exits together.
+                    const portrait = 1 - THREE.MathUtils.smoothstep(this.instance.aspect, .65, 1.15)
+                    const atJunction = 1 - THREE.MathUtils.smoothstep(this.crossroadsFocus.distanceTo(this.targetEased), 3, 12)
+                    const fitDistance = Math.min(29 / this.instance.aspect, 65) * (.85 + .3 * this.zoom.value)
+                    const framing = portrait * atJunction
+                    distance += framing * Math.max(0, fitDistance - distance)
+                    aim.x = THREE.MathUtils.lerp(aim.x, this.crossroadsFocus.x, framing)
+                    aim.y = THREE.MathUtils.lerp(aim.y, this.crossroadsFocus.y, framing)
+                }
+                eye.copy(this.angle.value).normalize().multiplyScalar(distance).add(aim)
+                const blend = 1 - Math.exp(-this.time.delta / 170)
+                const board = this.bookshopView || this.boardView
+                if(board)
+                {
+                    const halfFov = Math.tan(THREE.MathUtils.degToRad(this.instance.fov / 2))
+                    // Fit the complete image in portrait and leave room for the header in landscape.
+                    const distance = Math.max(
+                        board.width / (2 * halfFov * this.instance.aspect * 0.88),
+                        board.height / (2 * halfFov * 0.68)
+                    ) * (0.85 + 0.3 * this.zoom.value)
+                    nextEye.copy(board.center).addScaledVector(board.normal, distance)
+                    const follow = this.bookshopView || weight < 0.001 ? 1 : blend
+                    boardAim.lerp(board.center, follow)
+                    boardEye.lerp(nextEye, follow)
+                }
+                weight = this.bookshopView ? 1 : THREE.MathUtils.lerp(weight, board ? 1 : 0, blend)
+                aim.lerp(boardAim, weight)
+                this.instance.position.copy(eye).lerp(boardEye, weight)
+                this.instance.lookAt(aim)
+                this.instance.position.x += this.pan.value.x * (1 - weight)
+                this.instance.position.y += this.pan.value.y * (1 - weight)
             }
         })
     }
@@ -135,7 +180,7 @@ export default class Camera
         {
             if(_event.touches.length === 2)
             {
-                this.zoom.touch.startDistance = Math.hypot(_event.touches[0].clientX - _event.touches[1].clientX, _event.touches[0].clientX - _event.touches[1].clientX)
+                this.zoom.touch.startDistance = Math.hypot(_event.touches[0].clientX - _event.touches[1].clientX, _event.touches[0].clientY - _event.touches[1].clientY)
                 this.zoom.touch.startValue = this.zoom.targetValue
             }
         })
@@ -146,7 +191,8 @@ export default class Camera
             {
                 _event.preventDefault()
 
-                const distance = Math.hypot(_event.touches[0].clientX - _event.touches[1].clientX, _event.touches[0].clientX - _event.touches[1].clientX)
+                const distance = Math.hypot(_event.touches[0].clientX - _event.touches[1].clientX, _event.touches[0].clientY - _event.touches[1].clientY)
+                if(this.zoom.touch.startDistance < 1) return
                 const ratio = distance / this.zoom.touch.startDistance
 
                 this.zoom.targetValue = this.zoom.touch.startValue - (ratio - 1)

@@ -1,0 +1,69 @@
+:root {
+    color: #233d37;
+    background: #f0f1e8;
+    font: 16px/1.55 system-ui, "PingFang SC", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, textarea { font: inherit; }
+button {
+    padding: .55rem .9rem;
+    border: 1px solid #a3ada1;
+    border-radius: 7px;
+    background: #fffdf6;
+    color: #254238;
+    cursor: pointer;
+}
+button:disabled { opacity: .55; cursor: wait; }
+button.primary, button[aria-pressed="true"] { background: #285145; color: #fff8e2; border-color: #285145; }
+button.danger { color: #8d3329; }
+[hidden] { display: none !important; }
+a { color: inherit; text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid #b37a40; outline-offset: 3px; }
+.admin-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.3rem max(1rem, calc((100vw - 64rem) / 2));
+    background: #203a35;
+    color: #fff4d8;
+}
+.admin-header h1 { margin: .1rem 0 0; font-size: clamp(22px, 4vw, 32px); }
+.admin-header a { font-size: .92rem; }
+main { width: min(64rem, 100% - 2rem); margin: 1.7rem auto; }
+.login, .edit-form, .record {
+    display: grid;
+    gap: .8rem;
+    padding: 1.2rem;
+    border: 1px solid #d9ddcf;
+    border-radius: 12px;
+    background: #fffdf6;
+}
+.login { width: min(27rem, 100%); margin: 3rem auto; }
+.login h2, .edit-form h2, .record h3, .record p { margin: 0; }
+label { display: grid; gap: .35rem; }
+input, textarea { width: 100%; padding: .55rem .65rem; color: inherit; border: 1px solid #a3ada1; background: #fff; border-radius: 5px; }
+textarea { min-height: 7rem; resize: vertical; }
+.main-nav, .toolbar, .filters, .record-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.main-nav { margin-bottom: .9rem; }
+.toolbar { justify-content: space-between; }
+.records { display: grid; gap: .8rem; margin-top: .9rem; }
+.record { overflow-wrap: anywhere; }
+.record-copy { white-space: pre-wrap; }
+.record-avatar { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; }
+.muted, .status { color: #4d6558; }
+.status:empty { display: none; }
+dialog {
+    width: min(37rem, calc(100% - 1.5rem));
+    max-height: calc(100dvh - 1.5rem);
+    padding: 0;
+    border: 1px solid #819288;
+    border-radius: 12px;
+}
+dialog::backdrop { background: #14282180; }
+.edit-form { border: 0; }
+.pin-label { margin-right: .55rem; padding: .12rem .45rem; border-radius: 4px; background: #f1dfb9; color: #714525; font-size: .78rem; vertical-align: middle; }
+
+.handoff-form { display: grid; gap: .6rem; }
+.handoff-form button { justify-self: start; }

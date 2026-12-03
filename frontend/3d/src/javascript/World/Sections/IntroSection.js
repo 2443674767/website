@@ -1,8 +1,10 @@
+import { finish } from '../sceneInterface.js'
 import * as THREE from 'three'
+import { createIntroLetters, introLetterRows, introLetterYaw } from './introLetters.js'
 
 /**
  * 介绍区域（Intro Section）
- * 负责开场场景的搭建：静态场景、操作说明、标题字母、砖墙等
+ * 搭建起点的静态场景、可碰撞字块和道路。
  */
 export default class IntroSection
 {
@@ -10,13 +12,11 @@ export default class IntroSection
     {
         // 注入的配置与依赖
         this.config = _options.config
-        this.time = _options.time
         this.resources = _options.resources
         this.objects = _options.objects
-        this.areas = _options.areas
+        this.camera = _options.camera
         this.walls = _options.walls
         this.tiles = _options.tiles
-        this.debug = _options.debug
         this.x = _options.x
         this.y = _options.y
 
@@ -28,7 +28,7 @@ export default class IntroSection
         this.setStatic()
         this.setInstructions()
         this.setOtherInstructions()
-        this.setTitles()
+        this.setLetters()
         this.setTiles()
         this.setDikes()
     }
@@ -60,7 +60,7 @@ export default class IntroSection
         this.instructions.arrows.label.texture.magFilter = THREE.NearestFilter
         this.instructions.arrows.label.texture.minFilter = THREE.LinearFilter
 
-        this.instructions.arrows.label.material = new THREE.MeshBasicMaterial({ transparent: true, alphaMap: this.instructions.arrows.label.texture, color: 0xffffff, depthWrite: false, opacity: 0 })
+        this.instructions.arrows.label.material = new THREE.MeshBasicMaterial({ transparent: true, alphaMap: this.instructions.arrows.label.texture, color: finish.ink, depthWrite: false, opacity: 0 })
 
         this.instructions.arrows.label.geometry = this.resources.items.introInstructionsLabels.scene.children.find((_mesh) => _mesh.name === 'arrows').geometry
 
@@ -142,7 +142,7 @@ export default class IntroSection
         this.otherInstructions.label.texture.magFilter = THREE.NearestFilter
         this.otherInstructions.label.texture.minFilter = THREE.LinearFilter
 
-        this.otherInstructions.label.material = new THREE.MeshBasicMaterial({ transparent: true, alphaMap: this.otherInstructions.label.texture, color: 0xffffff, depthWrite: false, opacity: 0 })
+        this.otherInstructions.label.material = new THREE.MeshBasicMaterial({ transparent: true, alphaMap: this.otherInstructions.label.texture, color: finish.ink, depthWrite: false, opacity: 0 })
 
         this.otherInstructions.label.mesh = new THREE.Mesh(this.otherInstructions.label.geometry, this.otherInstructions.label.material)
         this.otherInstructions.label.mesh.matrixAutoUpdate = false
@@ -162,160 +162,28 @@ export default class IntroSection
         })
     }
 
-    /** 设置标题字母与副标题：BRUNO / CREATIVE / DEV 等可碰撞字母块 */
-    setTitles()
+    setLetters()
     {
-        // 标题字母 Z
-        this.objects.add({
-            base: this.resources.items.introZBase.scene,
-            collision: this.resources.items.introBCollision.scene,
-            offset: new THREE.Vector3(0, 0, 0),
-            rotation: new THREE.Euler(0, 0, 0),
-            shadow: { sizeX: 1.5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.4 },
-            mass: 1.5,
-            soundName: 'brick'
-        })
-        // H
-        this.objects.add({
-            base: this.resources.items.introHBase.scene,
-            collision: this.resources.items.introRCollision.scene,
-            offset: new THREE.Vector3(0, 0, 0),
-            rotation: new THREE.Euler(0, 0, 0),
-            shadow: { sizeX: 1.5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.4 },
-            mass: 1.5,
-            soundName: 'brick'
-        })
-        // A
-        this.objects.add({
-            base: this.resources.items.introABase.scene,
-            collision: this.resources.items.introUCollision.scene,
-            offset: new THREE.Vector3(0, 0, 0),
-            rotation: new THREE.Euler(0, 0, 0),
-            shadow: { sizeX: 1.5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.4 },
-            mass: 1.5,
-            soundName: 'brick'
-        })
-        // N
-        this.objects.add({
-            base: this.resources.items.introNBase.scene,
-            collision: this.resources.items.introNCollision.scene,
-            offset: new THREE.Vector3(0, 0, 0),
-            rotation: new THREE.Euler(0, 0, 0),
-            duplicated: true,
-            shadow: { sizeX: 1.5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.4 },
-            mass: 1.5,
-            soundName: 'brick'
-        })
-        // G
-        this.objects.add({
-            base: this.resources.items.introGBase.scene,
-            collision: this.resources.items.introOCollision.scene,
-            offset: new THREE.Vector3(0, 0, 0),
-            rotation: new THREE.Euler(0, 0, 0),
-            duplicated: true,
-            shadow: { sizeX: 1.5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.4 },
-            mass: 1.5,
-            soundName: 'brick'
-        })
-        // Y
-        this.objects.add({
-            base: this.resources.items.introYBase.scene,
-            collision: this.resources.items.introSCollision.scene,
-            offset: new THREE.Vector3(0, 0, 0),
-            rotation: new THREE.Euler(0, 0, 0),
-            shadow: { sizeX: 1.5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.4 },
-            mass: 1.5,
-            soundName: 'brick'
-        })
-        // U
-        this.objects.add({
-            base: this.resources.items.introUBase.scene,
-            collision: this.resources.items.introICollision.scene,
-            offset: new THREE.Vector3(0, 0, 0),
-            rotation: new THREE.Euler(0, 0, 0),
-            shadow: { sizeX: 1.5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.4 },
-            mass: 1.5,
-            soundName: 'brick'
-        })
-        // A
-        this.objects.add({
-            base: this.resources.items.introABase.scene,
-            collision: this.resources.items.introMCollision.scene,
-            offset: new THREE.Vector3(5, 0, 0),
-            rotation: new THREE.Euler(0, 0, 0),
-            shadow: { sizeX: 1.5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.4 },
-            mass: 1.5,
-            soundName: 'brick'
-        })
-        // N
-        this.objects.add({
-            base: this.resources.items.introNBase.scene,
-            collision: this.resources.items.introOCollision.scene,
-            offset: new THREE.Vector3(5.45, 0, 0),
-            rotation: new THREE.Euler(0, 0, 0),
-            duplicated: true,
-            shadow: { sizeX: 1.5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.4 },
-            mass: 1.5,
-            soundName: 'brick'
-        })
-
-        // 中文汉字
-        this.objects.add({
-            base: this.resources.items.introZYBase.scene,
-            collision: this.resources.items.introOCollision.scene,
-            offset: new THREE.Vector3(3.45, 0, 2.3),
-            rotation: new THREE.Euler(0, 0, 180),
-            duplicated: true,
-            shadow: { sizeX: 1.5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.4 },
-            mass: 1.5,
-            soundName: 'brick'
-        })
-
-        // 英文 Hello World
-        this.objects.add({
-            base: this.resources.items.introHelloWorldBase.scene,
-            collision: this.resources.items.introOCollision.scene,
-            offset: new THREE.Vector3(3.45, 3.2, 5.3),
-            rotation: new THREE.Euler(0, 0, 180),
-            duplicated: true,
-            shadow: { sizeX: 1.5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.4 },
-            mass: 1.5,
-            soundName: 'brick'
-        })
-
-        // // 第二个 N（MONO 中的 N）
-        // this.objects.add({
-        //     base: this.resources.items.introNBase.scene,
-        //     collision: this.resources.items.introNCollision.scene,
-        //     offset: new THREE.Vector3(5.85, 0, 0),
-        //     rotation: new THREE.Euler(0, 0, 0),
-        //     duplicated: true,
-        //     shadow: { sizeX: 1.5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.4 },
-        //     mass: 1.5,
-        //     soundName: 'brick'
-        // })
-
-        // 副标题 "CREATIVE"
-        this.objects.add({
-            base: this.resources.items.introCreativeBase.scene,
-            collision: this.resources.items.introCreativeCollision.scene,
-            offset: new THREE.Vector3(0, 0, 0),
-            rotation: new THREE.Euler(0, 0, 0.25),
-            shadow: { sizeX: 5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.3 },
-            mass: 1.5,
-            sleep: false,
-            soundName: 'brick'
-        })
-        // 副标题 "DEV"
-        this.objects.add({
-            base: this.resources.items.introDevBase.scene,
-            collision: this.resources.items.introDevCollision.scene,
-            offset: new THREE.Vector3(0, 0, 0),
-            rotation: new THREE.Euler(0, 0, 0),
-            shadow: { sizeX: 2.5, sizeY: 1.5, offsetZ: - 0.6, alpha: 0.3 },
-            mass: 1.5,
-            soundName: 'brick'
-        })
+        const up = new THREE.Vector3(0, 0, 1)
+        for(const row of introLetterRows)
+        {
+            for(const { base, collision, centerZ, across, footWidth, footDepth } of createIntroLetters(row))
+            {
+                const offset = new THREE.Vector3(across, row.back, centerZ + 0.02)
+                    .applyAxisAngle(up, introLetterYaw).add(new THREE.Vector3(this.x, this.y, 0))
+                this.objects.add({
+                    base,
+                    collision,
+                    offset,
+                    rotation: new THREE.Euler(0, 0, introLetterYaw),
+                    shadow: { sizeX: footWidth + 0.5, sizeY: footDepth + 0.55, offsetZ: -centerZ, alpha: 0.4 },
+                    mass: row.mass,
+                    soundName: 'brick'
+                })
+            }
+        }
+        this.camera.introFocus = new THREE.Vector3(-2.45, -0.2, 0.5)
+            .applyAxisAngle(up, introLetterYaw).add(new THREE.Vector3(this.x, this.y, 0))
     }
 
     /** 添加介绍区的地砖/地面瓦片（起始与偏移） */

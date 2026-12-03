@@ -1,0 +1,76 @@
+# 发布源大侠的小站
+
+项目的云端目录是 `/opt/zhangyuan-site`。Docker Compose 运行 Nginx、网站 API、内容服务、聊天服务、PostgreSQL、Redis 和 MinIO。MongoDB 用于旧版数据迁移。宿主机 Certbot 通过 webroot 验证域名，续期后通知 Nginx 容器重载证书。
+
+## 发布新版本
+
+在项目根目录更新 `version`，为每次内容变更使用新版本。开发机需要 Node.js 22、Go 1.24 或兼容版本、Python 和 boto3。以下命令从包含 `deploy/` 的 Git 仓库根目录执行。SSH 脚本使用本地部署环境文件和已登记的服务器主机密钥。
+
+```sh
+uv run --with boto3==1.44.17 python deploy/release.py
+deploy/ssh root@47.113.218.74 "cd /opt/zhangyuan-site && bash activate.sh $(cat version)"
+```
+
+发布脚本构建网站和聊天前端，交叉编译网站 API、内容与聊天服务，按版本标记四个镜像，并在云端发布模型清单。脚本比对运行版本与新产物的 SHA-256 和权限，复用相同的后端二进制；Dockerfile 也一致时，直接为运行镜像添加新标签。若源文件在准备期间变化，会重新上传完整归档。激活脚本使用临时 HTTPS 端口验证首页、模型、内容和聊天，再切换生产入口。
+
+首次迁移内容时，激活脚本暂停旧 API，备份 MongoDB，并对比文章、友链和留言的迁移前后响应。切换探测期间，Nginx 暂停内容与聊天写入及聊天 WebSocket 握手。正式开放写入后，回滚请使用同样连接 PostgreSQL 的发布版本。旧 MongoDB 数据卷及备份保留在云端。
+
+## 博客书屋
+
+独立内容服务保留 `/api/blog/`，通过 `CONTENT_DATABASE_URL` 连接 PostgreSQL。文章、友链、访客留言、回复、点赞、浏览和后台会话存入 `website_content`。管理员继续使用 `/admin/` 和原有账号配置。
+
+本地启动内容服务时，在 `server/` 配置 `CONTENT_DATABASE_URL`、`BLOG_ADMIN_USERNAME` 和 `BLOG_ADMIN_PASSWORD_HASH` 后运行 `LISTEN_ADDR=:8081 go run ./cmd/content`。本地网站通过 `BLOG_API_PROXY_TARGET=http://127.0.0.1:8081 npm run dev` 连接内容服务。
+
+## 聊天室
+
+首页入口为 `/chat/`。聊天服务使用独立的 `website_chat` PostgreSQL 数据库，附件保存在 MinIO 私有桶 `comm-tcp`。Nginx 接管聊天 HTTPS 和 WebSocket。聊天语音和视频使用宿主机的 TCP 18085 和 UDP 18087，云安全组需要放行这两个端口才能从公网连通。
+
+「给站长留言」入口为 `/chat/#feedback`。注册账号可提交并查看自己的私信。空密码账号的历史仅对提交时的登录会话可见。留言保存在 `website_chat.webmaster_messages`（数据库内的 `public` 模式），随 PostgreSQL 备份。领取租约为 15 分钟。
+
+收件凭证使用单独生成的随机值。将同一值保存在服务器发布目录的 `.env`（`WEBMASTER_INBOX_TOKEN`）与运行定时任务的本机 `~/.config/personal_hub/webmaster-inbox.token`，两个文件均限制为权限 600。凭证变更后需重建聊天容器。运行 `python3 deploy/webmaster_inbox.py collect` 会将一批留言保存到本机后确认收件。`pending` 列出待汇报留言，摘要在站长聊天中展示后，用 `delivered` 加已展示的整数编号标记完成。中断恢复时按聊天里已展示的编号对账。本机状态目录为 `~/.local/state/personal_hub/webmaster-inbox/`。
+
+从旧 MongoDB 迁移时，先停止旧写入并备份数据库及 MinIO，原样复制对象键，再以 `DATABASE_URL`、`MONGO_URI` 和 `MONGO_DATABASE` 运行聊天镜像的 `migrate-mongo` 命令。只有旧 SQLite 的部署可以用 `migrate /旧数据目录`，同一份已经导入 MongoDB 的 SQLite 历史只迁移一次。数据库备份与附件清单应配套保留。
+
+## 实时 AI 需求对话与开发交接
+
+访客可以在小助理窗口切换普通对话和开发版。开发版直达地址为 `/chat/#development`。在开发版发送“提交需求 公开摘要”即可获得需求编号。发送“需求清单”可查看最近的公开需求，发送“查询进度 #编号”可查进度和实现结果。起点广场的 3D 需求书架可通过 `/#requirements` 打开。公开内容包括提交的摘要、编号、进度、交付版本和开发端填写的结果。点击书封会打开该需求的开发对话。提交人可以继续原对话，其他访客只带入公开摘要和结果。版本归档在生产探测通过后从同版本的 `requirement-history.sql` 补入，重复激活保留编号及讨论关联。实时 AI 关闭时，开发版仍可保存留言、提交需求和查询进度。两种模式各自保存聊天历史。
+
+站长在 `/admin/` 登录后，在同一浏览器的开发版聊天中发送“开始开发 #编号”即可批准该摘要作为开发范围。也可以在编号后空一格填写具体开发说明。确认后任务进入队列，开发端实际领取后显示“开发中”，验证完成并回传结果后显示“已实现”。后台原有的逐轮交接仍可用于私有开发事项。实时 AI 对话开关位于后台，首次部署默认关闭。
+
+生产推理由局域网服务器 `192.168.2.7` 上的 Docker 容器 `zy-ai` 承担。它使用 RTX 5090 Laptop GPU、llama.cpp b12931 和 Qwen3-4B-Instruct-2507（Q4_K_M）。模型别名为 `site-requirements`，权重文件 SHA-256 为 `3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597`。
+
+在局域网主机的 `/home/amon/zy-ai` 目录执行 `docker compose ps` 查看模型和 FRP 客户端，执行 `curl -fsS http://127.0.0.1:18172/health` 检查推理服务。该目录保存 Compose 配置、模型权重、推理镜像构建目录和独立凭证。重建镜像时，将项目根目录的 `version` 写入该目录 `.env` 的 `SITE_VERSION`，然后执行 `docker compose up -d --build`。仓库中的部署模板位于 `deploy/zy-ai/`。
+
+`zy-ai-frpc` 通过 STCP 连接云端既有的 `47.113.218.74:7000`。云端 `zy-ai-visitor.service` 在聊天 Docker 网络网关 `172.30.83.1:18172` 提供模型接口，云主机和聊天容器均可调用 `http://172.30.83.1:18172/v1/chat/completions`。调用使用 Bearer 认证，密钥来自云端 `/opt/zhangyuan-site/.env` 的 `AI_MODEL_API_KEY`。STCP 另用独立密钥，两端配置分别位于局域网主机的 `/home/amon/zy-ai/frpc.toml` 和云端的 `/etc/zy-ai/visitor.toml`。在云端执行 `systemctl status zy-ai-visitor` 和 `curl -fsS http://172.30.83.1:18172/health` 可检查整条链路。
+
+本聊天的开发交接任务使用 `python3 deploy/development_inbox.py collect` 收取并保存开发说明，随后向服务器确认收件。执行 `take` 成功后开始开发，租约有效期两小时，工作超过一小时可用 `renew ID OWNER` 续租。中断恢复时按交接编号核对本聊天已有交付。
+
+领取结果含 `requirement_id` 时，网站会显示该公开需求的开发进度。完成验证后执行 `finish ID OWNER --result '实际改动和验证结果'`。结果为 1 至 2000 字，所有访客均可阅读。公开任务完成时同时保存项目 `version`，如补报旧版本，使用 `--version 交付版本`。命令中的 `ID` 使用领取结果的交接编号 `id`，`OWNER` 使用本次租约凭据。脚本先将进度和结果一起保存到本机，网络恢复后由下一次 `collect` 按顺序补报。旧版私有交接仍使用 `finish ID OWNER`。普通留言使用独立队列和原有每小时任务。
+
+## 多人地图
+
+首页点击开始后进入公共地图频道，在左下角打开频道与语音面板可切换或创建频道。不同频道各自同步车辆、碰撞、在线人数和聊天记录。每个浏览器标签页获得一辆带随机车身色、轮胎色和游客编号的小车。同一地图最多容纳 256 辆车。Redis 按车辆位置筛选碰撞对象，访客离开或停止同步 12 秒后会移除车辆。驾驶时同步附近车辆的动态，左上角地图显示包含自己在内的在线人数。自己的位置用箭头标出，其他小车的标记与各自的车身同色，在小地图或展开的全览上点选标记即可查看游客名称。
+
+同图访客可以在左下角查看带时间和游客名的消息。按 Enter 输入文字，按 Y 打开表情轮盘。公共频道文字和表情保留 24 小时，可从左下角翻阅记录。
+
+在地图频道输入 `/chat 问题`，同频道车手可以实时看到提问和源大侠的小助理的回答。两条消息随频道历史保留 24 小时。公开推理只接收本次提问。网站 API 通过 `MAP_ASSISTANT_URL` 调用聊天服务的内部推理入口。
+
+地图私聊和留言窗口沿用服务端私聊记忆。游客凭同一浏览器的 HttpOnly Cookie 续聊，密码账号可跨设备续聊，空密码账号按登录会话隔离。公开和私聊共用实时 AI 开关、模型并发额度及 192.168.2.7 上的本地模型。
+
+每个地图频道可同时容纳 5 人实时通话。车友主动加入语音后可静音、退出，也可邀请其他地图频道的在线车友。对方接受后会进入邀请者的地图和通话。语音使用聊天服务现有的 WebRTC 端口，地图游客按标签页识别。
+
+本地联调地图语音时，将聊天服务的 `MAP_IDENTITY_URL` 设为网站 API 的 `/api/world/identity` 完整地址，前端的 `MAP_VOICE_PROXY_TARGET` 指向聊天服务（默认 `http://127.0.0.1:18084`）。
+
+本地启动网站 API 时，用 `DATABASE_URL` 指向网站 PostgreSQL，设置 `WORLD_REDIS_ADDR=127.0.0.1:6379` 启用共享地图。通过 Vite 的 `WORLD_API_PROXY_TARGET` 指向该 API，默认地址为 `http://127.0.0.1:8080`。在 `server/` 下将 `TEST_REDIS_ADDR` 和 `TEST_WORLD_DATABASE_URL` 指向测试实例，执行 `go test ./...` 可运行并发和历史消息集成测试。
+
+## 存储
+
+MinIO 的 `website/library/<SHA-256>` 保存全部模型、模型贴图、碰撞体和 Blender 项目。版本控制中的 `model-library.json` 固定这些文件的内容摘要。已有模型由 MinIO 在桶内复制到 `model-files/<版本>/models/…`，普通发布只需要资源清单。导入新的原图或模型时，将其放在本地素材目录，更新清单中的 SHA-256，新文件会在发布时校验并入库。
+
+前端按区域把模型标识传给 `GET /api/releases/{version}/models?name=...`。Go API 按 PostgreSQL 发布记录查找对象，使用项目专用只读账号检查 MinIO 后签发一小时的下载链接。外链画板图片也通过这个接口下载。HTML、JS、CSS、音频及 Draco 解码器位于 `website/releases/<版本>/`。
+
+PostgreSQL 使用独立卷，包含网站、内容和聊天数据库，各业务账号使用各自的数据库。公网由 Nginx 监听 80/443，MinIO 的 S3 管理入口绑定云服务器回环地址 19000，PostgreSQL 在 Docker 内网运行。
+
+初始化存储前，云端需要 Docker Compose、`postgres:17-alpine`、`nginx:stable-alpine` 和 `zhangyuan-minio:RELEASE.2025-10-15T17-29-55Z` 镜像。MinIO 镜像由官方对应标签的源码交叉编译，在包含 Linux amd64 可执行文件 `minio` 的目录中使用 `Dockerfile.minio` 构建。将官方 MinIO Client 安装到云端发布目录的 `bin/mc`，并将 compose.yaml、init-model-reader.sh 和 init-storage.sh 放入同一目录后执行 `bash init-storage.sh`。它在权限为 600 的 .env 中创建随机凭据，并初始化专用数据库账号。
+
+现有证书位于 `/etc/letsencrypt`。首次切换后执行 `bash certificate.sh` 安装续期配置，并可使用 `certbot renew --cert-name zhangyuan.click --dry-run` 验证。从容器迁回宿主机时，应同步还原 `renewal-before-container.conf`，并移除容器重载钩子。

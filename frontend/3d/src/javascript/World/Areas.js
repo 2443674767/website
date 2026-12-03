@@ -42,13 +42,17 @@ export default class Areas
             this.mouse.needsUpdate = true
         })
 
-        // Mouse click event
-        window.addEventListener('mousedown', () =>
+        // The camera may have moved since the last pointer event.
+        this.renderer.domElement.addEventListener('mousedown', event =>
         {
-            if(this.mouse.currentArea)
-            {
-                this.mouse.currentArea.interact(false)
-            }
+            if(event.button !== 0) return
+            this.mouse.coordinates.set(
+                event.clientX / window.innerWidth * 2 - 1,
+                1 - event.clientY / window.innerHeight * 2
+            )
+            this.mouse.raycaster.setFromCamera(this.mouse.coordinates, this.camera.instance)
+            const [hit] = this.mouse.raycaster.intersectObjects(this.items.map(area => area.mouseMesh))
+            if(hit) this.items.find(area => area.mouseMesh === hit.object).interact(false)
         })
 
         // Touch
