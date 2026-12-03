@@ -1,9 +1,13 @@
 import './lobby.css'
 import { mountGomoku } from './gomoku.js'
 import { mountSolo } from './solo.js'
+import { mountMultiplayer } from './multiplayer.js'
 
 const games = {
     gomoku: ['五子棋', '联网对弈 · 人机练习 · 同屏双人'],
+    connect4: ['四子连珠', '双人 · 投入棋子，抢先连成四子。'],
+    reversi: ['黑白棋', '双人 · 夹住对手棋子，翻转局势。'],
+    dice: ['抢分骰子', '2–4 人 · 继续掷骰，还是收分？'],
     '2048': ['2048', '滑动数字方块，合成 2048。'],
     snake: ['贪吃蛇', '给小蛇指路，吃掉下一颗果实。'],
     memory: ['记忆翻牌', '翻开两张牌，找出相同图案。']
@@ -15,31 +19,104 @@ function preview(id) {
         return '<div class="board-art"><div class="grid-art">' + stones.map(([x,y], i) =>
             '<i class="stone s' + (i%2) + '" style="--x:'+x+';--y:'+y+'"></i>').join('') + '</div></div>'
     }
+    if (id === 'connect4') {
+        const pieces = '0000000000100000212000112210'
+        const holes = Array.from(pieces, piece => '<i class="disc-' + piece + '"></i>')
+        return '<div class="drop-art">' + holes.join('') + '</div>'
+    }
+    if (id === 'reversi') return '<div class="flip-art"><i></i><i></i><i></i><i></i></div>'
+    if (id === 'dice') return '<div class="dice-art"><span>⚄</span><span>⚂</span></div>'
     if (id === '2048') return '<div class="numbers-art"><i>2</i><i>4</i><i>8</i><i>16</i></div>'
     if (id === 'snake') return '<div class="snake-art"><b></b><i></i></div>'
     return '<div class="cards-art"><i>✦</i><i>✦</i></div>'
 }
 
+const multiplayer = ['connect4', 'reversi', 'dice']
 const app = document.querySelector('#app')
 let cleanup = () => {}
-function render() {
+
+function cards(ids) {
+    return '<div class="shelf">' + ids.map(id => `
+        <a class="game-card" href="#${id}">
+            <div class="card-scene scene-${id}" aria-hidden="true">${preview(id)}</div>
+            <div class="card-caption"><h3>${games[id][0]}</h3><span aria-hidden="true">↗</span><p>${games[id][1]}</p></div>
+        </a>`).join('') + '</div>'
+}
+
+function showLobby() {
+    const url = new URL(location.href)
+    if (url.searchParams.has('room')) {
+        url.searchParams.delete('room')
+        history.replaceState(null, '', url)
+    }
+    document.title = '小游戏厅 · 源大侠的小站'
+    app.innerHTML = `
+        <section class="lobby">
+            <div class="lobby-toolbar">
+                <h1>小游戏厅<span class="title-pixel" aria-hidden="true">✦</span></h1>
+                <form class="quick-join">
+                    <label for="quick-code">加入朋友的房间</label>
+                    <div><input id="quick-code" type="text" inputmode="numeric" maxlength="4"
+                        minlength="4" pattern="[0-9]{4}" placeholder="4 位数字" autocomplete="off" required>
+                    <button>加入房间</button></div>
+                    <p role="alert"></p>
+                </form>
+            </div>
+            <a class="feature" href="#gomoku"><div class="feature-copy"><span class="feature-tag">双人联网</span><h2>五子棋</h2>
+                <p>约朋友来一局，看谁先连成五子。</p><span class="feature-cta">进入棋桌 <span>→</span></span></div>
+                <div class="feature-art" aria-hidden="true">${preview('gomoku')}</div></a>
+            <h2 class="section-title">多人联机</h2>${cards(multiplayer)}
+            <h2 class="section-title">单人游戏</h2>${cards(['2048', 'snake', 'memory'])}
+        </section>`
+    const form = app.querySelector('form')
+    const button = form.querySelector('button')
+    const message = form.querySelector('[role="alert"]')
+    const controller = new AbortController()
+    form.onsubmit = async event => {
+        event.preventDefault()
+        if (button.disabled) return
+        button.disabled = true
+        message.textContent = ''
+        const room = form.querySelector('input').value.trim()
+        try {
+            const response = await fetch('/api/world/arcade', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'lookup', room }),
+                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])
+            })
+            const result = await response.json()
+            if (!response.ok) throw new Error(result.error || '查询房间失败，请重试。')
+            if (!['gomoku', ...multiplayer].includes(result.game)) throw new Error('无法打开这款游戏，请刷新页面。')
+            const url = new URL(location.href)
+            url.searchParams.set('room', room)
+            url.hash = result.game
+            history.pushState(null, '', url)
+            render(room)
+        } catch (error) {
+            if (!controller.signal.aborted) message.textContent = error instanceof TypeError || error.name === 'TimeoutError'
+                ? '连接中断，请检查网络后再试。' : error.message
+        } finally {
+            button.disabled = false
+        }
+    }
+    return () => controller.abort()
+}
+
+function render(joinRoom = '') {
     cleanup()
-    cleanup = () => {}
     const id = location.hash.slice(1)
     if (Object.hasOwn(games, id)) {
         const [name] = games[id]
         document.title = name + ' · 小游戏厅'
         app.innerHTML = '<section class="game-page"><a class="back" href="#">← 小游戏厅</a><h1>'+name+'</h1><div class="play-area"></div></section>'
         const root = app.querySelector('.play-area')
-        cleanup = id === 'gomoku' ? mountGomoku(root) : mountSolo(id, root)
+        if (id === 'gomoku') cleanup = mountGomoku(root, joinRoom)
+        else if (multiplayer.includes(id)) cleanup = mountMultiplayer(id, root, joinRoom)
+        else cleanup = mountSolo(id, root)
     } else {
-        document.title = '小游戏厅 · 源大侠的小站'
-        app.innerHTML = '<section class="lobby"><h1>小游戏厅<span class="title-pixel" aria-hidden="true">✦</span></h1>' +
-            '<a class="feature" href="#gomoku"><div class="feature-copy"><span class="feature-tag">双人联网</span><h2>五子棋</h2><p>约朋友来一局，看谁先连成五子。</p><span class="feature-cta">进入棋桌 <span>→</span></span></div><div class="feature-art" aria-hidden="true">'+preview('gomoku')+'</div></a>' +
-            '<h2 class="section-title">单人游戏</h2><div class="shelf">' +
-            ['2048','snake','memory'].map(key => '<a class="game-card" href="#'+key+'"><div class="card-scene scene-'+key+'" aria-hidden="true">'+preview(key)+'</div><div class="card-caption"><h3>'+games[key][0]+'</h3><span aria-hidden="true">↗</span><p>'+games[key][1]+'</p></div></a>').join('') + '</div></section>'
+        cleanup = showLobby()
     }
     window.scrollTo(0, 0)
 }
-window.addEventListener('hashchange', render)
+window.addEventListener('hashchange', () => render())
 render()

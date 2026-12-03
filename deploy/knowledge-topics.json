@@ -177,12 +177,17 @@
       "frontend/3d/src/games/gomoku.js",
       "server/gomoku.go",
       "frontend/3d/src/games/solo.js",
-      "frontend/3d/src/games/solo-rules.js"
+      "frontend/3d/src/games/solo-rules.js",
+      "frontend/3d/src/games/multiplayer.js",
+      "server/arcade_rules.go",
+      "server/arcade_rooms.go"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
-      "frontend/3d/src/games/solo-rules.test.js": "2048 combines each tile only once"
+      "frontend/3d/src/games/solo-rules.test.js": "2048 combines each tile only once",
+      "server/arcade_rooms_test.go": "TestArcadeSharesCodesAndSeatsWithGomoku",
+      "server/arcade_rules_test.go": "TestArcadeReversiPassAndFinish"
     },
-    "reviewed": "96317924f06a631c8cfd8b1cea8841ffcf41fe480e4389a619ca87cba71fb452"
+    "reviewed": "7cb14b966ae3e682bf1b9651c1f7f1650400dca5dc49b889190df9381f049753"
   }
 }

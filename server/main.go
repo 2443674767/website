@@ -77,7 +77,9 @@ func mapRoom() string { return setting("WORLD_ROOM", "personal_hub:world:v1") }
 
 func routes(db *sql.DB, version string, models modelResolver, world *redis.Client) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("POST /api/world/gomoku", &gomokuService{rooms: make(map[string]*gomokuRoom)})
+	arcade := &arcadeService{rooms: make(map[string]*arcadeRoom)}
+	mux.Handle("POST /api/world/gomoku", arcade.handler("gomoku"))
+	mux.Handle("POST /api/world/arcade", arcade.handler(""))
 	mux.Handle("POST /api/world/race", &raceService{rooms: make(map[string]*raceRoom)})
 	if world != nil {
 		room := mapRoom()

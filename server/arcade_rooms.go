@@ -1,0 +1,211 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"mime"
+	"net/http"
+	"regexp"
+	"slices"
+	"sync"
+	"time"
+)
+
+const (
+	arcadeRoomTTL   = 2 * time.Hour
+	arcadeRoomLimit = 1024
+	arcadeCodeCount = 10000
+)
+
+var arcadeClientToken = regexp.MustCompile(`^(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{64}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})$`)
+var arcadeRoomCode = regexp.MustCompile(`^[0-9]{4}$`)
+
+type arcadeRoom struct {
+	arcadePosition
+	code, game string
+	tokens     []string
+	expires    time.Time
+}
+
+type arcadeService struct {
+	mu    sync.Mutex
+	rooms map[string]*arcadeRoom
+}
+
+type arcadeRequest struct {
+	Action string `json:"action"`
+	Game   string `json:"game"`
+	Room   string `json:"room"`
+	Token  string `json:"token"`
+	X      *int   `json:"x"`
+	Y      *int   `json:"y"`
+	Choice string `json:"choice"`
+}
+
+type arcadeResponse struct {
+	arcadePosition
+	Game    string `json:"game"`
+	Room    string `json:"room"`
+	Token   string `json:"token,omitempty"`
+	Side    int    `json:"side"`
+	Players int    `json:"players"`
+}
+
+func (s *arcadeService) handler(fixedGame string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		var req arcadeRequest
+		var code int
+		var response any
+		mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		switch {
+		case mediaType != "application/json":
+			code, response = arcadeError(http.StatusUnsupportedMediaType, "请使用 JSON 请求")
+		case !readWorldJSON(w, r, 2048, &req):
+			code, response = arcadeError(http.StatusBadRequest, "请求格式无效")
+		case fixedGame != "" && req.Game != "" && req.Game != fixedGame:
+			code, response = arcadeError(http.StatusBadRequest, "游戏类型不匹配")
+		default:
+			if fixedGame != "" {
+				req.Game = fixedGame
+			}
+			code, response = s.exchange(req)
+		}
+		w.WriteHeader(code)
+		json.NewEncoder(w).Encode(response)
+	}
+}
+
+func arcadeError(code int, message string) (int, any) {
+	return code, map[string]string{"error": message}
+}
+
+func (s *arcadeService) exchange(req arcadeRequest) (int, any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	switch req.Action {
+	case "create", "join":
+		if req.Token == "" {
+			req.Token = raceKey()
+		}
+		if !arcadeClientToken.MatchString(req.Token) {
+			return arcadeError(http.StatusBadRequest, "玩家凭据格式无效")
+		}
+	case "lookup", "state", "move", "start":
+	default:
+		return arcadeError(http.StatusBadRequest, "未知房间操作")
+	}
+
+	if req.Action == "create" {
+		switch req.Game {
+		case "gomoku", "connect4", "reversi", "dice":
+			return s.create(req, now)
+		default:
+			return arcadeError(http.StatusBadRequest, "请选择有效的游戏")
+		}
+	}
+	if !arcadeRoomCode.MatchString(req.Room) {
+		return arcadeError(http.StatusBadRequest, "请输入四位数字房号")
+	}
+	room := s.rooms[req.Room]
+	if room == nil || !now.Before(room.expires) {
+		delete(s.rooms, req.Room)
+		return arcadeError(http.StatusNotFound, "房间不存在或已过期")
+	}
+	if req.Game != "" && req.Game != room.game {
+		return arcadeError(http.StatusNotFound, "该游戏中没有此房间")
+	}
+	if req.Action == "lookup" {
+		return http.StatusOK, map[string]string{"game": room.game, "room": room.code}
+	}
+
+	side := slices.Index(room.tokens, req.Token) + 1
+	if req.Action == "join" && side == 0 {
+		if room.Status != "waiting" || len(room.tokens) >= 4 {
+			return arcadeError(http.StatusConflict, "房间已满或游戏已开始")
+		}
+		room.tokens = append(room.tokens, req.Token)
+		side = len(room.tokens)
+		if room.game != "dice" {
+			room.Status = "playing"
+		}
+	}
+	if side == 0 {
+		return arcadeError(http.StatusForbidden, "请先加入房间")
+	}
+
+	switch req.Action {
+	case "start":
+		if side != 1 {
+			return arcadeError(http.StatusForbidden, "请由房主开始游戏")
+		}
+		if room.game != "dice" || room.Status != "waiting" || len(room.tokens) < 2 {
+			return arcadeError(http.StatusConflict, "当前无法开始游戏")
+		}
+		room.Scores = make([]int, len(room.tokens))
+		room.Status = "playing"
+	case "move":
+		if room.Status != "playing" {
+			return arcadeError(http.StatusConflict, "当前无法进行游戏操作")
+		}
+		if room.Turn != side {
+			return arcadeError(http.StatusConflict, "请等待你的回合")
+		}
+		var code int
+		var message string
+		if room.game == "gomoku" {
+			code, message = room.moveGomoku(req.X, req.Y, side)
+		} else {
+			code, message = room.move(room.game, len(room.tokens), req.X, req.Y, req.Choice)
+		}
+		if code != http.StatusOK {
+			return arcadeError(code, message)
+		}
+	}
+	return room.response(side, req.Action == "join", now)
+}
+
+func (s *arcadeService) create(req arcadeRequest, now time.Time) (int, any) {
+	var room *arcadeRoom
+	for code, active := range s.rooms {
+		if !now.Before(active.expires) {
+			delete(s.rooms, code)
+		} else if active.game == req.Game && active.tokens[0] == req.Token {
+			room = active
+		}
+	}
+	if room == nil {
+		if len(s.rooms) >= arcadeRoomLimit {
+			return arcadeError(http.StatusServiceUnavailable, "房间已满，请稍后再试")
+		}
+		// A free code is guaranteed within len(rooms)+1 distinct candidates.
+		start := rand.IntN(arcadeCodeCount)
+		for i := 0; i <= len(s.rooms); i++ {
+			code := fmt.Sprintf("%04d", (start+i)%arcadeCodeCount)
+			if s.rooms[code] != nil {
+				continue
+			}
+			room = &arcadeRoom{code: code, game: req.Game, arcadePosition: newArcadePosition(req.Game), tokens: []string{req.Token}}
+			s.rooms[code] = room
+			break
+		}
+	}
+	return room.response(1, true, now)
+}
+
+func (room *arcadeRoom) response(side int, includeToken bool, now time.Time) (int, any) {
+	room.expires = now.Add(arcadeRoomTTL)
+	view := arcadeResponse{arcadePosition: room.arcadePosition, Game: room.game, Room: room.code, Side: side, Players: len(room.tokens)}
+	// The encoder runs after the lock is released and other moves may change these slices.
+	view.Board = slices.Clone(room.Board)
+	view.Legal = slices.Clone(room.Legal)
+	view.Scores = slices.Clone(room.Scores)
+	if includeToken {
+		view.Token = room.tokens[side-1]
+	}
+	return http.StatusOK, view
+}

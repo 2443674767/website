@@ -67,11 +67,18 @@ function remember(value) {
     } catch { /* The current tab can still play without storage. */ }
 }
 
-export function mountGomoku(root) {
-    const invited = new URL(location.href).searchParams.get('room')?.trim().toUpperCase() || ''
+export function mountGomoku(root, joinRoom = '') {
+    const requestedRoom = joinRoom || new URL(location.href).searchParams.get('room')?.trim() || ''
+    const validRoom = code => typeof code === 'string' && /^[0-9]{4}$/.test(code)
+    const invited = validRoom(requestedRoom) ? requestedRoom : ''
     let seat = remembered()
+    const obsolete = seat && !validRoom(seat.room)
+    if (obsolete) {
+        seat = null
+        remember(null)
+    }
     if (invited && seat?.room !== invited) seat = null
-    let mode = (invited || seat) ? 'online' : 'ai'
+    let mode = (requestedRoom || seat || obsolete) ? 'online' : 'ai'
     let state = fresh()
     let timer, aiTimer, request
     let epoch = 0
@@ -85,7 +92,7 @@ export function mountGomoku(root) {
             <button class="g-reset">重新开局</button>
         </div>
         <form class="g-room" hidden>
-            <button class="g-create" type="button">创建房间</button><label>房间码 <input maxlength="6" minlength="6" required pattern="[A-Za-z0-9]{6}" autocomplete="off" autocapitalize="characters" placeholder="6 位房间码"></label><button>加入房间</button>
+            <button class="g-create" type="button">创建房间</button><label>房间码 <input type="text" inputmode="numeric" maxlength="4" minlength="4" required pattern="[0-9]{4}" autocomplete="off" placeholder="4 位数字"></label><button>加入房间</button>
         </form>
         <div class="g-invite" hidden><strong></strong><button type="button">复制邀请链接</button></div>
         <p class="g-status" role="status"></p><p class="g-error" role="alert"></p>
@@ -242,7 +249,7 @@ export function mountGomoku(root) {
         start()
     }
     get('.g-create').onclick = () => remote('create')
-    form.onsubmit = e => { e.preventDefault(); remote('join',{ room:input.value.trim().toUpperCase() }) }
+    form.onsubmit = e => { e.preventDefault(); remote('join',{ room:input.value.trim() }) }
     invite.querySelector('button').onclick = async () => {
         const url = new URL('/games/', location.origin)
         url.searchParams.set('room', seat.room)
@@ -251,5 +258,10 @@ export function mountGomoku(root) {
         catch { error = '请发送房间码 ' + seat.room + ' 给朋友。'; paint() }
     }
     start()
+    if ((requestedRoom && !invited) || (obsolete && !invited)) {
+        error = '房间码已升级为四位数字，请创建新房间或输入朋友的新房间码。'
+        paint()
+    }
+    if (joinRoom && invited && !seat) remote('join', { room: invited })
     return stop
 }

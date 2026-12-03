@@ -439,3 +439,83 @@ h1,h2,h3,p {
     }
 
 }
+
+.lobby-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+.lobby-toolbar h1 {
+    font-size: clamp(34px,5vw,62px);
+    letter-spacing: -.06em;
+    line-height: 1.2;
+}
+.quick-join label {
+    display: block;
+    font-size: 14px;
+    font-weight: 650;
+    margin-bottom: 4px;
+}
+.quick-join div {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+}
+.quick-join input, .quick-join button {
+    min-height: 40px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 12px;
+}
+.quick-join input { width: 8em; background: #fff; }
+.quick-join button { background: var(--blue); color: white; font-weight: 650; border-color: var(--blue); }
+.quick-join p { font-size: 13px; color: #953a2e; }
+.quick-join p:not(:empty) { margin-top: 6px; }
+.scene-connect4 { background: #d6e5f6; }
+.scene-reversi { background: #cfe7de; }
+.scene-dice { background: #f3dacf; }
+.drop-art {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+    padding: 8px;
+    background: #3c62ac;
+    border-radius: 8px;
+    transform: rotate(-5deg);
+    box-shadow: 0 4px #264477;
+}
+.drop-art i { width: 14px; height: 14px; border-radius: 50%; background: #b5d2ec; }
+.drop-art .disc-1 { background: #ffab62; }
+.drop-art .disc-2 { background: #e96a65; }
+.flip-art {
+    display: grid;
+    grid-template-columns: repeat(2, 32px);
+    padding: 7px;
+    gap: 4px;
+    background: #418871;
+    border-radius: 5px;
+    box-shadow: 0 4px #26634e;
+    transform: rotate(7deg);
+}
+.flip-art i { height: 32px; border-radius: 50%; background: #fffdf0; box-shadow: 0 2px #2d6653; }
+.flip-art i:nth-child(2), .flip-art i:nth-child(3) { background: #233041; }
+.dice-art { display: flex; gap: 5px; color: #b74f46; }
+.dice-art span {
+    display: grid;
+    place-items: center;
+    width: 55px;
+    height: 55px;
+    background: #fff9e9;
+    border-radius: 11px;
+    box-shadow: 0 4px #cb9386;
+    font: 48px/1 system-ui;
+    transform: rotate(-12deg);
+}
+.dice-art span + span { transform: translateY(6px) rotate(14deg); color: #35466c; }
+@media(max-width:650px) {
+    .lobby-toolbar { align-items: flex-start; }
+    .drop-art, .dice-art { scale: .74; }
+}

@@ -12,9 +12,10 @@ import (
 )
 
 type gomokuReply struct {
-	Room, Token, Status, Error string
-	Board                      []int
-	Side, Turn, Winner         int
+	Room, Game, Token, Status, Error string
+	Board                            []int
+	Side, Turn, Winner, Players      int
+	Scores, Legal                    []int
 }
 
 func gomokuPost(h http.Handler, body string) *httptest.ResponseRecorder {
@@ -27,7 +28,15 @@ func gomokuPost(h http.Handler, body string) *httptest.ResponseRecorder {
 
 func gomokuCall(t *testing.T, h http.Handler, code int, payload string, args ...any) gomokuReply {
 	t.Helper()
-	w := gomokuPost(h, fmt.Sprintf(payload, args...))
+	return gameCall(t, h, "/api/world/gomoku", code, payload, args...)
+}
+
+func gameCall(t *testing.T, h http.Handler, path string, code int, payload string, args ...any) gomokuReply {
+	t.Helper()
+	req := httptest.NewRequest("POST", path, strings.NewReader(fmt.Sprintf(payload, args...)))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
 	var result gomokuReply
 	if w.Code != code || json.Unmarshal(w.Body.Bytes(), &result) != nil {
 		t.Fatalf("expected HTTP %d, got %d: %s", code, w.Code, w.Body.String())
@@ -47,7 +56,7 @@ const (
 func TestGomokuTwoPlayers(t *testing.T) {
 	h := routes(nil, "", modelResolver{}, nil)
 	a := gomokuCall(t, h, 200, `{"action":"create"}`)
-	if !regexp.MustCompile(`^[A-Z]{6}$`).MatchString(a.Room) || a.Side != 1 || a.Status != "waiting" || len(a.Board) != 225 || a.Token == "" || a.Turn != 1 {
+	if !regexp.MustCompile(`^[0-9]{4}$`).MatchString(a.Room) || a.Side != 1 || a.Status != "waiting" || len(a.Board) != 225 || a.Token == "" || a.Turn != 1 {
 		t.Fatal("invalid initial room")
 	}
 	gomokuCall(t, h, 409, gomokuMove, a.Room, a.Token, 0, 0)
@@ -137,23 +146,27 @@ func TestGomokuDraw(t *testing.T) {
 }
 
 func TestGomokuExpiredRoom(t *testing.T) {
-	s := &gomokuService{rooms: make(map[string]*gomokuRoom)}
-	a := gomokuCall(t, s, 200, `{"action":"create"}`)
+	s := &arcadeService{rooms: make(map[string]*arcadeRoom)}
+	h := s.handler("gomoku")
+	a := gomokuCall(t, h, 200, `{"action":"create"}`)
 	s.rooms[a.Room].expires = time.Now().Add(-time.Second)
-	gomokuCall(t, s, 404, gomokuState, a.Room, a.Token)
-	gomokuCall(t, s, 404, gomokuJoin, a.Room)
+	gomokuCall(t, h, 404, gomokuState, a.Room, a.Token)
+	gomokuCall(t, h, 404, gomokuJoin, a.Room)
 }
 
 func TestGomokuFiveInAllDirections(t *testing.T) {
 	for _, direction := range [][2]int{{1, 0}, {0, 1}, {1, 1}, {1, -1}} {
-		room := gomokuRoom{gomokuPosition: gomokuPosition{Status: "playing", Turn: 2}}
+		room := arcadeRoom{arcadePosition: newArcadePosition("gomoku")}
+		room.Status, room.Turn = "playing", 2
 		for _, step := range []int{-2, -1, 1, 2} {
-			room.place(7+direction[0]*step, 7+direction[1]*step, 2)
+			x, y := 7+direction[0]*step, 7+direction[1]*step
+			room.moveGomoku(&x, &y, 2)
 		}
 		if room.Status != "playing" {
 			t.Fatalf("premature win in direction %v", direction)
 		}
-		room.place(7, 7, 2)
+		mid := 7
+		room.moveGomoku(&mid, &mid, 2)
 		if room.Status != "won" || room.Winner != 2 {
 			t.Fatalf("missed five in direction %v", direction)
 		}
