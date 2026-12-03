@@ -1,9 +1,12 @@
 import './lobby.css'
+import { openTidecape } from './tidecape.js'
+import tidecapeCover from './tidecape-cover.webp'
 import { mountGomoku } from './gomoku.js'
 import { mountSolo } from './solo.js'
 import { mountMultiplayer } from './multiplayer.js'
 
 const games = {
+    tidecape: ['潮岬环线', '10 公里高山道具赛 · 单人或双人同屏'],
     gomoku: ['五子棋', '联网对弈 · 人机练习 · 同屏双人'],
     connect4: ['四子连珠', '双人 · 投入棋子，抢先连成四子。'],
     reversi: ['黑白棋', '双人 · 夹住对手棋子，翻转局势。'],
@@ -14,6 +17,7 @@ const games = {
 }
 
 function preview(id) {
+    if (id === 'tidecape') return '<img class="race-cover" src="' + tidecapeCover + '" alt="" loading="lazy">'
     if (id === 'gomoku') {
         const stones = [[1,3],[1,4],[2,3],[2,4],[3,3],[3,2],[4,3],[4,2],[5,3]]
         return '<div class="board-art"><div class="grid-art">' + stones.map(([x,y], i) =>
@@ -66,7 +70,7 @@ function showLobby() {
                 <p>约朋友来一局，看谁先连成五子。</p><span class="feature-cta">进入棋桌 <span>→</span></span></div>
                 <div class="feature-art" aria-hidden="true">${preview('gomoku')}</div></a>
             <h2 class="section-title">多人联机</h2>${cards(multiplayer)}
-            <h2 class="section-title">单人游戏</h2>${cards(['2048', 'snake', 'memory'])}
+            <h2 class="section-title">本地游戏</h2>${cards(['tidecape', '2048', 'snake', 'memory'])}
         </section>`
     const form = app.querySelector('form')
     const button = form.querySelector('button')
@@ -110,7 +114,10 @@ function render(joinRoom = '') {
         document.title = name + ' · 小游戏厅'
         app.innerHTML = '<section class="game-page"><a class="back" href="#">← 小游戏厅</a><h1>'+name+'</h1><div class="play-area"></div></section>'
         const root = app.querySelector('.play-area')
-        if (id === 'gomoku') cleanup = mountGomoku(root, joinRoom)
+        if (id === 'tidecape') {
+            root.classList.add('tidecape-stage')
+            cleanup = openTidecape(root)
+        } else if (id === 'gomoku') cleanup = mountGomoku(root, joinRoom)
         else if (multiplayer.includes(id)) cleanup = mountMultiplayer(id, root, joinRoom)
         else cleanup = mountSolo(id, root)
     } else {

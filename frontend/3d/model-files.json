@@ -89,5 +89,6 @@
   "projects2026Unitree": "models/projects/2026/unitree-a2.glb",
   "projects2026Simulation": "models/projects/2026/simulation.webp",
   "projectsLabMapPoster": "models/projects/2026/lab-map-poster.webp",
-  "projectsLabMap": "models/projects/2026/lab-map.glb"
+  "projectsLabMap": "models/projects/2026/lab-map.glb",
+  "tidecapeAlpine": "models/tidecape/island.glb"
 }

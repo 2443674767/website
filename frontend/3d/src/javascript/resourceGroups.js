@@ -1,4 +1,7 @@
+export const tidecapeModel = 'tidecapeAlpine'
+
 export default {
+    tidecape: [{ name: tidecapeModel }],
     core: [
         { name: 'matcapBeige', type: 'texture' },
         { name: 'matcapBlack', type: 'texture' },
