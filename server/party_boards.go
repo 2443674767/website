@@ -18,7 +18,8 @@ func newBoardParty(game string, _ int, _ *arcadePosition) partyModule {
 			b.deck[i], b.deck[j] = b.deck[j], b.deck[i]
 		})
 		return b
-
+	case "ladders":
+		return &ladderBoard{Jumps: [37]int{3: 12, 8: 17, 15: 26, 23: 32, 14: 6, 21: 11, 29: 18, 34: 24}}
 	}
 	return nil
 }
@@ -126,4 +127,37 @@ func (b *pairBoard) act(pos *arcadePosition, side int, req arcadeRequest) string
 	}
 	partyFinishScores(pos)
 	return ""
+}
+
+type ladderBoard struct {
+	Jumps    [37]int `json:"jumps"`
+	LastSide int     `json:"lastSide"`
+	From     int     `json:"from"`
+	Landing  int     `json:"landing"`
+	End      int     `json:"end"`
+}
+
+func (b *ladderBoard) snapshot(_ int) any { return *b }
+
+func (b *ladderBoard) act(pos *arcadePosition, side int, req arcadeRequest) string {
+	if req.Choice != "roll" {
+		return "请掷骰子前进"
+	}
+	b.advance(pos, side, rand.IntN(6)+1)
+	return ""
+}
+
+func (b *ladderBoard) advance(pos *arcadePosition, side, die int) {
+	b.LastSide, b.From, pos.Die = side, pos.Scores[side-1], die
+	b.Landing = min(36, b.From+die)
+	b.End = b.Landing
+	if next := b.Jumps[b.Landing]; next != 0 {
+		b.End = next
+	}
+	pos.Scores[side-1] = b.End
+	if b.End == 36 {
+		pos.finish(side)
+	} else {
+		pos.Turn = partyNext(side, len(pos.Scores))
+	}
 }

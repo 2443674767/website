@@ -123,3 +123,35 @@ func TestPairsPrivateFacesAndMissWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestLadderRotationJumpsAndFinish(t *testing.T) {
+	for n := 2; n <= 6; n++ {
+		p := boardPosition(n)
+		g := newBoardParty("ladders", n, p).(*ladderBoard)
+		if g.act(p, 1, arcadeRequest{Choice: "bank"}) == "" || p.Die != 0 {
+			t.Fatal("invalid roll action")
+		}
+		for i := 1; i <= n; i++ {
+			boardAction(t, p, g, arcadeRequest{Choice: "roll"})
+			if p.Die < 1 || p.Die > 6 || p.Scores[i-1] < 1 || p.Turn != i%n+1 {
+				t.Fatalf("rotation: %+v", p)
+			}
+		}
+		p.Scores[0] = 2
+		g.advance(p, 1, 1)
+		if p.Scores[0] != 12 {
+			t.Fatalf("missed ladder: %v", p.Scores)
+		}
+		p.Scores[1] = 13
+		g.advance(p, 2, 1)
+		if p.Scores[1] != 6 {
+			t.Fatalf("missed snake: %v", p.Scores)
+		}
+		side := p.Turn
+		p.Scores[side-1] = 35
+		g.advance(p, side, 6)
+		if p.Winner != side || p.Status != "won" || p.Scores[side-1] != 36 {
+			t.Fatalf("finish: %+v", p)
+		}
+	}
+}

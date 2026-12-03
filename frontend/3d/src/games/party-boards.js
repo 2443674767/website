@@ -90,6 +90,57 @@ function paintPairs(stage, state, canMove, move) {
         '玩家 ' + state.turn + (open ? ' 正在选择第二张牌。' : ' 选择第一张牌。')
 }
 
+function paintLadders(stage, state, canMove, move) {
+    let grid = stage.querySelector('.pb-ladders')
+    if (!grid) {
+        grid = makeGrid(stage, '蛇梯棋盘，从左下向右起步', 'ladders')
+        for (let row = 5; row >= 0; row--) {
+            for (let col = 0; col < 6; col++) {
+                const number = row * 6 + (row % 2 ? 6 - col : col + 1)
+                const destination = state.detail.jumps[number]
+                const cell = element('div', 'pb-space')
+                cell.dataset.number = number
+                if (destination) cell.classList.add(destination > number ? 'pb-up' : 'pb-down')
+                if (number === 36) cell.classList.add('pb-goal')
+                const jump = destination ? (destination > number ? '↗' : '↘') + destination : number === 36 ? '终' : ''
+                cell.append(element('b', 'pb-number', number), element('span', 'pb-jump', jump), element('span', 'pb-pawns'))
+                grid.append(cell)
+            }
+        }
+        const start = element('div', 'pb-start')
+        start.append(element('b', '', '起点'), element('span', 'pb-pawns'))
+        const note = element('p', 'pb-note')
+        note.setAttribute('role', 'status')
+        stage.append(start, note, element('button', 'pb-roll'))
+    }
+    const { jumps, lastSide, from, landing, end } = state.detail
+    const tokens = new Map()
+    state.scores.forEach((square, i) => {
+        if (!tokens.has(square)) tokens.set(square, [])
+        tokens.get(square).push(i + 1)
+    })
+    for (const cell of [...grid.children, stage.querySelector('.pb-start')]) {
+        const square = Number(cell.dataset.number || 0)
+        const players = tokens.get(square) || []
+        const pawns = players.map(side => {
+            const pawn = element('span', 'pb-pawn', side)
+            pawn.dataset.seat = side
+            pawn.setAttribute('aria-label', '玩家 ' + side)
+            return pawn
+        })
+        cell.querySelector('.pb-pawns').replaceChildren(...pawns)
+        const jump = jumps[square]
+        const label = (square ? '第 ' + square + ' 格' : '起点') + (jump ? (jump > square ? '，爬梯至 ' : '，遇蛇滑至 ') + jump : '')
+        cell.setAttribute('aria-label', label + (players.length ? '，玩家 ' + players.join('、') : ''))
+    }
+    const note = stage.querySelector('.pb-note')
+    note.textContent = lastSide ? '玩家 ' + lastSide + ' 掷出 ' + state.die + ' 点，从' + (from ? '第 ' + from + ' 格' : '起点') + '走到第 ' + landing + ' 格' +
+        (end !== landing ? (end > landing ? '，顺梯爬到 ' : '，遇蛇滑到 ') + end + ' 格。' : '。') : '全员从起点出发。'
+    const roll = stage.querySelector('.pb-roll')
+    roll.textContent = (dieFaces[state.die] || '⚄') + '　掷骰子'
+    updateButton(roll, '掷骰子前进', canMove, () => move({ choice: 'roll' }))
+}
+
 export const boardPartyGames = {
     boxes: {
         name: '点格棋', summary: '轮流连线，围出属于自己的方格。', icon: '⊞',
@@ -98,5 +149,9 @@ export const boardPartyGames = {
     pairs: {
         name: '翻牌配对赛', summary: '记住水果的位置，抢先找到更多配对。', icon: '♧',
         rule: '每回合翻开两张牌。相同的水果组成一对，得 1 分并继续翻牌。不同的水果展示 3 秒后盖回，再由下一位翻牌。10 对配完后，高分者胜。', paint: paintPairs
+    },
+    ladders: {
+        name: '蛇梯棋', summary: '掷骰前进，爬梯抄近路，遇蛇往回滑。', icon: '⚄',
+        rule: '轮流掷一枚骰子，按点数前进。落在绿格沿梯上升，落在橙格顺蛇滑落，箭头标出目的地。最先到达或越过第 36 格的人获胜。', paint: paintLadders
     }
 }
