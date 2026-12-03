@@ -222,7 +222,9 @@
       "server/classic_golfcards.go",
       "frontend/3d/src/games/catalog/golfcards.json",
       "server/classic_farkle.go",
-      "frontend/3d/src/games/catalog/farkle.json"
+      "frontend/3d/src/games/catalog/farkle.json",
+      "server/classic_yacht.go",
+      "frontend/3d/src/games/catalog/yacht.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -242,8 +244,9 @@
       "server/classic_countdown99_test.go": "TestCountdown99Table",
       "server/classic_thirtyone_test.go": "TestThirtyoneTable",
       "server/classic_golfcards_test.go": "TestGolfcardsTable",
-      "server/classic_farkle_test.go": "TestClassicFarkleAllSeats"
+      "server/classic_farkle_test.go": "TestClassicFarkleAllSeats",
+      "server/classic_yacht_test.go": "TestClassicYachtAllSeats"
     },
-    "reviewed": "c6a6918888da39d6e56b09bcaed88d1f389d7cf5dcaa27e072fa0c9ac8112f86"
+    "reviewed": "989deb7a4d27d3e7c8fc30ed5dcd4d89fd69abd00378a8fdd17ce29aac8cc306"
   }
 }
