@@ -256,7 +256,9 @@
       "frontend/3d/src/games/puzzle-runtime.js",
       "frontend/3d/src/games/puzzle-page.js",
       "server/puzzles/minesweeper.go",
-      "frontend/3d/src/games/solo-catalog/minesweeper.json"
+      "frontend/3d/src/games/solo-catalog/minesweeper.json",
+      "server/puzzles/sudoku.go",
+      "frontend/3d/src/games/solo-catalog/sudoku.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -289,8 +291,9 @@
       "server/arcade_rank_test.go": "TestArcadeRankProtocol",
       "server/arcade_standings_test.go": "TestStandingsAwardOnlyWinningSeats",
       "server/arcade_trials_test.go": "TestTrialHTTPMemoryIdentityReplayAndRanking",
-      "server/puzzles/minesweeper_test.go": "TestMinesweeperFirstSafeFloodAndFlags"
+      "server/puzzles/minesweeper_test.go": "TestMinesweeperFirstSafeFloodAndFlags",
+      "server/puzzles/sudoku_test.go": "TestSudokuSeedAndImmutableClues"
     },
-    "reviewed": "9eb806de4aef5a47fa5a79d84837804152e6619d554f58ca4cadc5aaf27313aa"
+    "reviewed": "2f384b148363c3b2538f39a5f1c1ad4156db73363fb0a8a4648e7c640da3c048"
   }
 }
