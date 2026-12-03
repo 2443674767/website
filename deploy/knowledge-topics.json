@@ -268,7 +268,9 @@
       "server/puzzles/hanoi.go",
       "frontend/3d/src/games/solo-catalog/hanoi.json",
       "server/puzzles/pegsolitaire.go",
-      "frontend/3d/src/games/solo-catalog/pegsolitaire.json"
+      "frontend/3d/src/games/solo-catalog/pegsolitaire.json",
+      "server/puzzles/maze.go",
+      "frontend/3d/src/games/solo-catalog/maze.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -308,8 +310,9 @@
       "server/puzzles/sokoban_test.go": "TestSokobanEachLayoutSolvesAndReplays",
       "server/puzzles/hanoi_test.go": "TestHanoiMovesAndOptimalSolutions",
       "server/puzzles/replay_test.go": "TestVerifyHanoiTranscript",
-      "server/puzzles/pegsolitaire_test.go": "TestPegSolitaireSeededBoardsReachCenter"
+      "server/puzzles/pegsolitaire_test.go": "TestPegSolitaireSeededBoardsReachCenter",
+      "server/puzzles/maze_test.go": "TestMazeSeededRouteAndInvalidWall"
     },
-    "reviewed": "cfbb76405d7b1c9b8f98f054d622a2a9d481a0c828463ab73b2f26c59df38da9"
+    "reviewed": "724f91a3cb0cb57938543fcadcb619b8daefd79045faa343b261369de723fc25"
   }
 }
