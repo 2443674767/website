@@ -214,7 +214,9 @@
       "server/classic_sevens.go",
       "frontend/3d/src/games/catalog/sevens.json",
       "server/classic_president.go",
-      "frontend/3d/src/games/catalog/president.json"
+      "frontend/3d/src/games/catalog/president.json",
+      "server/classic_countdown99.go",
+      "frontend/3d/src/games/catalog/countdown99.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -230,8 +232,9 @@
       "server/classic_test.go": "checkClassic",
       "server/classic_warcards_test.go": "TestWarcardsTable",
       "server/classic_sevens_test.go": "TestSevensTable",
-      "server/classic_president_test.go": "TestPresidentTable"
+      "server/classic_president_test.go": "TestPresidentTable",
+      "server/classic_countdown99_test.go": "TestCountdown99Table"
     },
-    "reviewed": "28462f05b0549cd5bbd64cef2977a40b4568c6c0778f5e33394197cf439c7260"
+    "reviewed": "aeb560b5cfb690b4efd8d1c8bdf942af9a4b5d630db9540b333b459c03d7b7af"
   }
 }
