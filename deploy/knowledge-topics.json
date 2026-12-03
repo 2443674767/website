@@ -270,7 +270,9 @@
       "server/puzzles/pegsolitaire.go",
       "frontend/3d/src/games/solo-catalog/pegsolitaire.json",
       "server/puzzles/maze.go",
-      "frontend/3d/src/games/solo-catalog/maze.json"
+      "frontend/3d/src/games/solo-catalog/maze.json",
+      "server/puzzles/nonogram.go",
+      "frontend/3d/src/games/solo-catalog/nonogram.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -311,8 +313,9 @@
       "server/puzzles/hanoi_test.go": "TestHanoiMovesAndOptimalSolutions",
       "server/puzzles/replay_test.go": "TestVerifyHanoiTranscript",
       "server/puzzles/pegsolitaire_test.go": "TestPegSolitaireSeededBoardsReachCenter",
-      "server/puzzles/maze_test.go": "TestMazeSeededRouteAndInvalidWall"
+      "server/puzzles/maze_test.go": "TestMazeSeededRouteAndInvalidWall",
+      "server/puzzles/nonogram_test.go": "TestNonogramCluesAndSeededSolve"
     },
-    "reviewed": "724f91a3cb0cb57938543fcadcb619b8daefd79045faa343b261369de723fc25"
+    "reviewed": "6615f19dd44b3f39a77213c1923a755b9737526cbb13dc1235459b5c2a17cf1c"
   }
 }
