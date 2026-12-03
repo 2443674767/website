@@ -242,7 +242,9 @@
       "server/classic_battleships.go",
       "frontend/3d/src/games/catalog/battleships.json",
       "server/classic_mancala.go",
-      "frontend/3d/src/games/catalog/mancala.json"
+      "frontend/3d/src/games/catalog/mancala.json",
+      "server/classic_mastermind.go",
+      "frontend/3d/src/games/catalog/mastermind.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -272,8 +274,9 @@
       "server/classic_halma_test.go": "TestHalmaClassic",
       "server/classic_ludo_test.go": "TestLudoClassic",
       "server/classic_battleships_test.go": "TestBattleshipsClassic",
-      "server/classic_mancala_test.go": "TestMancalaClassic"
+      "server/classic_mancala_test.go": "TestMancalaClassic",
+      "server/classic_mastermind_test.go": "TestMastermindClassic"
     },
-    "reviewed": "f4242b36beeb1199bd2ddb297c53da42dbb2be637bb1965949225cf31eaed17b"
+    "reviewed": "de8c2f17f77e5fef10ff735714b94a29b6f25fb45e8c2a5422376fc5048615de"
   }
 }
