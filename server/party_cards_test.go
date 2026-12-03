@@ -39,7 +39,7 @@ func fetchCardView(t *testing.T, h http.Handler, room, token string) cardPartyVi
 
 func TestCardPartyRoomsPlayPrivateHandsToFinish(t *testing.T) {
 	h := routes(nil, "", modelResolver{}, nil)
-	for _, game := range []string{"crazy8"} {
+	for _, game := range []string{"crazy8", "oldmaid"} {
 		for n := 2; n <= 6; n++ {
 			t.Run(fmt.Sprintf("%s/%d", game, n), func(t *testing.T) {
 				room := gameCall(t, h, arcadeURL, 200, `{"action":"create","game":%q}`, game)
@@ -105,6 +105,19 @@ func TestCardPartyRoomsPlayPrivateHandsToFinish(t *testing.T) {
 	}
 }
 
+func TestMaidRedealsOpeningWithOnlyJokerLeft(t *testing.T) {
+	p := cardPos(2)
+	g := &cardParty{game: "oldmaid", hands: make([][]int, 2), stock: make([]int, 0, 53)}
+	for i := range 26 {
+		g.stock = append(g.stock, i, 26+i)
+	}
+	g.stock = append(g.stock, 52)
+	g.dealMaid(&p)
+	if len(g.hands[0]) == 0 || len(g.hands[1]) == 0 || p.Status != "playing" {
+		t.Fatal("all-paired opening ended before play")
+	}
+}
+
 func TestCrazyEightsSuitAndBlockedFinish(t *testing.T) {
 	p := cardPos(2)
 	g := &cardParty{game: "crazy8", hands: [][]int{{7, 2}, {27, 15}}, top: 5, suit: 0}
@@ -124,5 +137,20 @@ func TestCrazyEightsSuitAndBlockedFinish(t *testing.T) {
 	}
 	if p.Winner != 1 || p.Status != "won" {
 		t.Fatalf("blocked finish %+v", p)
+	}
+}
+
+func TestOldMaidDrawSkipsEmptyAndFindsJoker(t *testing.T) {
+	p := cardPos(4)
+	p.Scores[1] = 4
+	g := &cardParty{game: "oldmaid", hands: [][]int{{5}, nil, {18}, {52}}}
+	if msg := g.act(&p, 1, cardMove("take", 1, 0)); msg == "" || p.Turn != 1 {
+		t.Fatal("invalid hidden slot accepted")
+	}
+	if msg := g.act(&p, 1, cardMove("take", 0, 0)); msg != "" {
+		t.Fatal(msg)
+	}
+	if p.Winner != 2 || p.Scores[3] != 0 || len(g.hands[0]) != 0 || len(g.hands[2]) != 0 || !strings.Contains(g.message, "玩家 4") {
+		t.Fatalf("bad final ranks %+v %q", p, g.message)
 	}
 }

@@ -210,6 +210,6 @@
       "server/party_cards_test.go": "TestCardPartyRoomsPlayPrivateHandsToFinish",
       "server/party_test.go": "TestPartyRoomsSupportEveryTableSize"
     },
-    "reviewed": "dd4274ffad579b8492a11b06949ae4e587e29aa5c255902fe695d96b8c0a70cb"
+    "reviewed": "5acefcf14f3ccd2c899566c9a371d25d704f4f5a6e4a1e0336f232df39d0e5e5"
   }
 }

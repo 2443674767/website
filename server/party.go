@@ -12,7 +12,8 @@ type partyModule interface {
 type partyFactory func(string, int, *arcadePosition) partyModule
 
 var partyFactories = map[string]partyFactory{
-	"crazy8": newCardParty,
+	"crazy8":  newCardParty,
+	"oldmaid": newCardParty,
 }
 
 func roomSeats(game string) int {

@@ -38,11 +38,18 @@ func shufflePartyCards(cards []int) {
 
 func newCardParty(game string, players int, pos *arcadePosition) partyModule {
 	size := 52
+	if game == "oldmaid" {
+		size++
+	}
 	g := &cardParty{game: game, hands: make([][]int, players), stock: make([]int, size)}
 	for i := range g.stock {
 		g.stock[i] = i
 	}
 	shufflePartyCards(g.stock)
+	if game == "oldmaid" {
+		g.dealMaid(pos)
+		return g
+	}
 	deal := 5
 	if players == 2 || (game == "gofish" && players == 3) {
 		deal = 7
@@ -100,6 +107,8 @@ func (g *cardParty) act(pos *arcadePosition, side int, req arcadeRequest) string
 	switch g.game {
 	case "crazy8":
 		return g.crazyMove(pos, side, req)
+	case "oldmaid":
+		return g.maidMove(pos, side, req)
 	default:
 		return "未知纸牌游戏"
 	}
@@ -182,4 +191,99 @@ func (g *cardParty) finishBlockedEights(pos *arcadePosition) {
 	}
 	g.message = fmt.Sprintf("所有人都无法接牌。剩余手牌点数最低为 %d 点。", lowest)
 	partyFinishScores(pos)
+}
+
+func (g *cardParty) nextActive(side int) int {
+	for range g.hands {
+		side = partyNext(side, len(g.hands))
+		if len(g.hands[side-1]) > 0 {
+			return side
+		}
+	}
+	return 0
+}
+
+// A lone joker never makes a pair, even with an ace.
+func (g *cardParty) addMaidCard(seat, c int) bool {
+	hand := g.hands[seat]
+	if c != partyJoker {
+		i := slices.IndexFunc(hand, func(other int) bool { return other != partyJoker && other%13 == c%13 })
+		if i >= 0 {
+			g.hands[seat] = slices.Delete(hand, i, i+1)
+			return true
+		}
+	}
+	g.hands[seat] = append(hand, c)
+	return false
+}
+
+func (g *cardParty) dealMaid(pos *arcadePosition) {
+	for {
+		clear(g.hands)
+		for i, card := range g.stock {
+			g.addMaidCard(i%len(g.hands), card)
+		}
+		active := 0
+		for _, hand := range g.hands {
+			shufflePartyCards(hand)
+			if len(hand) > 0 {
+				active++
+			}
+		}
+		if active > 1 {
+			break
+		}
+		// Every opening pair cancelled. Redeal so everyone gets an actual game.
+		shufflePartyCards(g.stock)
+	}
+	g.stock = nil
+	g.message = "起手对子已移出，每次从下家抽一张。"
+	g.rankMaid(pos)
+	if len(g.hands[0]) == 0 {
+		pos.Turn = g.nextActive(1)
+	}
+}
+
+func (g *cardParty) rankMaid(pos *arcadePosition) {
+	remaining := len(g.hands)
+	for _, score := range pos.Scores {
+		if score > 0 {
+			remaining--
+		}
+	}
+	active, last := 0, 0
+	for seat, hand := range g.hands {
+		if len(hand) > 0 {
+			active++
+			last = seat + 1
+		} else if pos.Scores[seat] == 0 {
+			pos.Scores[seat] = remaining
+		}
+	}
+	if active == 1 {
+		g.message = fmt.Sprintf("玩家 %d 留下了鬼牌。先出完手牌的玩家排名靠前。", last)
+		partyFinishScores(pos)
+	}
+}
+
+func (g *cardParty) maidMove(pos *arcadePosition, side int, req arcadeRequest) string {
+	target := g.nextActive(side)
+	if target == side || target == 0 || req.Choice != "take" || req.X == nil || *req.X < 0 || *req.X >= len(g.hands[target-1]) {
+		return "请选择下家的一张牌背"
+	}
+	slot := *req.X
+	hand := g.hands[target-1]
+	c := hand[slot]
+	g.hands[target-1] = slices.Delete(hand, slot, slot+1)
+	paired := g.addMaidCard(side-1, c)
+	shufflePartyCards(g.hands[side-1])
+	g.message = fmt.Sprintf("玩家 %d 从玩家 %d 处抽了一张牌。", side, target)
+	if paired {
+		g.message += "凑成一对 " + partyCardRanks[c%13] + "。"
+	}
+	g.rankMaid(pos)
+	if pos.Status == "playing" {
+		pos.Turn = g.nextActive(side)
+	}
+	return ""
 }

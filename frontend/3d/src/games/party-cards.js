@@ -94,10 +94,33 @@ function paintEights(stage, state, canMove, move) {
     }
 }
 
+function paintMaid(stage, state, canMove, move) {
+    const panel = table(stage, state)
+    const d = state.detail
+    if (state.status === 'playing' && canMove) {
+        let target = state.side % d.counts.length
+        while (!d.counts[target]) target = (target + 1) % d.counts.length
+        panel.append(element('h3', 'pc-title', '从玩家 ' + (target + 1) + ' 的手牌中抽一张'))
+        const backs = element('div', 'pc-rack')
+        for (let slot = 0; slot < d.counts[target]; slot++) {
+            const back = button('pc-back', String(slot + 1), () => move({ choice: 'take', x: slot }))
+            back.setAttribute('aria-label', '抽第 ' + (slot + 1) + ' 张暗牌')
+            backs.append(back)
+        }
+        panel.append(backs)
+    }
+    hand(panel, d.hand)
+}
+
 export const cardPartyGames = {
     crazy8: {
         name: '疯狂八点', summary: '接花色或点数，用 8 换花色，先出完手牌获胜。', icon: '8♣',
         rule: '每回合出一张与桌面同花色或同点数的牌。8 可以随时打出并指定花色。没有合适的牌就摸一张并交棒。先出完手牌获胜。牌堆空后一圈都无法出牌时，剩余点数最低者胜，A 算 1，花牌算 10，8 算 50。',
         paint: paintEights
+    },
+    oldmaid: {
+        name: '抽鬼牌', summary: '从下家手里抽一张，凑齐对子，看看谁留下鬼牌。', icon: '♠',
+        rule: '52 张牌中加入一张鬼牌。同点数的两张牌自动成对移出。轮流从下一位有牌的玩家手中抽一张，拿牌后重新打乱自己的手牌。越早出完手牌排名越高，同一步出完并列。最后留下鬼牌的玩家垫底。',
+        paint: paintMaid
     }
 }
