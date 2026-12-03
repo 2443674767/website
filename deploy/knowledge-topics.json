@@ -246,7 +246,9 @@
       "server/classic_mastermind.go",
       "frontend/3d/src/games/catalog/mastermind.json",
       "server/classic_mines.go",
-      "frontend/3d/src/games/catalog/mines.json"
+      "frontend/3d/src/games/catalog/mines.json",
+      "server/classic_ataxx.go",
+      "frontend/3d/src/games/catalog/ataxx.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -278,8 +280,9 @@
       "server/classic_battleships_test.go": "TestBattleshipsClassic",
       "server/classic_mancala_test.go": "TestMancalaClassic",
       "server/classic_mastermind_test.go": "TestMastermindClassic",
-      "server/classic_mines_test.go": "TestMinesClassic"
+      "server/classic_mines_test.go": "TestMinesClassic",
+      "server/classic_ataxx_test.go": "TestAtaxxClassic"
     },
-    "reviewed": "391e0011e20aa34d71111f7bd0ead89e08a7e2ffcb5504c2057e7b84058fd677"
+    "reviewed": "a8ce5b960b17ca5f96b3f0afc60248701e6ae842cd0c19ed7f907993a09e4d3c"
   }
 }
