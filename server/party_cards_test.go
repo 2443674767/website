@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -39,7 +40,7 @@ func fetchCardView(t *testing.T, h http.Handler, room, token string) cardPartyVi
 
 func TestCardPartyRoomsPlayPrivateHandsToFinish(t *testing.T) {
 	h := routes(nil, "", modelResolver{}, nil)
-	for _, game := range []string{"crazy8", "oldmaid"} {
+	for _, game := range []string{"crazy8", "oldmaid", "gofish"} {
 		for n := 2; n <= 6; n++ {
 			t.Run(fmt.Sprintf("%s/%d", game, n), func(t *testing.T) {
 				room := gameCall(t, h, arcadeURL, 200, `{"action":"create","game":%q}`, game)
@@ -152,5 +153,40 @@ func TestOldMaidDrawSkipsEmptyAndFindsJoker(t *testing.T) {
 	}
 	if p.Winner != 2 || p.Scores[3] != 0 || len(g.hands[0]) != 0 || len(g.hands[2]) != 0 || !strings.Contains(g.message, "玩家 4") {
 		t.Fatalf("bad final ranks %+v %q", p, g.message)
+	}
+}
+
+func TestGoFishCollectsBooksAndRefillsEmptyHands(t *testing.T) {
+	p := cardPos(2)
+	g := &cardParty{game: "gofish", hands: [][]int{{2, 15, 28}, {41}}, stock: []int{17, 4}, books: make([][]int, 2)}
+	if msg := g.act(&p, 1, cardMove("ask", 2, 8)); msg == "" || len(g.stock) != 2 {
+		t.Fatal("asked for an unheld rank")
+	}
+	if msg := g.act(&p, 1, cardMove("ask", 2, 2)); msg != "" {
+		t.Fatal(msg)
+	}
+	if p.Scores[0] != 1 || p.Turn != 1 || len(g.stock) != 0 || !slices.Equal(g.books[0], []int{2}) || len(g.hands[0]) != 1 || len(g.hands[1]) != 1 {
+		t.Fatalf("book/refill failed: %+v %+v", g, p)
+	}
+	if msg := g.act(&p, 1, cardMove("ask", 2, 4)); msg != "" {
+		t.Fatal(msg)
+	}
+}
+
+func TestGoFishLastBookAndDryRound(t *testing.T) {
+	p := cardPos(2)
+	g := &cardParty{game: "gofish", hands: [][]int{{2, 15, 28}, {41}}, books: make([][]int, 2)}
+	if msg := g.act(&p, 1, cardMove("ask", 2, 2)); msg != "" || p.Winner != 1 {
+		t.Fatalf("last book: %+v %q", p, msg)
+	}
+	p = cardPos(3)
+	g = &cardParty{game: "gofish", hands: [][]int{{0}, {1}, {2}}, books: make([][]int, 3)}
+	for i := 0; i < 3; i++ {
+		if msg := g.act(&p, i+1, cardMove("ask", (i+1)%3+1, i)); msg != "" {
+			t.Fatal(msg)
+		}
+	}
+	if p.Status != "draw" {
+		t.Fatalf("dry deck stuck: %+v", p)
 	}
 }

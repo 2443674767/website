@@ -66,6 +66,13 @@ func newCardParty(game string, players int, pos *arcadePosition) partyModule {
 		g.suit = g.top / 13
 		g.stock = slices.Delete(g.stock, i, i+1)
 		g.message = "底牌已翻开，可以接同花色、同点数或任意一张 8。"
+	} else {
+		g.books = make([][]int, players)
+		for seat := range players {
+			g.collectBooks(pos, seat)
+		}
+		g.refillFish(1)
+		g.message = "选择对手，再向对方要一种你手里已有的点数。"
 	}
 	return g
 }
@@ -110,7 +117,7 @@ func (g *cardParty) act(pos *arcadePosition, side int, req arcadeRequest) string
 	case "oldmaid":
 		return g.maidMove(pos, side, req)
 	default:
-		return "未知纸牌游戏"
+		return g.fishMove(pos, side, req)
 	}
 }
 
@@ -283,6 +290,94 @@ func (g *cardParty) maidMove(pos *arcadePosition, side int, req arcadeRequest) s
 	}
 	g.rankMaid(pos)
 	if pos.Status == "playing" {
+		pos.Turn = g.nextActive(side)
+	}
+	return ""
+}
+
+func (g *cardParty) collectBooks(pos *arcadePosition, seat int) {
+	var counts [13]int
+	for _, c := range g.hands[seat] {
+		counts[c%13]++
+	}
+	for rank, count := range counts {
+		if count == 4 {
+			g.hands[seat] = slices.DeleteFunc(g.hands[seat], func(c int) bool { return c%13 == rank })
+			g.books[seat] = append(g.books[seat], rank)
+			pos.Scores[seat]++
+		}
+	}
+}
+
+func (g *cardParty) refillFish(side int) {
+	// Refill emptied hands starting with the active player, while stock lasts.
+	for range g.hands {
+		if len(g.stock) == 0 {
+			return
+		}
+		if len(g.hands[side-1]) == 0 {
+			g.draw(side - 1)
+		}
+		side = partyNext(side, len(g.hands))
+	}
+}
+
+func (g *cardParty) fishMove(pos *arcadePosition, side int, req arcadeRequest) string {
+	if req.Choice != "ask" || req.X == nil || *req.X < 1 || *req.X > len(g.hands) || *req.X == side || len(g.hands[*req.X-1]) == 0 {
+		return "请选择一位有手牌的对手"
+	}
+	if req.Y == nil || *req.Y < 0 || *req.Y >= 13 {
+		return "请选择要问的点数"
+	}
+	seat, target, rank := side-1, *req.X-1, *req.Y
+	matches := func(c int) bool { return c%13 == rank }
+	if !slices.ContainsFunc(g.hands[seat], matches) {
+		return "只能询问手牌中已有的点数"
+	}
+	repeat := false
+	moved := 0
+	for _, c := range g.hands[target] {
+		if matches(c) {
+			g.hands[seat] = append(g.hands[seat], c)
+			moved++
+		}
+	}
+	g.message = fmt.Sprintf("玩家 %d 向玩家 %d 要 %s，", side, target+1, partyCardRanks[rank])
+	switch {
+	case moved > 0:
+		g.hands[target] = slices.DeleteFunc(g.hands[target], matches)
+		g.message += fmt.Sprintf("拿到了 %d 张。", moved)
+		repeat = true
+		g.passes = 0
+	case len(g.stock) > 0:
+		drawn := g.draw(seat)
+		repeat = matches(drawn)
+		if repeat {
+			g.message += "从牌堆钓到了这个点数。"
+		} else {
+			g.message += "落空，摸了一张牌。"
+		}
+		g.passes = 0
+	default:
+		g.passes++
+		g.message += "落空，牌堆已空。"
+	}
+	g.collectBooks(pos, seat)
+	g.refillFish(side)
+	active := 0
+	for _, hand := range g.hands {
+		if len(hand) > 0 {
+			active++
+		}
+	}
+	if active < 2 || (len(g.stock) == 0 && g.passes >= active) {
+		if active < 2 {
+			g.message += "所有牌组已结算。"
+		} else {
+			g.message += "连续一圈要牌落空，按已收集的牌组结算。"
+		}
+		partyFinishScores(pos)
+	} else if !repeat || len(g.hands[seat]) == 0 {
 		pos.Turn = g.nextActive(side)
 	}
 	return ""

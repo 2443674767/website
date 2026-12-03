@@ -112,6 +112,30 @@ function paintMaid(stage, state, canMove, move) {
     hand(panel, d.hand)
 }
 
+function paintFish(stage, state, canMove, move) {
+    const panel = table(stage, state)
+    const d = state.detail
+    panel.append(element('p', 'pc-stock', '鱼池剩余 ' + d.stock + ' 张'))
+    if (canMove) {
+        const opponents = d.counts.flatMap((count, i) => count && i + 1 !== state.side ? [[i + 1, '玩家 ' + (i + 1)]] : [])
+        const target = choice('向谁要牌', opponents)
+        const controls = element('div', 'pc-ask')
+        controls.append(target.field)
+        const options = [...new Set(d.hand.map(card => card % 13))].sort((a, b) => a - b)
+        const rank = choice('要什么点数', options.map(r => [r, ranks[r]]))
+        controls.append(rank.field, button('pc-action', '要牌', () => move({ choice: 'ask', x: Number(target.select.value), y: Number(rank.select.value) })))
+        panel.append(controls)
+    }
+    hand(panel, d.hand)
+    const books = d.books.flatMap((set, i) => set?.length ? ['玩家 ' + (i + 1) + '：' + set.map(r => ranks[r]).join('、')] : [])
+    if (books.length) {
+        panel.append(element('h3', 'pc-title', '已集齐的点数'))
+        const list = element('ul', 'pc-books')
+        for (const entry of books) list.append(element('li', '', entry))
+        panel.append(list)
+    }
+}
+
 export const cardPartyGames = {
     crazy8: {
         name: '疯狂八点', summary: '接花色或点数，用 8 换花色，先出完手牌获胜。', icon: '8♣',
@@ -122,5 +146,10 @@ export const cardPartyGames = {
         name: '抽鬼牌', summary: '从下家手里抽一张，凑齐对子，看看谁留下鬼牌。', icon: '♠',
         rule: '52 张牌中加入一张鬼牌。同点数的两张牌自动成对移出。轮流从下一位有牌的玩家手中抽一张，拿牌后重新打乱自己的手牌。越早出完手牌排名越高，同一步出完并列。最后留下鬼牌的玩家垫底。',
         paint: paintMaid
+    },
+    gofish: {
+        name: '钓鱼要牌', summary: '问对手要牌，集齐四张同点数的牌得一分。', icon: '4♦',
+        rule: '向一名有手牌的对手询问自己持有的点数。对方须交出该点数的所有牌，你可以继续要牌。问空时去鱼池摸一张，钓中所问点数也能继续。四张同点数算一组，手牌清空时自动补一张。收完牌组或池空后连续一圈问空即结算，组数最多者胜。',
+        paint: paintFish
     }
 }
