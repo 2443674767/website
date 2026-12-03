@@ -1,3 +1,5 @@
+import {openGarage} from '../garage/ui.js'
+document.querySelector('[data-garage]').onclick=openGarage
 const embedded = window.parent !== window
 const rc = new URLSearchParams(location.search).get('mode') === 'rc'
 if (embedded) {

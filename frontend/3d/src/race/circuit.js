@@ -1,3 +1,5 @@
+import {models,observeCar} from '../garage/store.js'
+
 // Sample a closed Bézier circuit by arc length so distance markers and cars agree.
 const path = document.createElementNS('http://www.w3.org/2000/svg','path')
 path.setAttribute('d','M 425 448 C 310 448 268 440 210 407 C 138 367 65 322 91 251 C 112 197 175 222 223 181 C 270 140 239 92 309 89 C 420 80 463 166 535 156 C 627 143 669 67 748 105 C 825 144 825 221 766 257 C 711 293 658 267 622 309 C 578 361 664 409 576 439 C 538 451 481 448 425 448 Z')
@@ -14,6 +16,8 @@ function point(fraction, offset=0){
 const colors=['#fe875a','#54d8ff','#df9fff','#ffd457','#95f587','#fa97b0','#fbfbf3','#69b1ef']
 export function carColor(id){return colors[(id-1)%colors.length]}
 export function circuit(canvas){
+    let custom
+    observeCar(car=>{custom=car})
     const ctx=canvas.getContext('2d')
     const background=document.createElement('canvas')
     background.width=900; background.height=560
@@ -54,6 +58,15 @@ export function circuit(canvas){
             const distance=Math.min(state.lap*state.laps,p.distance+speed*elapsed)
             const pos=point(distance/state.lap,(1-p.lane)*20)
             ctx.save();ctx.translate(pos.x,pos.y);ctx.rotate(pos.a)
+            if(p.id===state.me && custom){
+                const m=models[custom.model], scale=10
+                ctx.fillStyle=custom.body;ctx.strokeStyle='#fff';ctx.lineWidth=1.6
+                ctx.beginPath();ctx.roundRect(-m.length*scale/2,-m.width*scale/2,m.length*scale,m.width*scale,m.type==='方盒子越野'?1:3)
+                ctx.fill();ctx.stroke()
+                ctx.fillStyle='#314857';ctx.fillRect(m.back*scale,-m.width*4,(m.windshield-m.back)*scale,m.width*8)
+                ctx.fillStyle=custom.roof;ctx.fillRect(m.rearRoof*scale,-m.width*3.2,(m.frontRoof-m.rearRoof)*scale,m.width*6.4)
+                ctx.restore();continue
+            }
             ctx.fillStyle=carColor(p.id);ctx.strokeStyle=p.id===state.me?'#fff':'#24372d';ctx.lineWidth=2
             ctx.beginPath();ctx.roundRect(-10,-5,20,10,3);ctx.fill();ctx.stroke()
             ctx.fillStyle='#243a38';ctx.fillRect(1,-4,4,8);ctx.restore()

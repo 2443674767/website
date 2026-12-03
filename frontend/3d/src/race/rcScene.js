@@ -1,3 +1,4 @@
+import {bindBody} from '../garage/model.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { raceSign } from './raceSign.js'
@@ -95,6 +96,11 @@ export function makeScene(canvas) {
         box(car,0xfa322c,-1.25,.68,.43*side,.09,.12,.28)
         box(car,0xf7da71,.15,.76,.59*side,.87,.10,.055)
     }
+    bindBody(car,[...car.children],body=>{
+        body.rotation.x=-Math.PI/2
+        body.scale.set(1.25,1.48,1.36)
+        body.position.y=.14
+    })
     const wheels=[]
     for(const x of [-.78,.84])for(const z of [-.77,.77]){
         const wheel=new T.Group();wheel.position.set(x,.46,z);car.add(wheel)

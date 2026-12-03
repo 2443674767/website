@@ -1,4 +1,5 @@
 import { finish, labelFont } from './sceneInterface.js'
+import {bindBody} from '../../garage/model.js'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import CANNON from 'cannon'
@@ -667,7 +668,7 @@ export default class SharedCars
         return true
     }
 
-    async mountainCar(player)
+    async mountainCar(player, local = false)
     {
         const world = this.world
         await world.resources.loadGroup(player.cyberTruck ? 'cyberTruck' : 'defaultCar')
@@ -679,7 +680,9 @@ export default class SharedCars
         const label = nameplate(player.name)
         label.position.z = 2
         root.add(label)
-        return { root, wheels, dispose: () => disposeNameplate(label) }
+        const chassis = root.children[0]
+        const unbind = local && bindBody(chassis, [...chassis.children], body => { body.position.z = -.07 })
+        return { root, wheels, dispose: () => { if(unbind) unbind(); disposeNameplate(label) } }
     }
 
     mountPeer(peer, player)

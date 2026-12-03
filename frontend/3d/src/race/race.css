@@ -69,3 +69,5 @@ li.mine { color: var(--ui-blue); font-weight: 650; }
     .timing { margin-top: 8px; padding: 8px 12px; }
     #drive { position: sticky; bottom: 8px; padding: 5px; background: var(--ui-panel); }
 }
+header [data-garage] { flex:none; width:auto; min-height:32px; padding:5px 10px; font-size:14px; }
+@media(max-width:540px){ header:has([data-garage]) b { display:none; } }

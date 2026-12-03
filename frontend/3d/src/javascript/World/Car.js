@@ -1,3 +1,4 @@
+import {bindBody} from '../../garage/model.js'
 import * as THREE from 'three'
 import CANNON from 'cannon'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
@@ -48,6 +49,7 @@ export default class Car
         this.setChassis()
         this.setAntena()
         this.setBackLights()
+        bindBody(this.chassis.object, [...this.chassis.object.children], body => { body.position.z = -.07 })
         this.setWheels()
         this.setTransformControls()
         this.setShootingBall()

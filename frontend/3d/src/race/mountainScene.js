@@ -193,7 +193,7 @@ export function mountainScene(canvas,route,gaps,cars){
                 if(!entry){entry={s:p.S,d:p.D,h:p.H,a:p.Yaw,pitch:p.Pitch};entries.set(p.id,entry)}
                 if(!entry.model && !entry.loading && performance.now()>(entry.retry||0)){
                     entry.loading=true
-                    cars.mountainCar(p).then(model=>{
+                    cars.mountainCar(p,p.id===packet.me).then(model=>{
                         if(closed || entries.get(p.id)!==entry){model.dispose();return}
                         entry.model=model;scene.add(model.root)
                     }).catch(()=>{entry.retry=performance.now()+2000}).finally(()=>{entry.loading=false})

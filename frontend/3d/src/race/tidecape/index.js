@@ -1,3 +1,4 @@
+import {openGarage} from '../../garage/ui.js'
 import route from './assets/route.json'
 import createModelResolver from '../../javascript/modelUrls.js'
 import { tidecapeModel } from '../../javascript/resourceGroups.js'
@@ -74,6 +75,9 @@ export function mountTidecape(host, options={}) {
     stage.addEventListener('focusout',e=>{if(!stage.contains(e.relatedTarget))pause()},listeners)
     window.addEventListener('blur',pause,listeners)
     document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()},listeners)
+    $('.garage').onclick=openGarage
+    window.addEventListener('garagechange',()=>{dirty=true},listeners)
+    window.addEventListener('storage',()=>{dirty=true},listeners)
     $('.single').onclick=()=>start(1);$('.dual').onclick=()=>start(2)
     $('.resume').onclick=resume;$('.menu').onclick=menu
     for(const btn of root.querySelectorAll('[data-key]')){

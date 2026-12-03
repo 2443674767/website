@@ -1,3 +1,5 @@
+import {bindBody} from '../../garage/model.js'
+import {observeCar} from '../../garage/store.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { ITEMS, wrap } from './items.js'
@@ -83,6 +85,12 @@ export class CircuitScene {
         this.hood=bonnet();this.scene.add(this.hood)
         this.dynamic=new T.Group();this.scene.add(this.dynamic)
         this.cars=LIVERIES.map(makeCar);this.dynamic.add(...this.cars)
+        const player=this.cars[0]
+        this.unbindBody=bindBody(player,player.children.filter(p=>p.geometry?.type==='BoxGeometry'),body=>{
+            body.rotation.order='YXZ';body.rotation.set(-Math.PI/2,Math.PI/2,0)
+            body.scale.set(2.03,1.85,1.62)
+        })
+        this.unbindPaint=observeCar(car=>{this.paint=car})
         this.stations=[];this.traps=new Map()
         this.padGeometry=new T.BoxGeometry(3.9,.09,2.2)
         this.padMaterial=glow('#e7aa42')
@@ -157,14 +165,14 @@ export class CircuitScene {
                 cam.up.set(-g[0]*s.pitch+g[1]*s.bank,1,g[1]*s.pitch+g[0]*s.bank).normalize()
                 cam.position.set(s.x,s.height+1.48,-s.y)
                 cam.lookAt(s.x+ct*30,cam.position.y+(tilt-.048)*30,-s.y-st*30)
-                cam.add(this.hood);this.hood.children[0].material.color.set(LIVERIES[i]);this.hood.visible=true;this.cars[i].visible=false
+                cam.add(this.hood);this.hood.children[0].material.color.set(i===0 && this.paint ? this.paint.body : LIVERIES[i]);this.hood.visible=true;this.cars[i].visible=false
             }
             renderer.render(this.scene,cam);this.cars[i].visible=true
         }
         renderer.setScissorTest(false)
     }
     dispose(){
-        this.disposed=true;disposeObject(this.scene);this.padGeometry.dispose();this.padMaterial.dispose()
+        this.unbindPaint();this.unbindBody();this.disposed=true;disposeObject(this.scene);this.padGeometry.dispose();this.padMaterial.dispose()
         this.renderer.dispose();this.renderer.forceContextLoss()
     }
 }

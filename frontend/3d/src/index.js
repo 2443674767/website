@@ -1,4 +1,5 @@
 import './style/main.css'
+import {openGarage} from './garage/ui.js'
 import { bindRaceShortcuts } from './javascript/raceOverlay.js'
 import Application from './javascript/Application.js'
 import { mapChatURL } from './javascript/World/MapNickname.js'
@@ -26,6 +27,7 @@ async function loadProfile()
 
 loadProfile()
 bindRaceShortcuts()
+document.querySelector('[data-garage]').onclick=openGarage
 document.querySelector('.site-chat').href = mapChatURL()
 
 const guide = document.querySelector('.site-guide')

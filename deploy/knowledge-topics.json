@@ -82,7 +82,7 @@
     "tests": {
       "deploy/test_knowledge_release.py": "test_public_work_boards_and_contact_destinations"
     },
-    "reviewed": "eb28f5caae334cbfd943adfc159d2c8587a3b946e3b228e25cfa105ccaf8eab1"
+    "reviewed": "309d6a993d566e6772d84a047c6beb2f6ba6b64721ac3a8bc0f8e687d083a35a"
   },
   "给站长留言": {
     "source": [
@@ -118,7 +118,7 @@
       "frontend/3d/test/contact-courtyard.test.js": "the exhibit row fits between the walls and the road runs under both gatehouses",
       "deploy/test_knowledge_release.py": "test_public_work_boards_and_contact_destinations"
     },
-    "reviewed": "c5c77bcb1c78fe6022aecdccbb4d17c73b6ab5cb31e7c76b6e00521b1897d7cc"
+    "reviewed": "3d918657762eec1de86d3d109674c449de9f73b4df753fc723e4a66d07cfd0d4"
   },
   "雷速登遥控赛车": {
     "source": [
@@ -169,12 +169,18 @@
   "驾驶和探索": {
     "source": [
       "frontend/3d/src/javascript/World/SectionStream.js",
-      "frontend/3d/src/javascript/World/Controls.js"
+      "frontend/3d/src/javascript/World/Controls.js",
+      "frontend/3d/src/garage/store.js",
+      "frontend/3d/src/garage/model.js",
+      "frontend/3d/src/garage/shape.js",
+      "frontend/3d/src/garage/ui.js",
+      "frontend/3d/src/garage/preview.js"
     ],
     "tests": {
-      "frontend/3d/test/section-stream.test.js": "prefetch begins near the section and its barrier stays in place until mounting is complete"
+      "frontend/3d/test/section-stream.test.js": "prefetch begins near the section and its barrier stays in place until mounting is complete",
+      "frontend/3d/test/garage.test.js": "车型配色可独立收藏，重新进入后恢复当前车辆"
     },
-    "reviewed": "9c6522a558bafbb79bc1075b664d9d29217c72e9413f8758da99d894243bb6cf"
+    "reviewed": "48f5127f99a925d4c34200a8e12ea8ea85f55e1e2b4b3333209fe64a7f71fecc"
   },
   "小游戏厅": {
     "source": [
