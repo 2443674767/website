@@ -250,7 +250,9 @@
       "server/classic_ataxx.go",
       "frontend/3d/src/games/catalog/ataxx.json",
       "server/classic_rps.go",
-      "frontend/3d/src/games/catalog/rps.json"
+      "frontend/3d/src/games/catalog/rps.json",
+      "server/classic_liardice.go",
+      "frontend/3d/src/games/catalog/liardice.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -284,8 +286,9 @@
       "server/classic_mastermind_test.go": "TestMastermindClassic",
       "server/classic_mines_test.go": "TestMinesClassic",
       "server/classic_ataxx_test.go": "TestAtaxxClassic",
-      "server/classic_rps_test.go": "TestClassicRPS"
+      "server/classic_rps_test.go": "TestClassicRPS",
+      "server/classic_liardice_test.go": "TestClassicLiarDice"
     },
-    "reviewed": "8199559d5005ddec2dc257538c93d4b8a06770cf54b74452cc28a2b7c5e54d95"
+    "reviewed": "c412782c868ed1edd181034982bd41f11eab57815ed932bd747e5bd1112886d1"
   }
 }
