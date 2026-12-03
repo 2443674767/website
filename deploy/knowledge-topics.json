@@ -258,7 +258,9 @@
       "server/puzzles/minesweeper.go",
       "frontend/3d/src/games/solo-catalog/minesweeper.json",
       "server/puzzles/sudoku.go",
-      "frontend/3d/src/games/solo-catalog/sudoku.json"
+      "frontend/3d/src/games/solo-catalog/sudoku.json",
+      "server/puzzles/lightsout.go",
+      "frontend/3d/src/games/solo-catalog/lightsout.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -292,8 +294,9 @@
       "server/arcade_standings_test.go": "TestStandingsAwardOnlyWinningSeats",
       "server/arcade_trials_test.go": "TestTrialHTTPMemoryIdentityReplayAndRanking",
       "server/puzzles/minesweeper_test.go": "TestMinesweeperFirstSafeFloodAndFlags",
-      "server/puzzles/sudoku_test.go": "TestSudokuSeedAndImmutableClues"
+      "server/puzzles/sudoku_test.go": "TestSudokuSeedAndImmutableClues",
+      "server/puzzles/lightsout_test.go": "TestLightsOutSeedCrossAndSolution"
     },
-    "reviewed": "2f384b148363c3b2538f39a5f1c1ad4156db73363fb0a8a4648e7c640da3c048"
+    "reviewed": "4171edf0dfb17a66efb661ea159ec5303504243daf2fbd78db4add3a0772a412"
   }
 }
