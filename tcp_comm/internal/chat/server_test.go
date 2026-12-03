@@ -18,7 +18,7 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-func TestCatchUpFromZeroReturnsOldestFirst(t *testing.T) {
+func TestCatchUpFromZeroCannotReadHistory(t *testing.T) {
 	ts, store := testServer(t)
 	cookie := login(t, ts, "补消息")
 	u, _ := store.Session(cookie.Value)
@@ -29,12 +29,8 @@ func TestCatchUpFromZeroReturnsOldestFirst(t *testing.T) {
 	}
 	resp := request(t, ts, "GET", "/api/messages?after=0", "", cookie)
 	defer resp.Body.Close()
-	var page []Message
-	if err := json.NewDecoder(resp.Body).Decode(&page); err != nil {
-		t.Fatal(err)
-	}
-	if len(page) != 50 || page[0].ID != 1 || page[49].ID != 50 {
-		t.Fatalf("catch-up skipped initial messages: first=%d last=%d", page[0].ID, page[len(page)-1].ID)
+	if resp.StatusCode != 403 {
+		t.Fatal("catch-up allowed", resp.StatusCode)
 	}
 }
 
@@ -74,7 +70,7 @@ func login(t *testing.T, ts *httptest.Server, name string) *http.Cookie {
 	return resp.Cookies()[0]
 }
 func TestChatHTTPAndWebSocket(t *testing.T) {
-	ts, _ := testServer(t)
+	ts, store := testServer(t)
 	resp := request(t, ts, "GET", "/api/messages", "", nil)
 	resp.Body.Close()
 	if resp.StatusCode != 401 {
@@ -111,10 +107,21 @@ func TestChatHTTPAndWebSocket(t *testing.T) {
 	}
 	resp = request(t, ts, "POST", "/api/messages", `{"client_id":"test-1","text":"你好 <script>"}`, a)
 	resp.Body.Close()
-	resp = request(t, ts, "GET", "/api/messages", "", b)
-	var messages []Message
-	json.NewDecoder(resp.Body).Decode(&messages)
+	resp = request(t, ts, "POST", "/api/messages", `{"client_id":"test-1","text":"different"}`, a)
+	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
+	if resp.StatusCode != 409 || bytes.Contains(body, []byte("你好")) {
+		t.Fatal("reused ID exposed history", resp.StatusCode, string(body))
+	}
+	resp = request(t, ts, "GET", "/api/messages", "", b)
+	resp.Body.Close()
+	if resp.StatusCode != 403 {
+		t.Fatal("history allowed")
+	}
+	messages, err := store.Messages(0, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(messages) != 1 {
 		t.Fatalf("duplicate persisted: %+v", messages)
 	}
@@ -187,9 +194,28 @@ func uploadAudio(t *testing.T, ts *httptest.Server, cookie *http.Cookie, content
 	}
 	return resp
 }
+func openLiveMediaView(t *testing.T, ts *httptest.Server, cookie *http.Cookie, channel string) (*websocket.Conn, string) {
+	t.Helper()
+	headers := http.Header{"Cookie": []string{cookie.String()}}
+	ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(ts.URL, "http")+"/ws?channel_id="+channel, headers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ws.Close() })
+	var ready struct {
+		Type string
+		View string `json:"media_view"`
+	}
+	if err = ws.ReadJSON(&ready); err != nil || ready.Type != "ready" || ready.View == "" {
+		t.Fatal("missing live media view", err)
+	}
+	return ws, ready.View
+}
+
 func TestAudioUploadReadAndInvalidType(t *testing.T) {
 	ts, _ := testServer(t)
 	cookie := login(t, ts, "录音")
+	ws, view := openLiveMediaView(t, ts, cookie, PublicChannel)
 	content := append([]byte{0x1a, 0x45, 0xdf, 0xa3}, []byte("test fixture")...)
 	resp := uploadAudio(t, ts, cookie, content, "v1")
 	var m Message
@@ -198,7 +224,7 @@ func TestAudioUploadReadAndInvalidType(t *testing.T) {
 	if resp.StatusCode != 200 || m.Kind != "audio" {
 		t.Fatalf("audio failed: %+v", m)
 	}
-	resp = request(t, ts, "GET", "/media/"+m.Media, "", cookie)
+	resp = request(t, ts, "GET", "/media/"+m.Media+"?view="+view, "", cookie)
 	got, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	if !bytes.Equal(got, content) {
@@ -208,6 +234,31 @@ func TestAudioUploadReadAndInvalidType(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != 401 {
 		t.Fatal("anonymous media access")
+	}
+	ws.Close()
+	_, replacement := openLiveMediaView(t, ts, cookie, PublicChannel)
+	stranger := login(t, ts, "其他人")
+	for _, q := range []struct {
+		cookie *http.Cookie
+		view   string
+	}{{cookie, replacement}, {stranger, view}, {cookie, ""}} {
+		res := request(t, ts, "GET", "/media/"+m.Media+"?view="+q.view, "", q.cookie)
+		res.Body.Close()
+		if res.StatusCode != 404 {
+			t.Fatalf("reopened old recording: %d", res.StatusCode)
+		}
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		res := request(t, ts, "GET", "/media/"+m.Media+"?view="+view, "", cookie)
+		res.Body.Close()
+		if res.StatusCode == 404 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("retired connection ticket still works")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 	resp = uploadAudio(t, ts, cookie, []byte("<html>invalid</html>"), "v2")
 	resp.Body.Close()

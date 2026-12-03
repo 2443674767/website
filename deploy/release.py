@@ -193,6 +193,10 @@ def stage(tmp, version):
     import boto3
     from botocore.config import Config
 
+    import knowledge_release
+
+    evidence = tmp / "knowledge.zip"
+    knowledge_release.archive(ROOT, knowledge_release.load_topics(), version, evidence)
     dist = tmp / "dist"
     subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=FRONT, check=True)
     subprocess.run(["npm", "run", "build", "--", "--base", f"/releases/{version}/",
@@ -253,6 +257,12 @@ def stage(tmp, version):
     files = ["api", "content", "chat", "chat-web", "manifest.json", "blog-enabled",
              "blog-admin-enabled", "services-enabled", "world-enabled", "map-voice-enabled", "map-assistant-enabled", "world-ws-enabled",
              "webmaster-inbox-enabled", *configs, *scripts]
+    # Recheck reviewed files after compilation and before transferring the release.
+    knowledge_release.archive(ROOT, knowledge_release.load_topics(), version, tmp / "knowledge-check.zip")
+    if evidence.read_bytes() != (tmp / "knowledge-check.zip").read_bytes():
+        raise ValueError("Knowledge inputs changed during build")
+    evidence.chmod(0o600)
+    files.append(evidence.name)
     inventory = remote(stage_command("inventory"), capture_output=True, text=True).stdout
     upload_stage(tmp, version, files, reuse_plan(tmp, inventory))
     dest = f"{REMOTE}/releases/{version}"

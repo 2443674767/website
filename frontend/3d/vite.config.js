@@ -93,7 +93,7 @@ export default ({ command }) => ({
     },
     build: {
         outDir: '../dist', emptyOutDir: true, copyPublicDir: false,
-        rollupOptions: { input: [resolve(projectRoot, 'src/index.html'), resolve(projectRoot, 'src/admin/index.html'), resolve(projectRoot, 'src/race/index.html')] }
+        rollupOptions: { input: [resolve(projectRoot, 'src/index.html'), resolve(projectRoot, 'src/admin/index.html'), resolve(projectRoot, 'src/race/index.html'), resolve(projectRoot, 'src/games/index.html')] }
     },
     plugins: [glsl(), runtimeAssets(), privateModels()]
 })

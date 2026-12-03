@@ -79,7 +79,7 @@ def run_transfer(base, size, delay):
     file_id = info["id"]
     assert owner.json("POST", "/api/files", create, expected=(200, 201))["id"] == file_id
     assert stranger.json("GET", "/api/files")["files"] == []
-    assert owner.json("GET", "/api/messages") == []
+    assert owner.json("GET", "/api/messages", expected=(403,))["error"]
     with stranger.request("GET", f"/api/files/{file_id}/upload") as response:
         assert response.status in (403, 404)
 
@@ -104,7 +104,7 @@ def run_transfer(base, size, delay):
     assert completed["file"]["status"] == "ready"
     assert not completed.get("message")
     assert owner.json("POST", f"/api/files/{file_id}/complete", {})["file"]["id"] == file_id
-    assert owner.json("GET", "/api/messages") == []
+    assert owner.json("GET", "/api/messages", expected=(403,))["error"]
     upload_seconds = time.monotonic() - started
     private = completed["file"]
     share_path = urllib.parse.urlsplit(private["share_url"]).path
@@ -162,15 +162,15 @@ def run_transfer(base, size, delay):
     published = owner.json("POST", f"/api/files/{public_id}/complete", {})
     assert published["message"]["kind"] == "file"
     assert owner.json("POST", f"/api/files/{public_id}/complete", {})["message"]["id"] == published["message"]["id"]
-    history = stranger.json("GET", "/api/messages")
-    assert len(history) == 1 and history[0]["file"]["id"] == public_id
-    assert not history[0]["file"].get("share_url")
+    assert stranger.json("GET", "/api/messages", expected=(403,))["error"]
+    assert not published["message"]["file"].get("share_url")
     with anonymous.request("GET", f"/api/files/{public_id}/content") as response:
         assert response.status == 401
     with stranger.request("GET", f"/api/files/{public_id}/content") as response:
         assert response.status == 200 and response.read() == b"hello"
     owner.json("DELETE", f"/api/files/{public_id}")
-    assert stranger.json("GET", "/api/messages")[0]["file"]["status"] == "deleted"
+    with stranger.request("GET", f"/api/files/{public_id}/content") as response:
+        assert response.status in (404, 410)
     print(json.dumps({"bytes": size, "sha256": digest.hexdigest(),
                       "upload_seconds": round(upload_seconds, 2), "download_seconds": round(download_seconds, 2),
                       "private_isolation": True, "owner_relogin": True, "public_deduplication": True,

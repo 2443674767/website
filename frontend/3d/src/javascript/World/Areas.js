@@ -43,7 +43,7 @@ export default class Areas
         })
 
         // The camera may have moved since the last pointer event.
-        this.renderer.domElement.addEventListener('mousedown', event =>
+        const interactAt = event =>
         {
             if(event.button !== 0) return
             this.mouse.coordinates.set(
@@ -53,7 +53,30 @@ export default class Areas
             this.mouse.raycaster.setFromCamera(this.mouse.coordinates, this.camera.instance)
             const [hit] = this.mouse.raycaster.intersectObjects(this.items.map(area => area.mouseMesh))
             if(hit) this.items.find(area => area.mouseMesh === hit.object).interact(false)
+        }
+
+        const canvas = this.renderer.domElement
+        canvas.addEventListener('mousedown', event =>
+        {
+            if(this.camera.mode !== 'free') interactAt(event)
         })
+        // In free view a press can become an orbit or pan. Only a tap activates an area.
+        let press = null
+        canvas.addEventListener('pointerdown', event =>
+        {
+            press = this.camera.mode === 'free' && event.isPrimary && event.button === 0
+                ? { x: event.clientX, y: event.clientY, id: event.pointerId } : null
+        })
+        canvas.addEventListener('pointermove', event =>
+        {
+            if(press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 6) press = null
+        })
+        canvas.addEventListener('pointerup', event =>
+        {
+            if(press?.id === event.pointerId && this.camera.mode === 'free') interactAt(event)
+            press = null
+        })
+        canvas.addEventListener('pointercancel', () => { press = null })
 
         // Touch
         this.renderer.domElement.addEventListener('touchstart', (_event) =>

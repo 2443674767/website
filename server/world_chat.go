@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -20,15 +19,21 @@ if not entry then return false end
 local clock = redis.call('TIME')
 local now = clock[1] * 1000 + math.floor(clock[2] / 1000)
 local player = cjson.decode(entry)
-if now - player.last >= 12000 then return false end
+local cutoff = now - tonumber(ARGV[2])
+if player.last <= cutoff then return false end
+if ARGV[3] == 'snapshot' then
+    local online = redis.call('ZCOUNT', KEYS[2], '(' .. cutoff, '+inf')
+    return cjson.encode({id=ARGV[1], nickname=player.name, map={online=online, x=player.pose[1], y=player.pose[2], at=now}})
+end
 return player.name
 `)
 var chatNonce = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 type worldMessageInput struct {
-	Nonce   string  `json:"nonce"`
-	Text    *string `json:"text,omitempty"`
-	Sticker *string `json:"sticker,omitempty"`
+	rememberReply bool
+	Nonce         string  `json:"nonce"`
+	Text          *string `json:"text,omitempty"`
+	Sticker       *string `json:"sticker,omitempty"`
 }
 
 func (input *worldMessageInput) valid() bool {
@@ -70,6 +75,10 @@ func (world worldHandler) postMessage(ctx context.Context, w http.ResponseWriter
 		input.Nonce = "assistant:" + input.Nonce
 	}
 	message, created, err := world.chat.publish(ctx, id, name, input)
+	if errors.Is(err, errChatConflict) {
+		http.Error(w, "消息标识已使用", http.StatusConflict)
+		return
+	}
 	if errors.Is(err, errChatLimited) {
 		w.Header().Set("Retry-After", "1")
 		http.Error(w, "sending too quickly", http.StatusTooManyRequests)
@@ -91,11 +100,15 @@ func (world worldHandler) postMessage(ctx context.Context, w http.ResponseWriter
 }
 
 func (world worldHandler) chatPlayer(ctx context.Context, w http.ResponseWriter, id string) (string, bool) {
+	return world.playerIdentity(ctx, w, id, "")
+}
+
+func (world worldHandler) playerIdentity(ctx context.Context, w http.ResponseWriter, id, view string) (string, bool) {
 	if world.chat == nil {
 		http.Error(w, "map chat unavailable", http.StatusServiceUnavailable)
 		return "", false
 	}
-	name, err := activeChatPlayer.Run(ctx, world.redis, []string{world.key}, id).Text()
+	name, err := activeChatPlayer.Run(ctx, world.redis, world.keys()[:2], id, worldLeaseMillis, view).Text()
 	if errors.Is(err, redis.Nil) {
 		http.Error(w, "join the shared map first", http.StatusConflict)
 		return "", false
@@ -105,30 +118,4 @@ func (world worldHandler) chatPlayer(ctx context.Context, w http.ResponseWriter,
 		return "", false
 	}
 	return name, true
-}
-
-func (world worldHandler) getMessages(ctx context.Context, w http.ResponseWriter, r *http.Request, id string) {
-	before := r.URL.Query().Get("before")
-	if before != "" && (!streamID.MatchString(before) || parseChatPosition(before) == (chatPosition{})) {
-		http.Error(w, "invalid history cursor", http.StatusBadRequest)
-		return
-	}
-	if _, ok := world.chatPlayer(ctx, w, id); !ok {
-		return
-	}
-	rows, err := world.chat.read(ctx, chatPosition{}, parseChatPosition(before), chatHistoryPageSize+1, true)
-	if err != nil {
-		http.Error(w, "map chat unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	hasMore := len(rows) > chatHistoryPageSize
-	if hasMore {
-		rows = rows[1:]
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	json.NewEncoder(w).Encode(struct {
-		Messages   []worldChatMessage `json:"messages"`
-		HasMore    bool               `json:"hasMore"`
-		ServerTime int64              `json:"serverTime"`
-	}{rows, hasMore, time.Now().UnixMilli()})
 }

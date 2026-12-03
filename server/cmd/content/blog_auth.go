@@ -35,7 +35,13 @@ func readBlogAdmin(username, encodedHash string) (blogAdmin, error) {
 	return blogAdmin{username, verifier}, nil
 }
 
+const blogRequestTimeout = 4 * time.Second
+
 func blogHandler(store *blogStore, private bool, action http.HandlerFunc) http.HandlerFunc {
+	return blogHandlerTimeout(store, private, blogRequestTimeout, action)
+}
+
+func blogHandlerTimeout(store *blogStore, private bool, timeout time.Duration, action http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -48,7 +54,7 @@ func blogHandler(store *blogStore, private bool, action http.HandlerFunc) http.H
 			blogUnavailable(w)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
 		r = r.WithContext(ctx)
 		if private && !store.checkSession(w, r) {

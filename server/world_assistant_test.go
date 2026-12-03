@@ -45,6 +45,23 @@ func TestWorldAssistantInOriginalChannel(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "INSERT INTO personal_hub_map_channels(world,id,name) VALUES ($1,$2,'远游')", room, channel); err != nil {
 		t.Fatal(err)
 	}
+	then := time.Now().Add(-48 * time.Hour).UnixMilli()
+	for _, source := range []string{room, roomKey} {
+		answer := "仅本频道"
+		if source == room {
+			answer = "别的频道"
+		}
+		if _, err := db.Exec(`INSERT INTO personal_hub_map_messages(room,ms,seq,player,name,body,sticker,nonce)
+          VALUES ($1,$2,0,'driver','车友','/chat 之前的问题','','assistant:old'),
+          ($1,$2,1,'map-assistant','助理',$3,'',$4),
+          ($1,$2,2,'driver','车友','普通聊天内容','','plain')`, source, then, "@车友 "+answer, fmt.Sprintf("%d-0", then)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := prepareWorldChat(ctx, db, rc, room); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AI_CONTROL_TOKEN", "trusted-service")
 	token := "Bearer " + strings.Repeat("b", 64)
 	var calls atomic.Int32
 	wait := make(chan struct{})
@@ -53,7 +70,7 @@ func TestWorldAssistantInOriginalChannel(t *testing.T) {
 		calls.Add(1)
 		body, _ := io.ReadAll(r.Body)
 		if r.Method != "POST" || r.URL.Path != "/api/map/assistant-answer" || r.URL.Query().Get("channel_id") != channel ||
-			r.Header.Get("Authorization") != token || r.Header.Get("Cookie") != "" || r.Header.Get("X-AI-Guest") != "" || string(body) != `{"question":"你好"}` {
+			r.Header.Get("Authorization") != token || r.Header.Get("Cookie") != "" || r.Header.Get("X-AI-Guest") != "" || r.Header.Get("X-AI-Control-Token") != "trusted-service" || string(body) != `{"question":"你好","history":[{"question":"之前的问题","answer":"仅本频道"}]}` {
 			t.Errorf("unexpected upstream call %s %s, %s", r.Method, r.URL.Path, body)
 		}
 		select {
@@ -83,6 +100,30 @@ func TestWorldAssistantInOriginalChannel(t *testing.T) {
 	payload := `{"nonce":"req","text":"你好"}`
 	call("POST", "assistant"+query, payload, 409)
 	call("PUT", "player"+query, `{"nickname":"车手"}`, 200)
+	checkOnline := func(want int) {
+		t.Helper()
+		var identity struct {
+			Map struct {
+				Online int
+				At     int64
+			}
+		}
+		body := call("GET", "identity"+query+"&view=snapshot", "", 200)
+		if err := json.Unmarshal(body, &identity); err != nil || identity.Map.Online != want || identity.Map.At <= 0 {
+			t.Fatalf("snapshot = %s, want %d online", body, want)
+		}
+	}
+	checkOnline(1)
+	token = "Bearer " + strings.Repeat("c", 64)
+	call("PUT", "player", "{}", 200)
+	token = "Bearer " + strings.Repeat("b", 64)
+	checkOnline(1)
+	token = "Bearer " + strings.Repeat("d", 64)
+	call("PUT", "player"+query, "{}", 200)
+	checkOnline(2)
+	call("DELETE", "player"+query, "", 204)
+	token = "Bearer " + strings.Repeat("b", 64)
+	checkOnline(1)
 	call("POST", "message"+query, `{"nonce":"old","text":"/chat 不应发送"}`, 400)
 	started := time.Now()
 	question := call("POST", "assistant"+query, payload, 200)
@@ -122,11 +163,12 @@ func TestWorldAssistantInOriginalChannel(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	var public struct{ Messages []worldChatMessage }
-	json.Unmarshal(call("GET", "messages", "", 200), &public)
-	if len(public.Messages) != 0 {
-		t.Fatalf("answer appeared in a different channel: %+v", public)
+	pairs, err := archive.assistantMemory(ctx, "你好", chatPosition{time.Now().Add(time.Second).UnixMilli(), 0})
+	if err != nil || len(pairs) != 2 || pairs[1] != (mapMemoryPair{Question: "你好", Answer: "你好，车手"}) {
+		t.Fatalf("live pair not saved: %+v %v", pairs, err)
 	}
+	call("GET", "messages", "", 403)
+	call("GET", "messages"+query, "", 403)
 }
 
 func TestWorldAssistantFailureAndBusy(t *testing.T) {
@@ -200,7 +242,7 @@ func TestWorldAssistantRecoversInterruptedReplies(t *testing.T) {
 		t.Fatal(err)
 	}
 	archive := &worldChatArchive{db: db, room: room}
-	archive.assistantReply(ctx, worldChatMessage{ID: fmt.Sprintf("%d-1", then), Name: "车友"}, "原答案")
+	archive.assistantReply(ctx, worldChatMessage{ID: fmt.Sprintf("%d-1", then), Name: "车友"}, "原答案", true)
 	for range 2 {
 		if err := recoverMapAssistantReplies(ctx, db, room); err != nil {
 			t.Fatal(err)

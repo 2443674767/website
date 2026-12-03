@@ -32,16 +32,12 @@ export function createChatState() {
     guestPrefill: '',
     user: null,
     ws: null,
+    mediaView: '',
     retry: null,
     epoch: 0,
     liveMessages: new Set(),
     messages: shallowReactive(new Map()),
-    firstPage: true,
-    historyCursor: 0,
-    older: true,
-    syncing: false,
-    resyncRequested: false,
-    historyRetry: null,
+    directMessages: shallowReactive(new Map()),
     pc: null,
     mic: null,
     joining: false,
@@ -141,7 +137,6 @@ export function startChat(state, photos) {
     closeInvitePicker()
     state.epoch++
     clearTimeout(state.retry)
-    clearTimeout(state.historyRetry)
     state.retry = null
     if (state.ws) {
       state.ws.onclose = null
@@ -151,18 +146,13 @@ export function startChat(state, photos) {
     discardRecording()
     state.recorder = null
     state.recordingBusy = false
+    state.mediaView = ''
     state.messages.clear()
     state.liveMessages.clear()
-    state.firstPage = true
-    state.historyCursor = 0
-    state.syncing = false
-    state.resyncRequested = false
-    state.older = true
+    state.directMessages.clear()
     state.retryText = null
     state.sending = false
     state.draft = ''
-    $('load-older').hidden = true
-    $('load-older').disabled = false
     $('new-messages').hidden = true
     showUsers([])
     showVoiceMembers([])
@@ -278,10 +268,12 @@ export function startChat(state, photos) {
       try {
         const data = JSON.parse(event.data)
         if (data.type === 'ready') {
+          state.mediaView = data.media_view || ''
           setConnection('online', '已连接')
           state.socialRevision++
-          syncHistory(epoch)
           refreshChannels()
+        } else if (data.type === 'direct_message') {
+          receiveDirect(data.generation, data.message)
         } else if (data.type === 'social_changed') {
           state.socialRevision++
         } else if (data.type === 'message') {
@@ -312,6 +304,10 @@ export function startChat(state, photos) {
     ws.onclose = () => {
       if (epoch !== state.epoch) return
       cancelAnnouncements()
+      state.mediaView = ''
+      state.messages.clear()
+      state.liveMessages.clear()
+      state.directMessages.clear()
       setConnection('offline', '已断开 · 重连中')
       if (state.pc || state.joining) {
         leaveVoice(false)
@@ -354,7 +350,7 @@ export function startChat(state, photos) {
   $('messages-scroll').onscroll = () => {
     if (nearBottom()) $('new-messages').hidden = true
   }
-  function addMessage(message, quiet = false) {
+  function addMessage(message) {
     if (
       !state.user ||
       (message.channel_id && message.channel_id !== state.channel) ||
@@ -363,72 +359,16 @@ export function startChat(state, photos) {
       return
     const follow = nearBottom() || message.session_id === state.user.id
     state.messages.set(message.id, message)
-    if (quiet) return
     if (follow) nextTick(bottom)
     else $('new-messages').hidden = false
   }
-  async function syncHistory(epoch) {
-    if (state.syncing) {
-      state.resyncRequested = true
-      return
+  function receiveDirect(generation, message) {
+    let messages = state.directMessages.get(generation)
+    if (!messages) {
+      messages = shallowReactive(new Map())
+      state.directMessages.set(generation, messages)
     }
-    clearTimeout(state.historyRetry)
-    state.syncing = true
-    state.resyncRequested = false
-    try {
-      if (state.firstPage) {
-        const page = await api(channelURL('/api/messages'))
-        if (epoch !== state.epoch) return
-        for (const m of page) addMessage(m, true)
-        state.older = page.length === 50
-        state.historyCursor = page.at(-1)?.id || 0
-        state.firstPage = false
-        await nextTick()
-        if (epoch === state.epoch) bottom()
-      } else {
-        let cursor = state.historyCursor
-        let page
-        do {
-          page = await api(channelURL(`/api/messages?after=${cursor}`))
-          if (epoch !== state.epoch) return
-          for (const m of page) addMessage(m)
-          if (page.length) {
-            cursor = page.at(-1).id
-            state.historyCursor = cursor
-          }
-        } while (page.length === 50)
-      }
-      $('load-older').hidden = !state.older
-    } catch (e) {
-      if (epoch !== state.epoch) return
-      notice(`历史消息加载失败：${e.message}`)
-      if (epoch === state.epoch) state.historyRetry = setTimeout(() => syncHistory(epoch), 3000)
-    } finally {
-      if (epoch === state.epoch) {
-        state.syncing = false
-        if (state.resyncRequested) queueMicrotask(() => syncHistory(epoch))
-      }
-    }
-  }
-  $('load-older').onclick = async () => {
-    const epoch = state.epoch
-    const scroll = $('messages-scroll')
-    const height = scroll.scrollHeight
-    $('load-older').disabled = true
-    try {
-      const oldest = Math.min(...state.messages.keys())
-      const page = await api(channelURL(`/api/messages?before=${oldest}`))
-      if (epoch !== state.epoch) return
-      for (const m of page) addMessage(m, true)
-      state.older = page.length === 50
-      $('load-older').hidden = !state.older
-      await nextTick()
-      if (epoch === state.epoch) scroll.scrollTop += scroll.scrollHeight - height
-    } catch (e) {
-      if (epoch === state.epoch) notice(e.message)
-    } finally {
-      if (epoch === state.epoch) $('load-older').disabled = false
-    }
+    messages.set(message.id, message)
   }
   async function sendText() {
     const text = state.draft.trim()
@@ -438,12 +378,33 @@ export function startChat(state, photos) {
     const clientID = state.retryText?.text === text ? state.retryText.clientID : id()
     state.retryText = { text, clientID }
     try {
-      const message = await api(
-        channelURL('/api/messages'),
-        jsonOptions('POST', { text, client_id: clientID }),
-      )
-      if (epoch !== state.epoch) return
-      addMessage(message)
+      const command = /^\/chatdev(?:\s+|$)/i.exec(text)
+      if (command) {
+        const summary = text.slice(command[0].length)
+        if (!summary || Array.from(summary).length > 160) {
+          notice('用法：/chatdev 需求描述（1–160 个字，将公开展示在需求书架）')
+          return
+        }
+        const headers = { 'X-Expected-Session': state.user.id }
+        if (!state.user.account_id) {
+          await withBrowserLock('assistant-memory', () =>
+            api('/api/webmaster/ai/conversations?mode=development', { headers }),
+          )
+          if (epoch !== state.epoch) return
+        }
+        const options = jsonOptions('POST', { summary, client_id: clientID })
+        Object.assign(options.headers, headers)
+        const receipt = await api('/api/ai/requirements', options)
+        if (epoch !== state.epoch) return
+        notice(receipt.answer)
+      } else {
+        const message = await api(
+          channelURL('/api/messages'),
+          jsonOptions('POST', { text, client_id: clientID }),
+        )
+        if (epoch !== state.epoch) return
+        addMessage(message)
+      }
       if (state.draft.trim() === text) state.draft = ''
       state.retryText = null
       nextTick(bottom)
@@ -508,7 +469,6 @@ export function startChat(state, photos) {
       state.ws.close()
     }
     clearTimeout(state.retry)
-    clearTimeout(state.historyRetry)
   }
   window.addEventListener('pagehide', disconnect, { signal: lifecycle.signal })
   window.addEventListener(
@@ -569,6 +529,7 @@ export function startChat(state, photos) {
     logout,
     switchChannel,
     sendText,
+    receiveDirect,
     notice,
     uploadPhoto,
     download: files.download,

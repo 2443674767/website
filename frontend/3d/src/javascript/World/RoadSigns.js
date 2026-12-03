@@ -142,10 +142,11 @@ export default class RoadSigns
         {
             const seconds = this.motion.matches ? 0 : time.elapsed * .001
             this.beam.opacity = .80 + .19 * Math.cos(seconds * 2)
+            const focus = camera.mode === 'free' ? camera.orbitControls.target : camera.target
             for(const sign of this.signs)
             {
                 const { x, y } = sign.root.position
-                sign.root.visible = Math.hypot(camera.target.x - x, camera.target.y - y) < 58
+                sign.root.visible = Math.hypot(focus.x - x, focus.y - y) < 58
                 if(!sign.root.visible) continue
                 const phase = seconds * 1.8 + sign.phase
                 sign.plate.position.z = sign.height + Math.sin(phase) * .075

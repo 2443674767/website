@@ -13,9 +13,15 @@ import (
 
 func TestMapAssistantIdentitySwitchAndContext(t *testing.T) {
 	token := strings.Repeat("a", 64)
+	var online atomic.Int32
+	online.Store(2)
 	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+token || r.URL.Query().Get("channel_id") != "island" {
 			w.WriteHeader(403)
+			return
+		}
+		if r.URL.Query().Get("view") == "snapshot" {
+			fmt.Fprintf(w, `{"id":"driver","nickname":"车友","map":{"online":%d,"x":29,"y":-7,"at":10000}}`, online.Load())
 			return
 		}
 		fmt.Fprint(w, `{"id":"driver","nickname":"车友"}`)
@@ -29,17 +35,35 @@ func TestMapAssistantIdentitySwitchAndContext(t *testing.T) {
 			return
 		}
 		want := []aiModelMessage{{"system", mapAIInstructions}, {"user", "你好"}}
+		expectedOnline := 2
 		switch calls.Add(1) {
 		case 2:
+			expectedOnline = 3
 			want = append(want, aiModelMessage{"assistant", "收到"}, aiModelMessage{"user", "继续"})
 		case 3:
+			expectedOnline = 3
 			want = []aiModelMessage{{"system", publicMapAIInstructions}, {"user", "频道提问"}}
+		}
+		if len(input.Messages) > 0 {
+			prompt := input.Messages[0].Content
+			for _, fact := range []string{fmt.Sprintf("当前地图频道在线 %d 人", expectedOnline), "车辆坐标 (29.0, -7.0)", "博客书屋(29,-7)"} {
+				if !strings.Contains(prompt, fact) {
+					t.Errorf("missing %q in %s", fact, prompt)
+				}
+			}
+			want[0].Content += (&mapObservation{Online: expectedOnline, X: 29, Y: -7, At: 10000}).instructions()
 		}
 		if len(input.Messages) != len(want) {
 			t.Errorf("unexpected model context: %v", input.Messages)
 			return
 		}
 		for i := range want {
+			if i == 0 && input.Messages[i].Role == "system" && strings.HasPrefix(input.Messages[i].Content, want[i].Content+"\n全站导览") {
+				continue
+			}
+			if i == len(want)-1 && input.Messages[i].Role == "user" && currentQuestionMatches(input.Messages[i].Content, want[i].Content) {
+				continue
+			}
 			if input.Messages[i] != want[i] {
 				t.Errorf("message %d: %v", i, input.Messages[i])
 			}
@@ -82,19 +106,25 @@ func TestMapAssistantIdentitySwitchAndContext(t *testing.T) {
 	pathRequest("GET", "/api/map/ai", "", token, 403)
 	list := pathRequest("GET", path, "", token, 200)
 	key := list["owner_key"].(string)
+	quick := fmt.Sprintf(`{"intent":"submit_requirement","client_id":"map-command","text":"增加地图标记","owner_key":%q}`, key)
+	receipt := pathRequest("POST", path, quick, token, 200)
+	if !strings.Contains(receipt["answer"].(string), "待确认") || pathRequest("POST", path, quick, token, 200)["turn_id"] != receipt["turn_id"] {
+		t.Fatal("map submission did not replay its pending receipt", receipt)
+	}
 	body := fmt.Sprintf(`{"text":"你好","client_id":"first","owner_key":%q,"conversation_id":0}`, key)
 	pathRequest("POST", path, body, token, 403)
 	enableTestAI(t, pg, true)
 	pathRequest("POST", path, `{"text":"a","history":[{"question":"external","answer":"context"}]}`, token, 400)
 	first := pathRequest("POST", path, body, token, 200)
-	retry := pathRequest("POST", path, body, token, 200)
-	if retry["turn_id"] != first["turn_id"] {
+	retry := pathRequest("POST", path, body, token, 409)
+	if retry["answer"] != nil || retry["code"] != "ai_processed" {
 		t.Fatal("duplicated retry")
 	}
+	online.Store(3)
 	id := int64(first["conversation_id"].(float64))
 	pathRequest("POST", path, fmt.Sprintf(`{"text":"继续","client_id":"second","owner_key":%q,"conversation_id":%d}`, key, id), token, 200)
 	list = pathRequest("GET", path, "", token, 200)
-	if len(list["turns"].([]any)) != 2 || list["scope"] != "browser" || calls.Load() != 2 {
+	if len(list["turns"].([]any)) != 0 || list["scope"] != "browser" || calls.Load() != 2 {
 		t.Fatalf("wrong restored history %v", list)
 	}
 	var developmentID int64
@@ -102,7 +132,7 @@ func TestMapAssistantIdentitySwitchAndContext(t *testing.T) {
        SELECT scope_session,'dev','私密开发历史','development' FROM ai_conversations WHERE id=$1 RETURNING id`, id).Scan(&developmentID); err != nil {
 		t.Fatal(err)
 	}
-	if current := pathRequest("GET", path, "", token, 200); int64(current["conversation_id"].(float64)) != id {
+	if current := pathRequest("GET", path, "", token, 200); int64(current["conversation_id"].(float64)) != 0 {
 		t.Fatalf("map opened development history: %v", current)
 	}
 	pathRequest("POST", path, fmt.Sprintf(`{"text":"提交需求 私密内容","client_id":"reject-dev","owner_key":%q,"conversation_id":%d}`, key, developmentID), token, 404)
@@ -117,8 +147,9 @@ func TestMapAssistantIdentitySwitchAndContext(t *testing.T) {
 	enableTestAI(t, pg, false)
 	pathRequest("POST", public, `{"question":"频道提问"}`, token, 403)
 	enableTestAI(t, pg, true)
-	if turns := pathRequest("GET", path, "", token, 200)["turns"].([]any); len(turns) != 2 {
-		t.Fatal("public question changed private memory")
+	turns, err := pg.aiTurns(t.Context(), id, 0, 20, false)
+	if err != nil || len(turns) != 2 {
+		t.Fatalf("public question changed private conversation: %v %v", turns, err)
 	}
 	client.Jar, _ = cookiejar.New(nil)
 	other := pathRequest("GET", path, "", token, 200)
@@ -127,4 +158,12 @@ func TestMapAssistantIdentitySwitchAndContext(t *testing.T) {
 	}
 	pathRequest("POST", path, body, token, 409)
 	pathRequest("POST", path, fmt.Sprintf(`{"text":"继续","client_id":"third","owner_key":%q,"conversation_id":%d}`, other["owner_key"], id), token, 404)
+}
+
+func TestMissingMapSnapshot(t *testing.T) {
+	var missing *mapObservation
+	prompt := missing.instructions()
+	if !strings.Contains(prompt, "人数和位置未知") || strings.Contains(prompt, "频道在线 0 人") {
+		t.Fatalf("missing snapshot prompt: %s", prompt)
+	}
 }

@@ -12,16 +12,18 @@ const columns = {
         ['body', '标语', 200, 'textarea'], ['url', '博客链接', 500, 'url']
     ] },
     guestbook: { label: '访客留言' },
-    ai: { label: '实时 AI 对话' }
+    ai: { label: '聊天记录与 AI' }
 }
 
 const main = document.querySelector('#admin-content')
 const editor = document.querySelector('#editor')
 const logout = document.querySelector('#logout')
-let section = 'posts'
-let pending = true
+const requestedSection = new URLSearchParams(location.search).get('view')
+const section = Object.hasOwn(columns, requestedSection) ? requestedSection : 'posts'
+let pending = section !== 'guestbook'
 let view = 0
 let saving = false
+let updateAIUser
 
 const request = (path, options) => blogRequest('admin/' + path, options)
 
@@ -40,6 +42,8 @@ function errorText(error)
 function loginPage(message = '')
 {
     view++
+    updateAIUser = undefined
+    document.title = '管理员登录 · 博客书屋管理'
     logout.hidden = true
     if(editor.open) editor.close()
     const form = node('form', 'login')
@@ -78,6 +82,7 @@ function loginPage(message = '')
 
 function showSection(message = '')
 {
+    document.title = '博客书屋管理'
     logout.hidden = false
     const current = ++view
     const spec = columns[section]
@@ -85,13 +90,9 @@ function showSection(message = '')
     nav.setAttribute('aria-label', '管理栏目')
     for(const [id, column] of Object.entries(columns))
     {
-        const tab = button(column.label, () =>
-        {
-            section = id
-            pending = id !== 'guestbook'
-            showSection()
-        })
-        tab.setAttribute('aria-pressed', String(id === section))
+        const tab = node('a', '', column.label)
+        tab.href = id === 'posts' ? '/admin/' : '/admin/?view=' + id
+        if(id === section) tab.setAttribute('aria-current', 'page')
         nav.append(tab)
     }
 
@@ -100,7 +101,7 @@ function showSection(message = '')
         const panel = node('section')
         main.removeAttribute('aria-busy')
         main.replaceChildren(nav, panel)
-        showAIAdmin(panel, request, loginPage)
+        updateAIUser = showAIAdmin(panel, request, loginPage)
         return
     }
 
@@ -320,4 +321,6 @@ logout.addEventListener('click', async () =>
     finally { logout.disabled = false }
 })
 
+window.addEventListener('popstate', () => updateAIUser?.())
+window.addEventListener('pageshow', event => { if(event.persisted) location.reload() })
 request('session').then(() => showSection()).catch(error => loginPage(error.status === 401 ? '' : errorText(error)))

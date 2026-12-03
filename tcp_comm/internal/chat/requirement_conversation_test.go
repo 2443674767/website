@@ -55,13 +55,8 @@ func TestRequirementConversationPrivateOwnersAndReplay(t *testing.T) {
 	}
 	requireInboxStatus(t, history(origin.ID, reader), 404)
 	requireInboxStatus(t, history(linked, author), 404)
-	info := inboxResponse[struct {
-		Conversation aiConversation
-		Turns        []aiTurn
-	}](t, history(linked, reader), 200)
-	if info.Conversation.Mode != "development" || len(info.Turns) != 1 || !strings.Contains(info.Turns[0].AssistantText, "公共地图路标") || strings.Contains(info.Conversation.Title, "私聊项目细节") {
-		t.Fatal(info)
-	}
+	requireInboxStatus(t, history(linked, reader), 404)
+	requireInboxStatus(t, history(origin.ID, author), 404)
 	recent := inboxRequest(app, "POST", fmt.Sprintf("%s/%d/turns", aiCollection, linked), `{"client_id":"look","text":"查询进度"}`, reader, "")
 	if body := recent.Body.String(); recent.Code != 200 || !strings.Contains(body, "公共地图路标") || !strings.Contains(body, "待确认") {
 		t.Fatal(body)
@@ -85,9 +80,10 @@ func TestArchivedRequirementConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := inboxResponse[aiConversation](t, enterRequirement(app, id, cookie), 200)
-	history := inboxResponse[struct{ Turns []aiTurn }](t, inboxRequest(app, "GET", fmt.Sprintf("%s/%d", aiCollection, c.ID), "", cookie, ""), 200)
-	if len(history.Turns) != 1 || !strings.Contains(history.Turns[0].AssistantText, "0.0.63") || !strings.Contains(history.Turns[0].AssistantText, "可从地图进入") {
-		t.Fatal(history)
+	requireInboxStatus(t, inboxRequest(app, "GET", fmt.Sprintf("%s/%d", aiCollection, c.ID), "", cookie, ""), 404)
+	turns, err := pg.aiTurns(t.Context(), c.ID, 0, 20, false)
+	if err != nil || len(turns) != 1 || !strings.Contains(turns[0].AssistantText, "0.0.63") || !strings.Contains(turns[0].AssistantText, "可从地图进入") {
+		t.Fatalf("stored public requirement context %+v %v", turns, err)
 	}
 }
 

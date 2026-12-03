@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
@@ -92,7 +91,7 @@ func TestWorldChannelIsolation(t *testing.T) {
 	call("PUT", "player?channel_id=%GG", `{}`, 1, 400)
 	call("PUT", "player?channel_id=11111111111111111111111111111111", `{}`, 1, 404)
 	call("GET", "identity"+query, "", 1, 409)
-	call("GET", "messages"+query, "", 1, 409)
+	call("GET", "messages"+query, "", 1, 403)
 	call("POST", "channels"+query, `{"name":"新"}`, 1, 409)
 	call("POST", "message", `{"text":"大厅消息","nonce":"same"}`, 1, 200)
 	var other worldTestFrame
@@ -106,13 +105,12 @@ func TestWorldChannelIsolation(t *testing.T) {
 	}
 	call("PUT", "player"+query, `{}`, 1, 200)
 	call("POST", "message"+query, `{"text":"远游消息","nonce":"same"}`, 1, 200)
-	for suffix, want := range map[string]string{"": "大厅消息", query: "远游消息"} {
-		for _, req := range []struct{ method, path, body string }{{http.MethodGet, "messages", ""}, {http.MethodPut, "player", `{"after":"0-0"}`}} {
-			var result struct{ Messages []worldChatMessage }
-			decode(call(req.method, req.path+suffix, req.body, 1, 200), &result)
-			if len(result.Messages) != 1 || result.Messages[0].Text != want {
-				t.Fatalf("unexpected messages for %s: %v", req.path+suffix, result.Messages)
-			}
+	for _, suffix := range []string{"", query} {
+		call("GET", "messages"+suffix, "", 1, 403)
+		var result struct{ Messages []worldChatMessage }
+		decode(call("PUT", "player"+suffix, `{"after":"0-0"}`, 1, 200), &result)
+		if len(result.Messages) != 0 {
+			t.Fatal("chat history leaked on first subscription")
 		}
 	}
 	call("DELETE", "player"+query, "", 1, 204)

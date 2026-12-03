@@ -172,6 +172,13 @@ func (world worldHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/api/world/identity" {
+		if query.Get("view") == "snapshot" {
+			if identity, ok := world.playerIdentity(ctx, w, id, "snapshot"); ok {
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				io.WriteString(w, identity)
+			}
+			return
+		}
 		name, ok := world.chatPlayer(ctx, w, id)
 		if ok {
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -180,7 +187,7 @@ func (world worldHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		world.getMessages(ctx, w, r, id)
+		http.Error(w, "地图记录仅供站长查看", http.StatusForbidden)
 		return
 	}
 	if r.Method == http.MethodDelete {
@@ -243,17 +250,17 @@ func (world worldHandler) exchange(ctx context.Context, reader io.Reader, id str
 		return "", &worldFrameError{"invalid vehicle state", http.StatusBadRequest}
 	}
 	prefix := fmt.Sprintf("%06d", (uint32(digest[16])<<16|uint32(digest[17])<<8|uint32(digest[18]))%1000000)
-	result, err := worldExchange.Run(ctx, world.redis, world.keys(),
-		id, payload, prefix, digest[19], digest[20]).Text()
+	exchange, err := worldExchange.Run(ctx, world.redis, world.keys(),
+		id, payload, prefix, digest[19], digest[20], input.After).StringSlice()
 	if errors.Is(err, redis.Nil) {
 		return "", &worldFrameError{"shared map is full", http.StatusTooManyRequests}
 	}
 	if err != nil {
 		return "", &worldFrameError{"shared map unavailable", http.StatusServiceUnavailable}
 	}
-	result, err = world.addPeers(ctx, result, *input)
+	result, err := world.addPeers(ctx, exchange[0], *input)
 	if err == nil && world.chat != nil && input.After != "" {
-		if withChat, chatErr := world.chat.appendLive(ctx, result, input.After); chatErr == nil {
+		if withChat, chatErr := world.appendLive(ctx, result, id, exchange[1]); chatErr == nil {
 			result = withChat
 		}
 	}

@@ -37,11 +37,9 @@ func TestChannelHTTPIsolationAndValidation(t *testing.T) {
 	}
 	for _, path := range []string{"/api/messages", "/api/messages?channel_id=" + channel.ID} {
 		resp = request(t, ts, "GET", path, "", cookie)
-		var messages []Message
-		json.NewDecoder(resp.Body).Decode(&messages)
 		resp.Body.Close()
-		if len(messages) != 1 || messages[0].Text != path {
-			t.Fatalf("cross-channel history: %+v", messages)
+		if resp.StatusCode != 403 {
+			t.Fatalf("history accessible: %d", resp.StatusCode)
 		}
 	}
 	for _, body := range []string{`{"name":"项目讨论"}`, `{"name":" "}`} {
@@ -150,6 +148,7 @@ func TestChannelAudioAndPaginationIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, view := openLiveMediaView(t, ts, cookie, channel.ID)
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 	header := textproto.MIMEHeader{}
@@ -174,7 +173,7 @@ func TestChannelAudioAndPaginationIsolation(t *testing.T) {
 	if resp.StatusCode != 200 || saved.ChannelID != channel.ID {
 		t.Fatalf("audio scope: %d %+v", resp.StatusCode, saved)
 	}
-	for _, path := range []string{"/media/" + saved.Media, "/media/" + saved.Media + "?channel_id=" + channel.ID} {
+	for _, path := range []string{"/media/" + saved.Media + "?view=" + view, "/media/" + saved.Media + "?view=" + view + "&channel_id=" + channel.ID} {
 		resp = request(t, ts, "GET", path, "", cookie)
 		got, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
@@ -197,16 +196,9 @@ func TestChannelAudioAndPaginationIsolation(t *testing.T) {
 	}
 	for _, suffix := range []string{"", "&after=0", "&before=100"} {
 		resp = request(t, ts, "GET", "/api/messages?channel_id="+channel.ID+suffix, "", cookie)
-		var messages []Message
-		json.NewDecoder(resp.Body).Decode(&messages)
 		resp.Body.Close()
-		if len(messages) == 0 {
-			t.Fatal("empty page")
-		}
-		for _, m := range messages {
-			if m.ChannelID != channel.ID {
-				t.Fatal("pagination crossed channel")
-			}
+		if resp.StatusCode != 403 {
+			t.Fatal("history pagination accessible", suffix)
 		}
 	}
 }

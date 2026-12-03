@@ -72,16 +72,18 @@ type aiAdminConversation struct {
 }
 
 type aiAdminTurn struct {
-	ID            int64      `json:"id"`
-	UserText      string     `json:"user_text"`
-	AssistantText string     `json:"assistant_text"`
-	Status        string     `json:"status"`
-	CreatedAt     time.Time  `json:"created_at"`
-	HandoffID     int64      `json:"handoff_id,omitempty"`
-	HandoffState  string     `json:"handoff_state,omitempty"`
-	Brief         string     `json:"brief,omitempty"`
-	ApprovedBy    string     `json:"approved_by,omitempty"`
-	ApprovedAt    *time.Time `json:"approved_at,omitempty"`
+	ConversationID int64      `json:"conversation_id,omitempty"`
+	Mode           string     `json:"mode,omitempty"`
+	ID             int64      `json:"id"`
+	UserText       string     `json:"user_text"`
+	AssistantText  string     `json:"assistant_text"`
+	Status         string     `json:"status"`
+	CreatedAt      time.Time  `json:"created_at"`
+	HandoffID      int64      `json:"handoff_id,omitempty"`
+	HandoffState   string     `json:"handoff_state,omitempty"`
+	Brief          string     `json:"brief,omitempty"`
+	ApprovedBy     string     `json:"approved_by,omitempty"`
+	ApprovedAt     *time.Time `json:"approved_at,omitempty"`
 }
 
 func (s *Server) registerAIControl() {
@@ -90,6 +92,8 @@ func (s *Server) registerAIControl() {
 	worker := webmasterInbox{server: s, db: pg, token: os.Getenv("WEBMASTER_INBOX_TOKEN")}
 	s.mux.HandleFunc("GET /internal/ai/settings", ctrl.worker(ctrl.aiSettings))
 	s.mux.HandleFunc("PUT /internal/ai/settings", ctrl.worker(ctrl.aiSettings))
+	s.mux.HandleFunc("GET /internal/ai/users", ctrl.worker(ctrl.adminAIUsers))
+	s.mux.HandleFunc("GET /internal/ai/users/{owner}/turns", ctrl.worker(ctrl.adminAIUserTurns))
 	s.mux.HandleFunc("GET /internal/ai/conversations", ctrl.worker(ctrl.adminConversations))
 	s.mux.HandleFunc("GET /internal/ai/conversations/{id}/turns", ctrl.worker(ctrl.adminTurns))
 	s.mux.HandleFunc("POST /internal/ai/conversations/{id}/handoffs", ctrl.worker(ctrl.approveDevelopment))
@@ -190,11 +194,17 @@ func (api *webmasterInbox) adminTurns(w http.ResponseWriter, r *http.Request) {
 	if !valid {
 		return
 	}
-	rows, err := api.db.db.QueryContext(r.Context(), `SELECT t.id,t.user_text,t.assistant_text,CASE WHEN `+aiStale+` THEN 'failed' ELSE t.status END,t.created_at,
+	api.writeAdminTurnPage(w, r, "", `SELECT `+adminTurnFields+`,0,'' `+adminTurnSource+`
+		WHERE t.conversation_id=$1 AND ($2::bigint=0 OR t.id<$2) ORDER BY t.id DESC LIMIT $3`, id, before)
+}
+
+const adminTurnFields = `t.id,t.user_text,t.assistant_text,CASE WHEN ` + aiStale + ` THEN 'failed' ELSE t.status END,t.created_at,
 		COALESCE(h.id,0), CASE WHEN h.id IS NULL THEN '' WHEN h.acknowledged_at IS NOT NULL THEN 'received'
-		WHEN h.lease_until>now() THEN 'claimed' ELSE 'queued' END,COALESCE(h.brief,''),COALESCE(h.approved_by,''),h.approved_at
-		FROM ai_turns t LEFT JOIN ai_handoffs h ON h.turn_id=t.id
-		WHERE t.conversation_id=$1 AND ($2::bigint=0 OR t.id<$2) ORDER BY t.id DESC LIMIT $3`, id, before, controlPageSize+1)
+		WHEN h.lease_until>now() THEN 'claimed' ELSE 'queued' END,COALESCE(h.brief,''),COALESCE(h.approved_by,''),h.approved_at`
+const adminTurnSource = ` FROM ai_turns t LEFT JOIN ai_handoffs h ON h.turn_id=t.id `
+
+func (api *webmasterInbox) writeAdminTurnPage(w http.ResponseWriter, r *http.Request, label, query string, owner any, before int64) {
+	rows, err := api.db.db.QueryContext(r.Context(), query, owner, before, controlPageSize+1)
 	if err != nil {
 		api.server.internalError(w, err)
 		return
@@ -208,7 +218,7 @@ func (api *webmasterInbox) adminTurns(w http.ResponseWriter, r *http.Request) {
 			next = list[len(list)-1].ID
 			break
 		}
-		if err = rows.Scan(&t.ID, &t.UserText, &t.AssistantText, &t.Status, &t.CreatedAt, &t.HandoffID, &t.HandoffState, &t.Brief, &t.ApprovedBy, &t.ApprovedAt); err != nil {
+		if err = rows.Scan(&t.ID, &t.UserText, &t.AssistantText, &t.Status, &t.CreatedAt, &t.HandoffID, &t.HandoffState, &t.Brief, &t.ApprovedBy, &t.ApprovedAt, &t.ConversationID, &t.Mode); err != nil {
 			api.server.internalError(w, err)
 			return
 		}
@@ -218,7 +228,11 @@ func (api *webmasterInbox) adminTurns(w http.ResponseWriter, r *http.Request) {
 		api.server.internalError(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"items": list, "next": next})
+	result := map[string]any{"items": list, "next": next}
+	if label != "" {
+		result["label"] = label
+	}
+	writeJSON(w, 200, result)
 }
 
 func (api *webmasterInbox) approveDevelopment(w http.ResponseWriter, r *http.Request) {

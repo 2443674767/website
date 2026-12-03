@@ -8,7 +8,7 @@ async function enter(page, name) {
   await expect(page.locator('#connection-label')).toHaveText('已连接');
 }
 
-test('desktop and phone share messages, history, recording and server voice', async ({browser}) => {
+test('desktop and phone share live messages, recording and server voice', async ({browser}) => {
   const a = await browser.newContext({permissions:['microphone']});
   const b = await browser.newContext({viewport:{width:390,height:844},permissions:['microphone']});
   const p = await a.newPage(), q = await b.newPage();
@@ -17,7 +17,7 @@ test('desktop and phone share messages, history, recording and server voice', as
   const text=`你好，局域网！${Date.now()}`;
   await p.getByLabel('消息内容').fill(text);await p.getByRole('button',{name:'发送消息',exact:true}).click();
   await expect(q.locator('.message-text').filter({hasText:text})).toBeVisible();
-  await q.reload();await expect(q.locator('.message-text').filter({hasText:text})).toBeVisible();
+  await q.reload();await expect(q.locator('#connection-label')).toHaveText('已连接');await expect(q.locator('.message-text').filter({hasText:text})).toHaveCount(0);
   expect(await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await p.getByRole('button',{name:'录制语音',exact:true}).click();
   await expect(p.locator('#record-panel')).toBeVisible();
@@ -65,19 +65,21 @@ test('microphone denial is recoverable and messages render as text', async({page
   expect(await page.locator('.message img').count()).toBe(0);
 });
 
-test('live message arriving before reconnect-ready cannot skip missed history',async({page})=>{
-  const make=(n)=>({id:n,client_id:`fixture-${n}`,session_id:'someone',nickname:'伙伴',kind:'text',text:`重连历史-${n}`,created_at:'2026-11-09T12:00:00Z'});
-  let socket;let connections=0;
-  await page.routeWebSocket('**/ws',ws=>{socket=ws;connections++;if(connections>1)ws.send(JSON.stringify({type:'message',message:make(3)}));ws.send(JSON.stringify({type:'ready'}));});
-  await page.route('**/api/messages*',route=>{
-    const url=new URL(route.request().url());const after=url.searchParams.get('after');
-    const messages=after===null?[make(1)]:Number(after)<2?[make(2),make(3)]:[];
-    return route.fulfill({json:messages});
+test('reconnecting shows new live events without fetching missed history',async({page})=>{
+  const make=n=>({id:n,session_id:'someone',nickname:'伙伴',kind:'text',text:'消息-'+n,created_at:'2026-11-09T12:00:00Z'});
+  let socket, connections=0, reads=0;
+  await page.routeWebSocket('**/ws',ws=>{
+    socket=ws; connections++; ws.send(JSON.stringify({type:'ready'}));
+    ws.send(JSON.stringify({type:'message',message:make(connections===1?1:3)}));
   });
-  await enter(page,'补齐测试');await expect(page.getByText('重连历史-1',{exact:true})).toBeVisible();
+  await page.route('**/api/messages*',route=>{reads++; return route.fulfill({json:[make(2)]});});
+  await enter(page,'重连测试');
+  await expect(page.getByText('消息-1',{exact:true})).toBeVisible();
   socket.close();
-  await expect(page.getByText('重连历史-2',{exact:true})).toBeVisible({timeout:10000});
-  await expect(page.getByText('重连历史-3',{exact:true})).toBeVisible();
+  await expect(page.getByText('消息-3',{exact:true})).toBeVisible({timeout:10000});
+  await expect(page.getByText('消息-1',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('消息-2',{exact:true})).toHaveCount(0);
+  expect(reads).toBe(0);
 });
 
 test('shared tabs adopt the new login session after reconnect',async({page,context})=>{
@@ -100,19 +102,17 @@ test('closing a second tab during microphone permission does not end the first c
   await context.close();
 });
 
-test('reconnect during an active history fetch queues another synchronization',async({page})=>{
-  const make=n=>({id:n,client_id:`delayed-${n}`,session_id:'someone',nickname:'伙伴',kind:'text',text:`延迟历史-${n}`,created_at:'2026-11-09T12:00:00Z'});
-  let socket,release;let connections=0;let requests=0;
-  await page.routeWebSocket('**/ws',ws=>{socket=ws;connections++;ws.send(JSON.stringify({type:'ready'}));});
-  await page.route('**/api/messages*',async route=>{
-    requests++;
-    if(requests===1){await new Promise(resolve=>{release=resolve;});return route.fulfill({json:[make(1)]});}
-    return route.fulfill({json:[make(2)]});
-  });
-  await enter(page,'慢网络测试');await expect.poll(()=>Boolean(release)).toBe(true);
-  socket.close();await expect.poll(()=>connections).toBe(2);
-  // Allow the second ready handler to run while the first HTTP snapshot is held.
-  await page.waitForTimeout(100);release();
-  await expect(page.getByText('延迟历史-2',{exact:true})).toBeVisible({timeout:10000});
-  expect(requests).toBe(2);
+test('chatdev submits from the room and shows a numbered receipt', async ({page}) => {
+  await enter(page, '需求测试');
+  const draft = page.getByLabel('消息内容');
+  await draft.fill('/chatdev');
+  await draft.press('Enter');
+  await expect(page.locator('#notice')).toContainText('1–160');
+  await expect(draft).toHaveValue('/chatdev');
+  const summary = '标记附近的博客书屋';
+  await draft.fill('/chatdev ' + summary);
+  await draft.press('Enter');
+  await expect(page.locator('#notice')).toContainText(/已提交需求 #\d+.*待确认/);
+  await expect(draft).toBeEmpty();
+  await expect(page.locator('.message-text').filter({hasText: summary})).toHaveCount(0);
 });

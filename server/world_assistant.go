@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -35,18 +36,24 @@ func (assistant *mapAssistant) start(archive *worldChatArchive, message worldCha
 	case assistant.slots <- struct{}{}:
 		go func() {
 			defer func() { <-assistant.slots }()
-			answer, err := assistant.answer(authorization, channel, question)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			history, err := archive.assistantMemory(ctx, question, parseChatPosition(message.ID))
+			cancel()
+			var answer string
+			if err == nil {
+				answer, err = assistant.answer(authorization, channel, question, history)
+			}
 			if err != nil {
 				answer = mapAssistantFailure
 			}
-			archive.assistantReply(context.Background(), message, answer)
+			archive.assistantReply(context.Background(), message, answer, err == nil)
 		}()
 	default:
-		archive.assistantReply(context.Background(), message, "小助理正在回答其他问题，请稍后再试。")
+		archive.assistantReply(context.Background(), message, mapAssistantBusy, false)
 	}
 }
 
-func (assistant *mapAssistant) answer(authorization, channel, question string) (string, error) {
+func (assistant *mapAssistant) answer(authorization, channel, question string, history []mapMemoryPair) (string, error) {
 	endpoint, err := url.Parse(assistant.endpoint)
 	if err != nil || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.Host == "" {
 		return "", errors.New("map assistant unavailable")
@@ -54,8 +61,11 @@ func (assistant *mapAssistant) answer(authorization, channel, question string) (
 	query := endpoint.Query()
 	query.Set("channel_id", channel)
 	endpoint.RawQuery = query.Encode()
-	// The public model receives a single question and the map presence credential only.
-	body, err := json.Marshal(map[string]string{"question": question})
+	// Only the authenticated room archive supplies model history.
+	body, err := json.Marshal(struct {
+		Question string          `json:"question"`
+		History  []mapMemoryPair `json:"history,omitempty"`
+	}{question, history})
 	if err != nil {
 		return "", err
 	}
@@ -64,6 +74,7 @@ func (assistant *mapAssistant) answer(authorization, channel, question string) (
 		return "", err
 	}
 	r.Header.Set("Authorization", authorization)
+	r.Header.Set("X-AI-Control-Token", os.Getenv("AI_CONTROL_TOKEN"))
 	r.Header.Set("Content-Type", "application/json")
 	res, err := mapAssistantHTTP.Do(r)
 	if err != nil {
@@ -92,11 +103,11 @@ func (assistant *mapAssistant) answer(authorization, channel, question string) (
 	return answer, nil
 }
 
-func (a *worldChatArchive) assistantReply(ctx context.Context, question worldChatMessage, answer string) error {
+func (a *worldChatArchive) assistantReply(ctx context.Context, question worldChatMessage, answer string, remember bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	text := "@" + question.Name + " " + answer
-	_, _, err := a.publish(ctx, mapAssistantID, "源大侠的小助理", &worldMessageInput{Nonce: question.ID, Text: &text})
+	_, _, err := a.publish(ctx, mapAssistantID, "源大侠的小助理", &worldMessageInput{Nonce: question.ID, Text: &text, rememberReply: remember})
 	if err != nil {
 		log.Printf("publish map assistant reply for %s: %v", question.ID, err)
 	}
@@ -134,7 +145,7 @@ func recoverMapAssistantReplies(ctx context.Context, db *sql.DB, room string) er
 	}
 	for _, item := range pending {
 		archive := &worldChatArchive{db: db, room: item.room}
-		if err := archive.assistantReply(ctx, item.question, mapAssistantFailure); err != nil {
+		if err := archive.assistantReply(ctx, item.question, mapAssistantFailure, false); err != nil {
 			return err
 		}
 	}

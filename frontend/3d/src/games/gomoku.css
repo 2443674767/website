@@ -1,0 +1,136 @@
+.g-controls,.g-room,.g-invite {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 10px 0 16px;
+}
+
+.g-controls label,.g-room label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.g-controls select,.g-controls button,.g-room button,.g-invite button,.g-room input {
+    min-height: 40px;
+    padding: 7px 13px;
+    border-radius: 8px;
+    border: 1px solid #bdc4ce;
+    background: #fff;
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.g-controls select {
+    color: var(--blue);
+}
+
+.g-room input {
+    width: 9em;
+    text-transform: uppercase;
+}
+
+.g-room .g-create,.g-room button:last-child {
+    background: var(--blue);
+    color: white;
+    border-color: var(--blue);
+}
+
+.g-room[hidden],.g-invite[hidden],.g-reset[hidden] {
+    display: none;
+}
+
+.g-invite strong {
+    font-family: ui-monospace,monospace;
+    letter-spacing: .08em;
+}
+
+.g-status {
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 10px;
+}
+
+.g-error {
+    color: #96342b;
+    margin-bottom: 8px;
+}
+
+.g-error:empty {
+    display: none;
+}
+
+.g-board {
+    width: min(100%,clamp(340px,66vh,590px));
+    margin: 14px auto;
+    background: #edc38a;
+    box-shadow: 0 5px 0 #ac744a,0 10px 25px #63412122;
+    display: grid;
+    grid-template-columns: repeat(15,1fr);
+    aspect-ratio: 1;
+    padding: 1.8%;
+    border-radius: 12px;
+    touch-action: manipulation;
+    container-type: inline-size;
+}
+
+.g-board button {
+    padding: 0;
+    min-width: 0;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    position: relative;
+    background: linear-gradient(#9e794f,#9e794f) center/100% 1px no-repeat,linear-gradient(#9e794f,#9e794f) center/1px 100% no-repeat;
+}
+
+.g-board button:nth-child(15n+1) {
+    background-position: right center,center;
+    background-size: 50% 1px,1px 100%;
+}
+
+.g-board button:nth-child(15n) {
+    background-position: left center,center;
+    background-size: 50% 1px,1px 100%;
+}
+
+.g-board button:after {
+    content: "";
+    position: absolute;
+    inset: 5%;
+    border-radius: 50%;
+}
+
+.g-board [data-side="1"]:after {
+    background: radial-gradient(circle at 34% 23%,#535e73,#141b2a 72%);
+    box-shadow: 0 2px 3px #5f462e77;
+}
+
+.g-board [data-side="2"]:after {
+    background: radial-gradient(circle at 32% 24%,white,#efece4 64%,#c8c3b5);
+    box-shadow: 0 2px 3px #5f462e88;
+}
+
+.g-board .latest:before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: 41%;
+    border-radius: 50%;
+    background: #e88460;
+}
+
+.g-board button:focus-visible {
+    outline-offset: -2px;
+    z-index: 1;
+}
+
+.g-rule {
+    text-align: center;
+    color: #5a6172;
+    font-size: 14px;
+    margin-top: 17px;
+}

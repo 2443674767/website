@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"io"
@@ -24,7 +25,8 @@ type objectStore interface {
 
 func (s *Server) saveMedia(w http.ResponseWriter, r *http.Request, message Message, src io.Reader, size int64) {
 	ctx := r.Context()
-	if err := s.objects.putMedia(ctx, message.Media, message.MIME, src, size); err != nil {
+	digest := sha256.New()
+	if err := s.objects.putMedia(ctx, message.Media, message.MIME, io.TeeReader(src, digest), size); err != nil {
 		s.internalError(w, err)
 		return
 	}
@@ -40,6 +42,27 @@ func (s *Server) saveMedia(w http.ResponseWriter, r *http.Request, message Messa
 	if err := s.objects.finishMedia(finishCtx, message.Media, saved.Media == message.Media); err != nil {
 		// A persistent marker makes cleanup retryable without resending the message.
 		log.Printf("media cleanup %s: %v", message.Media, err)
+	}
+	if saved.Media != message.Media {
+		if saved.Kind != message.Kind || saved.MIME != message.MIME || saved.Duration != message.Duration {
+			fail(w, http.StatusConflict, "消息 ID 已用于不同内容")
+			return
+		}
+		fd, _, err := s.objects.openMedia(ctx, saved.Media)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		defer fd.Close()
+		original := sha256.New()
+		if _, err = io.Copy(original, fd); err != nil {
+			s.internalError(w, err)
+			return
+		}
+		if !bytes.Equal(original.Sum(nil), digest.Sum(nil)) {
+			fail(w, http.StatusConflict, "消息 ID 已用于不同内容")
+			return
+		}
 	}
 	writeJSON(w, 200, saved)
 }

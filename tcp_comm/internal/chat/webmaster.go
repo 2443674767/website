@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -120,25 +119,7 @@ func (api *webmasterInbox) submit(w http.ResponseWriter, r *http.Request, owner 
 }
 
 func (api *webmasterInbox) history(w http.ResponseWriter, r *http.Request, owner webmasterOwner) {
-	var before int64
-	if raw := r.URL.Query().Get("before"); raw != "" {
-		var err error
-		before, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil || before <= 0 {
-			fail(w, 400, "留言游标无效")
-			return
-		}
-	}
-	list, err := api.db.webmasterHistory(r.Context(), owner, before)
-	if err != nil {
-		api.server.internalError(w, err)
-		return
-	}
-	scope := "account"
-	if owner.session != "" {
-		scope = "session"
-	}
-	writeJSON(w, 200, map[string]any{"messages": list, "history_scope": scope})
+	fail(w, http.StatusForbidden, "仅管理员可查看历史留言")
 }
 
 const maxInboxBatch = 50

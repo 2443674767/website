@@ -107,12 +107,13 @@ func newServer(store *Store, objects objectStore, room *voice.Room, webFS fs.FS,
 	s.mux.HandleFunc("POST /api/accounts/login", s.accountAuth(false))
 	s.registerSocial()
 	s.registerWebmasterInbox()
+	s.registerMessageArchive()
 	s.registerAIConversations()
 	s.mux.HandleFunc("GET /api/me", s.auth(s.sessionInfo))
 	s.mux.HandleFunc("POST /api/logout", s.auth(s.logout))
 	s.mux.HandleFunc("GET /api/channels", s.auth(s.channels))
 	s.mux.HandleFunc("POST /api/channels", s.auth(s.createChannel))
-	s.mux.HandleFunc("GET /api/messages", s.channelAuth(s.history))
+	s.mux.HandleFunc("GET /api/messages", s.channelAuth(historyRestricted))
 	s.mux.HandleFunc("POST /api/messages", s.channelAuth(s.sendText))
 	s.mux.HandleFunc("POST /api/audio", s.channelAuth(s.sendAudio))
 	s.mux.HandleFunc("POST /api/photos", s.channelAuth(s.sendPhoto))
@@ -297,21 +298,8 @@ func (s *Server) internalError(w http.ResponseWriter, err error) {
 	log.Printf("request failed: %v", err)
 	fail(w, 500, "服务器处理失败，请重试")
 }
-func (s *Server) history(w http.ResponseWriter, r *http.Request, u Session) {
-	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
-	var messages []Message
-	var err error
-	if r.URL.Query().Has("after") {
-		messages, err = s.store.messages(requestChannel(r), 0, after, 50, true)
-	} else {
-		messages, err = s.store.messages(requestChannel(r), before, 0, 50, false)
-	}
-	if err != nil {
-		s.internalError(w, err)
-		return
-	}
-	writeJSON(w, 200, messages)
+func historyRestricted(w http.ResponseWriter, _ *http.Request, _ Session) {
+	fail(w, http.StatusForbidden, "仅管理员可查看历史消息")
 }
 func validClientID(id string) bool {
 	return len(id) > 0 && len(id) <= 80 && strings.IndexFunc(id, func(r rune) bool { return !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_') }) < 0
@@ -334,6 +322,10 @@ func (s *Server) sendText(w http.ResponseWriter, r *http.Request, u Session) {
 		s.internalError(w, err)
 		return
 	}
+	if m.Kind != "text" || m.Text != text {
+		fail(w, http.StatusConflict, "消息 ID 已用于不同内容")
+		return
+	}
 	writeJSON(w, 200, m)
 }
 func (s *Server) persistMessage(message Message) (Message, error) {
@@ -346,7 +338,9 @@ func (s *Server) persistMessage(message Message) (Message, error) {
 	return m, err
 }
 func (s *Server) broadcastMessage(m Message) {
-	s.hub.broadcastChannel(m.ChannelID, map[string]any{"type": "message", "message": m})
+	s.hub.mu.Lock()
+	defer s.hub.mu.Unlock()
+	s.hub.broadcastLocked(m.ChannelID, map[string]any{"type": "message", "message": m}, m.Media)
 }
 
 func audioType(header []byte, contentType string) (string, string, bool) {
@@ -407,7 +401,7 @@ func (s *Server) sendAudio(w http.ResponseWriter, r *http.Request, u Session) {
 }
 func (s *Server) media(w http.ResponseWriter, r *http.Request, u Session) {
 	name := r.PathValue("name")
-	if name != filepath.Base(name) {
+	if !s.hub.canReadMedia(u.ID, requestChannel(r), r.URL.Query().Get("view"), name) {
 		http.NotFound(w, r)
 		return
 	}
@@ -416,7 +410,14 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request, u Session) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", m.MIME)
+	s.serveStoredMedia(w, r, name, m.MIME)
+}
+func (s *Server) serveStoredMedia(w http.ResponseWriter, r *http.Request, name, mimeType string) {
+	if filepath.Base(name) != name || name == "." || name == ".." || name == "" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", mimeType)
 	fd, modified, err := s.objects.openMedia(r.Context(), name)
 	if err != nil {
 		s.internalError(w, err)

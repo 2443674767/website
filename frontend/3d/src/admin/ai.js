@@ -1,20 +1,43 @@
 import { blogNode as node, blogButton as button, blogDateTime } from '../javascript/blogClient.js'
 
 const handoffStates = { queued: '等待领取', claimed: '已领取，等待确认', received: '开发窗口已收件' }
+const usersURL = '/admin/?view=ai'
+
+// A local calendar day can span 23 or 25 hours across a clock change.
+function localDay(date)
+{
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
+}
 
 export function showAIAdmin(panel, request, signedOut)
 {
     const toolbar = node('div', 'toolbar')
     const toggle = button('读取实时 AI 对话状态…', toggleSetting)
-    const refresh = button('刷新', () => { loadSetting(); showList() })
+    const refresh = button('刷新', () => { loadSetting(); showSelected() })
     toggle.disabled = true
     const chat = node('a', '', '进入开发版聊天')
     chat.href = '/chat/#development'
-    toolbar.append(toggle, refresh, chat)
+    const sources = { ai: 'AI 私聊', map: '地图频道', channel: '聊天室频道', direct: '用户私信', webmaster: '站长留言' }
+    const source = node('select')
+    source.setAttribute('aria-label', '聊天记录范围')
+    for(const [key, label] of Object.entries(sources))
+    {
+        const option = node('option', '', label)
+        option.value = key
+        source.append(option)
+    }
+    const query = new URLSearchParams(location.search)
+    const requestedSource = query.get('source')
+    source.value = Object.hasOwn(sources, requestedSource) ? requestedSource : 'ai'
+    source.addEventListener('change', () => {
+        location.assign(usersURL + (source.value === 'ai' ? '' : '&source=' + source.value))
+    })
+    toolbar.append(source, toggle, refresh, chat)
     const status = node('p', 'status')
     status.setAttribute('role', 'status')
     const content = node('section', 'records')
     panel.append(toolbar, status, content)
+    let archive
     let enabled
     let page = 0
     let settingRequest = 0
@@ -60,33 +83,209 @@ export function showAIAdmin(panel, request, signedOut)
         finally { refresh.disabled = false }
     }
 
-    function showList()
+    function showSelected()
     {
+        const kind = source.value
+        if(kind === 'ai')
+        {
+            archive ??= createArchive()
+            archive.refresh()
+            return
+        }
         const current = ++page
         status.textContent = ''
-        content.replaceChildren(node('h2', '', '访客对话'))
-        loadPage(current, 'ai/conversations', content, renderConversation, '目前还没有需求对话。')
+        content.replaceChildren(node('h2', '', sources[kind]))
+        const path = kind === 'map' ? 'ai/map-messages' : 'ai/messages?kind=' + kind
+        loadPage(current, path, content, m => {
+            const card = node('article', 'record')
+            const map = kind === 'map'
+            const sender = map ? m.name : m.sender
+            const room = map ? m.channel_name || m.channel_id : m.source
+            const meta = node('p', 'muted', room + ' · ' + sender + ' · ')
+            meta.append(blogDateTime(map ? new Date(m.time).toISOString() : m.created_at))
+            const mediaTypes = {photo: '图片', audio: '语音', file: '文件'}
+            const text = m.text || (m.sticker ? '表情 · ' + m.sticker : mediaTypes[m.kind] || m.kind)
+            card.append(meta, node('p', 'record-copy', text || ''))
+            if(kind === 'channel' && (m.kind === 'photo' || m.kind === 'audio'))
+            {
+                const media = node(m.kind === 'photo' ? 'img' : 'audio')
+                if(m.kind === 'photo')
+                {
+                    media.alt = sender + '发送的图片'
+                    media.loading = 'lazy'
+                    media.style.maxWidth = '100%'
+                }
+                else
+                {
+                    media.controls = true
+                    media.preload = 'none'
+                }
+                media.src = '/api/blog/admin/ai/messages/' + encodeURIComponent(m.id) + '/media'
+                card.append(media)
+            }
+            return card
+        }, '暂无聊天记录。')
     }
 
-    function renderConversation(c)
+    function createArchive()
     {
-        const item = node('article', 'record')
-        const meta = node('p', 'muted', c.username + ' · ' + (c.mode === 'general' ? '普通对话' : '开发版') + ' · ')
-        meta.append(blogDateTime(c.updated_at))
-        const actions = node('div', 'record-actions')
-        actions.append(button('查看对话', () => showTurns(c)))
-        item.append(node('h3', '', c.title), meta, actions)
-        return item
-    }
+        const layout = node('div', 'ai-inbox')
+        const sidebar = node('nav', 'ai-users')
+        sidebar.setAttribute('aria-label', 'AI 对话用户')
+        const search = node('input', 'ai-search')
+        search.type = 'search'
+        search.placeholder = '搜索用户'
+        search.setAttribute('aria-label', '搜索用户')
+        const userLinks = node('div', 'ai-user-links')
+        sidebar.append(node('h2', '', '对话用户'), search, userLinks)
+        const detail = node('section', 'ai-detail')
+        layout.append(sidebar, detail)
+        content.replaceChildren(layout)
+        let users
+        let usersRequest = 0
+        let userID = null
 
-    function showTurns(c)
-    {
-        const current = ++page
-        const actions = node('div', 'record-actions')
-        actions.append(button('返回对话列表', showList), button('刷新交接状态', () => showTurns(c)))
-        content.replaceChildren(actions, node('h2', '', c.title), node('p', 'muted', '访客 · ' + c.username))
-        status.textContent = ''
-        loadPage(current, 'ai/conversations/' + c.id + '/turns', content, t => renderTurn(c, t), '还没有对话记录。')
+        search.addEventListener('input', () => renderUsers())
+        layout.addEventListener('click', event => {
+            const link = event.target.closest('a[data-archive-link]')
+            if(!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+            event.preventDefault()
+            if(location.href !== link.href) history.pushState(null, '', link.href)
+            showUser(true)
+        })
+
+        async function loadUsers()
+        {
+            const current = ++usersRequest
+            if(!users) userLinks.replaceChildren(node('p', 'muted', '正在读取用户…'))
+            try
+            {
+                const { items } = await request('ai/users')
+                if(current !== usersRequest || !panel.isConnected) return
+                const initial = !users
+                users = items.slice().sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
+                renderUsers()
+                if(initial) userLinks.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+            }
+            catch(error)
+            {
+                if(current !== usersRequest || !panel.isConnected) return
+                report(error)
+                if(!users) userLinks.replaceChildren(button('重新读取用户', loadUsers))
+            }
+        }
+
+        function renderUsers()
+        {
+            if(!users) return
+            const filter = search.value.trim().toLocaleLowerCase()
+            const today = localDay(new Date())
+            const groups = new Map()
+            for(const user of users)
+            {
+                if(!user.label.toLocaleLowerCase().includes(filter)) continue
+                const days = today - localDay(new Date(user.updated_at))
+                const period = days <= 0 ? '今天' : days < 7 ? '7天内' : days < 30 ? '30天内' : '更早'
+                if(!groups.has(period))
+                {
+                    const group = node('section', 'ai-user-group')
+                    group.append(node('h3', '', period))
+                    groups.set(period, group)
+                }
+                const link = node('a', 'ai-user')
+                link.href = usersURL + '&user=' + encodeURIComponent(user.id)
+                link.dataset.archiveLink = user.id
+                if(user.id === userID) link.setAttribute('aria-current', 'page')
+                link.append(node('span', '', user.label), node('small', '', user.turn_count + ' 轮'))
+                link.title = '最近聊天 · ' + blogDateTime(user.updated_at).textContent
+                groups.get(period).append(link)
+            }
+            userLinks.replaceChildren(...groups.values())
+            if(!groups.size) userLinks.append(node('p', 'muted', filter ? '没有匹配的用户。' : '暂无 AI 对话用户。'))
+        }
+
+        function showUser(focus = false)
+        {
+            const current = ++page
+            const previousID = userID
+            userID = new URLSearchParams(location.search).get('user')
+            status.textContent = ''
+            layout.classList.toggle('has-user', userID !== null)
+            const links = userLinks.querySelectorAll('.ai-user')
+            for(const link of links)
+            {
+                if(link.dataset.archiveLink === userID) link.setAttribute('aria-current', 'page')
+                else link.removeAttribute('aria-current')
+            }
+
+            if(userID === null)
+            {
+                document.title = 'AI 私聊记录 · 博客书屋管理'
+                const idle = node('div', 'ai-idle')
+                idle.append(node('h2', '', 'AI 私聊记录'), node('p', 'muted', '从左侧选择用户，查看与 AI 的对话。'))
+                detail.replaceChildren(idle)
+                if(focus) (Array.from(links).find(link => link.dataset.archiveLink === previousID) || search).focus({ preventScroll: true })
+                return
+            }
+            const back = node('a', 'ai-back', '返回用户列表')
+            document.title = 'AI 私聊记录 · 博客书屋管理'
+            back.href = usersURL
+            back.dataset.archiveLink = ''
+            const heading = node('h2', '', '聊天记录')
+            heading.tabIndex = -1
+            const header = node('header', 'ai-detail-header')
+            header.append(back, heading)
+            const reading = node('div', 'ai-reading')
+            const pager = node('div', 'ai-history-controls')
+            const timeline = node('div', 'ai-timeline')
+            reading.append(pager, timeline)
+            detail.replaceChildren(header, reading)
+            if(focus || document.activeElement === document.body) heading.focus({ preventScroll: true })
+            if(!/^[a-f0-9]{64}$/.test(userID))
+            {
+                pager.textContent = '用户链接无效。'
+                return
+            }
+            const path = 'ai/users/' + userID + '/turns'
+            loadTurns()
+
+            async function loadTurns(before)
+            {
+                const more = pager.querySelector('button')
+                const restoreFocus = more && document.activeElement === more
+                if(more) more.disabled = true
+                else pager.textContent = '正在读取记录…'
+                try
+                {
+                    const { label, items, next } = await request(path + (before ? '?before=' + encodeURIComponent(before) : ''))
+                    if(current !== page || !panel.isConnected) return
+                    heading.textContent = label + '的聊天记录'
+                    document.title = heading.textContent + ' · 博客书屋管理'
+                    const anchor = timeline.firstElementChild
+                    const previousTop = anchor?.getBoundingClientRect().top
+                    const turns = items.reverse().map(t => renderTurn(t, label))
+                    timeline.prepend(...turns)
+                    if(!before && !turns.length) timeline.append(node('p', 'muted', '该用户还没有对话记录。'))
+                    pager.replaceChildren()
+                    if(next) pager.append(button('加载更早记录', () => loadTurns(next)))
+                    if(before && anchor)
+                    {
+                        reading.scrollTop += anchor.getBoundingClientRect().top - previousTop
+                        if(restoreFocus && document.activeElement === document.body) anchor.focus({ preventScroll: true })
+                    }
+                    else reading.scrollTop = reading.scrollHeight
+                }
+                catch(error)
+                {
+                    if(current !== page || !panel.isConnected) return
+                    if(error.status === 401) return report(error)
+                    pager.replaceChildren(node('p', 'muted', error.status === 404 ? '找不到该用户。' : '聊天记录读取失败。'))
+                    if(error.status !== 404) pager.append(button('重新读取记录', () => loadTurns(before)))
+                }
+            }
+        }
+
+        return { showUser, refresh() { loadUsers(); showUser() } }
     }
 
     async function loadPage(current, path, list, renderItem, empty, before, more)
@@ -96,7 +295,7 @@ export function showAIAdmin(panel, request, signedOut)
         list.append(loading)
         try
         {
-            const data = await request(path + (before ? '?before=' + encodeURIComponent(before) : ''))
+            const data = await request(path + (before ? (path.includes('?') ? '&before=' : '?before=') + encodeURIComponent(before) : ''))
             if(page !== current || !panel.isConnected) return
             more?.remove()
             list.append(...data.items.map(renderItem))
@@ -117,21 +316,25 @@ export function showAIAdmin(panel, request, signedOut)
         finally { loading.remove() }
     }
 
-    function renderTurn(c, t)
+    function renderTurn(t, label)
     {
-        const card = node('article', 'record')
-        const meta = node('p', 'muted', '轮次 #' + t.id + ' · ')
+        const card = node('article', 'ai-turn')
+        card.tabIndex = -1
+        const meta = node('p', 'muted', (t.mode === 'general' ? '普通对话' : '开发版') + ' · ')
         meta.append(blogDateTime(t.created_at))
         const reply = t.assistant_text || (t.status === 'pending' ? '正在回答…' : '本轮回复已中断。')
-        card.append(meta, node('h3', '', '用户需求'), node('p', 'record-copy', t.user_text),
-            node('h3', '', 'AI 回复'), node('p', 'record-copy', reply))
+        const question = node('div', 'ai-bubble from-user')
+        question.append(node('strong', '', label), node('p', 'record-copy', t.user_text))
+        const answer = node('div', 'ai-bubble')
+        answer.append(node('strong', '', 'AI 回复'), node('p', 'record-copy', reply))
+        card.append(meta, question, answer)
         if(t.handoff_id)
         {
             const receipt = node('p', 'muted', '交接 #' + t.handoff_id + ' · ' + handoffStates[t.handoff_state] + ' · ' + t.approved_by + ' · ')
             receipt.append(blogDateTime(t.approved_at))
             card.append(receipt, node('p', 'record-copy', t.brief))
         }
-        else if(t.status === 'completed' && c.mode !== 'general')
+        else if(t.status === 'completed' && t.mode === 'development')
         {
             const form = node('form', 'handoff-form')
             const input = node('textarea')
@@ -159,9 +362,9 @@ export function showAIAdmin(panel, request, signedOut)
                 const current = page
                 try
                 {
-                    const receipt = await request('ai/conversations/' + c.id + '/handoffs', { method: 'POST', data: { turn_id: t.id, brief } })
+                    const receipt = await request('ai/conversations/' + t.conversation_id + '/handoffs', { method: 'POST', data: { turn_id: t.id, brief } })
                     if(current !== page || !panel.isConnected) return
-                    showTurns(c)
+                    archive.showUser()
                     status.textContent = '已交给 AI 开发，交接编号 #' + receipt.id + '。'
                 }
                 catch(error) { if(current === page) report(error) }
@@ -175,5 +378,6 @@ export function showAIAdmin(panel, request, signedOut)
     }
 
     loadSetting()
-    showList()
+    showSelected()
+    return () => archive?.showUser(true)
 }

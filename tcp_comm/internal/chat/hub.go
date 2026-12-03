@@ -12,12 +12,14 @@ import (
 )
 
 type client struct {
-	conn    *websocket.Conn
-	user    Session
-	channel string
-	send    chan []byte
-	done    chan struct{}
-	once    sync.Once
+	conn      *websocket.Conn
+	user      Session
+	channel   string
+	mediaView string
+	media     map[string]bool
+	send      chan []byte
+	done      chan struct{}
+	once      sync.Once
 }
 
 func (c *client) close() { c.once.Do(func() { close(c.done); c.conn.Close() }) }
@@ -31,13 +33,20 @@ func (c *client) enqueue(data []byte) {
 }
 
 // Only participating accounts receive this signal, on every connected device.
-// Clients fetch the updated data through the authenticated friendship endpoints.
+
 func (s *Server) socialChanged(accountIDs ...string) {
+	s.sendAccounts(map[string]string{"type": "social_changed"}, accountIDs...)
+}
+func (s *Server) sendAccounts(event any, accountIDs ...string) {
+	data, err := json.Marshal(event)
+	if err != nil {
+		return
+	}
 	s.hub.mu.Lock()
 	defer s.hub.mu.Unlock()
 	for c := range s.hub.clients {
 		if c.user.AccountID != "" && slices.Contains(accountIDs, c.user.AccountID) {
-			c.enqueue([]byte(`{"type":"social_changed"}`))
+			c.enqueue(data)
 		}
 	}
 }
@@ -56,9 +65,9 @@ func (h *hub) broadcast(event any) { h.broadcastChannel("", event) }
 func (h *hub) broadcastChannel(channel string, event any) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.broadcastLocked(channel, event)
+	h.broadcastLocked(channel, event, "")
 }
-func (h *hub) broadcastLocked(channel string, event any) {
+func (h *hub) broadcastLocked(channel string, event any, media string) {
 	data, err := json.Marshal(event)
 	if err != nil {
 		return
@@ -67,8 +76,34 @@ func (h *hub) broadcastLocked(channel string, event any) {
 		if channel != "" && c.channel != channel {
 			continue
 		}
+		if media != "" {
+			if c.media == nil {
+				c.media = make(map[string]bool)
+			}
+			c.media[media] = true
+		}
 		c.enqueue(data)
 	}
+}
+
+// Media access lasts only as long as the socket which received its publication.
+func (h *hub) canReadMedia(session, channel, view, name string) bool {
+	if view == "" {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients {
+		if c.user.ID == session && c.channel == channel && c.mediaView == view && c.media[name] {
+			select {
+			case <-c.done:
+				return false
+			default:
+				return true
+			}
+		}
+	}
+	return false
 }
 func (h *hub) usersLocked(channel string) []Session {
 	seen := map[string]bool{}
@@ -125,8 +160,8 @@ func (h *hub) rename(channel string, user Session) {
 }
 
 func (h *hub) presenceLocked(channel string) {
-	h.broadcastLocked(channel, map[string]any{"type": "presence", "users": h.usersLocked(channel)})
-	h.broadcastLocked("", map[string]any{"type": "online", "users": h.allUsersLocked()})
+	h.broadcastLocked(channel, map[string]any{"type": "presence", "users": h.usersLocked(channel)}, "")
+	h.broadcastLocked("", map[string]any{"type": "online", "users": h.allUsersLocked()}, "")
 }
 func (h *hub) onlineCount() int {
 	h.mu.Lock()
@@ -219,8 +254,9 @@ func (s *voiceChannel) websocket(w http.ResponseWriter, r *http.Request, u Sessi
 	if err != nil {
 		return
 	}
-	c := &client{conn: conn, user: u, channel: s.channel, send: make(chan []byte, 128), done: make(chan struct{})}
-	c.enqueue([]byte(`{"type":"ready"}`))
+	c := &client{conn: conn, user: u, channel: s.channel, mediaView: randomID(), send: make(chan []byte, 128), done: make(chan struct{})}
+	ready, _ := json.Marshal(map[string]string{"type": "ready", "media_view": c.mediaView})
+	c.enqueue(ready)
 	s.hub.lifecycle.Lock()
 	s.hub.mu.Lock()
 	if s.hub.closed {

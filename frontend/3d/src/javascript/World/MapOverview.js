@@ -89,6 +89,7 @@ function paintMap(canvas, map, world, expanded, markers, selected)
         ctx.fillRect(-4.2 * unit, -.55 * unit, 8.4 * unit, 1.1 * unit)
         ctx.restore()
     }
+    block(places.arcade.x,places.arcade.y,2.8,1.7,'#324fc1')
     block(places.chat.x,places.chat.y,2.9,2.7,'#508784')
     block(25.45,-5.66,14.2,4.5,'#85aa87')
     block(37.55,-7.48,6.84,1.1,'#85aa87')
@@ -161,6 +162,7 @@ function paintMap(canvas, map, world, expanded, markers, selected)
     landmark(places.information, expanded ? places.information.label : '长城', below)
     landmark(boards[Math.floor(boards.length / 2)], places.projects.label, below)
     landmark(places.crossroads, expanded && places.crossroads.label, [[-28,-12],[-25,12],[0,10]])
+    landmark(places.arcade, expanded ? places.arcade.label : '', [[-28,-13],[-32,0]])
     landmark(places.mountain, expanded && places.mountain.label, above)
     landmark(places.wigs, expanded && places.wigs.label, below)
     landmark(places.konami, expanded && places.konami.label, above)
@@ -331,9 +333,11 @@ export default class MapOverview
         if(!hits.length)
         {
             if(view !== this.large) return false
-            const trail = places.mountain
-            if(Math.hypot(this.map.x(trail.x) - x, this.map.y(trail.y) - y) > radius) return false
-            this.enterMountain()
+            const distance = place => Math.hypot(this.map.x(place.x) - x, this.map.y(place.y) - y)
+            const arcade = distance(places.arcade), mountain = distance(places.mountain)
+            if(Math.min(arcade, mountain) > radius) return false
+            if(arcade < mountain) window.location.assign('/games/')
+            else this.enterMountain()
             return true
         }
         hits.sort((a,b) => a.distance - b.distance || b.own - a.own || a.id.localeCompare(b.id))

@@ -67,10 +67,10 @@ test('a private submission retries the same request after a lost response and ap
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('#messages')).not.toContainText(text)
   await page.getByRole('button', { name: entryName, exact: true }).click()
-  await expect(dialog.getByText(text, { exact: true })).toHaveCount(1)
+  await expect(dialog.getByText(text, { exact: true })).toHaveCount(0)
 })
 
-test('private history is available to its author and absent from another account and public chat', async ({ browser }) => {
+test('private submissions are acknowledged live and unavailable after reload or on another device', async ({ browser }) => {
   test.skip(!process.env.DATABASE_URL, '需要 PostgreSQL 留言队列')
   const author = await browser.newContext()
   const other = await browser.newContext()
@@ -84,24 +84,26 @@ test('private history is available to its author and absent from another account
     await dialog.getByRole('button', { name: '提交留言' }).click()
     await expect(dialog.getByText(text, { exact: true })).toBeVisible()
     await a.reload()
-    await expect(dialog.getByText(text, { exact: true })).toBeVisible()
+    await expect(dialog.getByLabel('留言内容')).toBeVisible()
+    await expect(dialog.getByText(text, { exact: true })).toHaveCount(0)
     await b.goto('/#feedback')
     await login(b, account)
     const otherDialog = b.getByRole('dialog', { name: entryName })
-    await expect(otherDialog.getByText(text, { exact: true })).toBeVisible()
+    await expect(otherDialog.getByLabel('留言内容')).toBeVisible()
+    await expect(otherDialog.getByText(text, { exact: true })).toHaveCount(0)
     await otherDialog.getByRole('button', { name: '关闭', exact: true }).click()
     await b.getByRole('button', { name: '退出登录' }).click()
     await b.goto('/#feedback')
     await register(b)
-    await expect(b.getByRole('dialog', { name: entryName }).getByText('还没有留言。')).toBeVisible()
-    expect(await (await b.request.get(API)).json()).toEqual({ messages: [], history_scope: 'account' })
+    await expect(b.getByRole('dialog', { name: entryName }).getByLabel('留言内容')).toBeVisible()
+    expect((await b.request.get(API)).status()).toBe(403)
     expect(await (await b.request.get('/api/messages')).text()).not.toContain(text)
   } finally {
     await Promise.all([author.close(), other.close()])
   }
 })
 
-test('passwordless registration can send with the current-session history notice', async ({ page }) => {
+test('passwordless registration can send with the same archive access notice', async ({ page }) => {
   await page.route('**' + API, route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: { messages: [], history_scope: 'session' } })
     return route.fulfill({ json: { id: 9, text: route.request().postDataJSON().text, created_at: '2026-11-30T08:00:00Z' } })
@@ -111,7 +113,7 @@ test('passwordless registration can send with the current-session history notice
   await page.getByLabel('用户名', { exact: true }).fill('无密' + randomUUID().slice(0, 8))
   await page.getByRole('button', { name: '注册并进入', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: entryName })
-  await expect(dialog.getByText(/退出登录或更换设备后/)).toBeVisible()
+  await expect(dialog.getByText(/历史留言仅站长可查/)).toBeVisible()
   await dialog.getByLabel('留言内容', { exact: true }).fill('来自当前会话')
   await dialog.getByRole('button', { name: '提交留言' }).click()
   await expect(dialog.getByText('来自当前会话', { exact: true })).toBeVisible()
@@ -122,7 +124,7 @@ test('an empty-password account loses access to its earlier private submissions 
   await page.goto('/#feedback')
   const account = await register(page, '')
   const dialog = page.getByRole('dialog', { name: entryName })
-  await expect(dialog.getByText(/退出登录或更换设备后/)).toBeVisible()
+  await expect(dialog.getByText(/历史留言仅站长可查/)).toBeVisible()
   const text = '会话私密留言-' + randomUUID()
   await dialog.getByLabel('留言内容', { exact: true }).fill(text)
   await dialog.getByRole('button', { name: '提交留言' }).click()
@@ -131,48 +133,11 @@ test('an empty-password account loses access to its earlier private submissions 
   await page.getByRole('button', { name: '退出登录' }).click()
   await page.goto('/#feedback')
   await login(page, account)
-  await expect(dialog.getByText('还没有留言。')).toBeVisible()
-  expect(await (await page.request.get(API)).json()).toEqual({ messages: [], history_scope: 'session' })
+  await expect(dialog.getByLabel('留言内容')).toBeVisible()
+  expect((await page.request.get(API)).status()).toBe(403)
 })
 
-test('reopening private history during pagination keeps the latest page', async ({ page }) => {
-  const rows = Array.from({ length: 51 }, (_, i) => ({
-    id: 51 - i, text: '旧记录-' + (51 - i), created_at: '2026-11-30T08:00:00Z',
-  }))
-  let opened = 0, releaseOlder
-  const gate = new Promise(resolve => { releaseOlder = resolve })
-  await page.route('**' + API + '*', async route => {
-    const before = new URL(route.request().url()).searchParams.get('before')
-    let messages
-    if (before) {
-      await gate
-      messages = rows.filter(row => row.id < Number(before))
-    } else {
-      opened++
-      if (opened > 1) rows.unshift({ id: 52, text: '新设备上的留言', created_at: '2026-12-01T07:00:00Z' })
-      messages = rows.slice(0, 50)
-    }
-    return route.fulfill({ json: { messages, history_scope: 'account' } })
-  })
-  await page.goto('/#feedback')
-  await register(page)
-  const dialog = page.getByRole('dialog', { name: entryName })
-  const paging = page.waitForRequest(request => request.url().includes(API + '?before=2'))
-  await dialog.getByRole('button', { name: '查看更早的留言' }).click()
-  await paging
-  await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: entryName, exact: true }).click()
-  try {
-    await expect(dialog.getByText('新设备上的留言', { exact: true })).toBeVisible()
-  } finally {
-    releaseOlder()
-  }
-  await expect(dialog.getByText('旧记录-1', { exact: true })).toHaveCount(0)
-  await dialog.getByRole('button', { name: '查看更早的留言' }).click()
-  await expect(dialog.getByText('旧记录-1', { exact: true })).toBeVisible()
-})
-
-test('feedback binds reads and writes to the open session and clears the dialog after a session switch', async ({ page }) => {
+test('feedback binds submission to the open session and clears the dialog after a session switch', async ({ page }) => {
   const guards = []
   const previous = { id: 5, text: '原账号私密记录', created_at: '2026-11-30T08:00:00Z' }
   await page.route('**' + API, route => {
@@ -183,11 +148,12 @@ test('feedback binds reads and writes to the open session and clears the dialog 
   await page.goto('/#feedback')
   await register(page)
   const dialog = page.getByRole('dialog', { name: entryName })
-  await expect(dialog.getByText(previous.text, { exact: true })).toBeVisible()
+  await expect(dialog.getByText(previous.text, { exact: true })).toHaveCount(0)
+  await expect(dialog.getByLabel('留言内容')).toBeVisible()
   const session = await (await page.request.get('/api/me')).json()
   await dialog.getByLabel('留言内容', { exact: true }).fill('切换期间的提交')
   await dialog.getByRole('button', { name: '提交留言' }).click()
-  expect(guards).toEqual([session.id, session.id])
+  expect(guards).toEqual([session.id])
   await expect(dialog.getByText(previous.text, { exact: true })).toHaveCount(0)
   await expect(dialog.getByRole('textbox')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: '刷新页面' })).toBeVisible()

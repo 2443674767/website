@@ -49,7 +49,8 @@ test('offline requests, mutual friendship and private chat follow the account ac
     await account(third, names[0], false)
     const thirdDialog = await openFriends(third)
     await thirdDialog.getByRole('button',{name:'私聊',exact:true}).click()
-    await expect(thirdDialog.getByText(text,{exact:true})).toBeVisible()
+    await expect(thirdDialog.getByLabel('私聊内容')).toBeVisible()
+    await expect(thirdDialog.getByText(text,{exact:true})).toHaveCount(0)
     const history = await third.request.get('/api/messages')
     expect(await history.text()).not.toContain(text)
 

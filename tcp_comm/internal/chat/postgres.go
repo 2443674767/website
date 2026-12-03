@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS direct_messages (
  client_id text NOT NULL, text bytea NOT NULL, created_at text NOT NULL,
  PRIMARY KEY(pair,id), UNIQUE(pair,sender_id,client_id)
 );
+CREATE INDEX IF NOT EXISTS direct_messages_archive ON direct_messages(created_at DESC,pair DESC,id DESC);
 CREATE TABLE IF NOT EXISTS migration_records (
  source text NOT NULL, collection text NOT NULL, id text NOT NULL, fingerprint text NOT NULL,
  PRIMARY KEY(source,collection,id)

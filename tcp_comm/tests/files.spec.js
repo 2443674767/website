@@ -125,13 +125,15 @@ test('a public file resumes after a lost chunk acknowledgement and a download in
     ]);
     expect(ranges[1].ifRange).toBeTruthy();
     expect(ranges[2].ifRange).toBe(ranges[1].ifRange);
-    await b.reload();
     await expect(card(b, file)).toHaveCount(1);
     await manage(a);
     await row(a, file).getByRole('button', {name: '删除文件'}).click();
     await a.getByRole('button', {name: '确认删除'}).click();
     await expect(card(b, file).getByText('已删除', {exact: true})).toBeVisible();
     await expect(card(b, file).getByRole('button', {name: '下载文件'})).toBeDisabled();
+    await b.reload();
+    await expect(b.locator('#connection-label')).toHaveText('已连接');
+    await expect(card(b, file)).toHaveCount(0);
   } finally {
     await Promise.all([sender.close(), receiver.close()]);
   }
@@ -197,6 +199,8 @@ test('a mobile upload keeps its target channel when the user switches channels',
     const page = await context.newPage();
     await enter(page, '手机上传');
     const channel = await createChannel(page);
+    const targetChannel = await page.locator('#channel-select').inputValue();
+    const completion = page.waitForResponse(r => r.request().method() === 'POST' && /\/complete$/.test(r.url()));
     const file = fixture(`${'长文件名'.repeat(14)}.bin`, 0);
     const dialog = await chooseFile(page, file);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -219,8 +223,9 @@ test('a mobile upload keeps its target channel when the user switches channels',
     }
     await expect(page.getByText('上传完成', {exact: true})).toBeVisible();
     await expect(card(page, file)).toHaveCount(0);
+    expect((await (await completion).json()).message.channel_id).toBe(targetChannel);
     await goToChannel(page, channel);
-    await expect(card(page, file)).toHaveCount(1);
+    await expect(card(page, file)).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally {
     await context.close();

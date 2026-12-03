@@ -289,10 +289,7 @@ export default class BlogSection
 
     addShortcut(car, onTeleport)
     {
-        const shortcut = document.createElement('button')
-        shortcut.type = 'button'
-        shortcut.className = 'blog-shortcut'
-        shortcut.textContent = '前往博客书屋'
+        const shortcut = document.querySelector('.blog-shortcut')
         const park = (x, y) =>
         {
             const body = car.chassis.body
@@ -316,6 +313,6 @@ export default class BlogSection
         }
         window.addEventListener('hashchange', openShelfLink)
         openShelfLink()
-        document.querySelector('main').append(shortcut)
+        shortcut.hidden = false
     }
 }

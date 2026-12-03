@@ -67,6 +67,7 @@ services:
       DATABASE_URL: postgres://website_app:${APP_DB_PASSWORD:?}@postgres:5432/website?sslmode=disable
       ASSET_MANIFEST: /release/manifest.json
       WORLD_REDIS_ADDR: redis:6379
+      AI_CONTROL_TOKEN: ${AI_CONTROL_TOKEN:-}
       MAP_ASSISTANT_URL: http://chat:18084/api/map/assistant-answer
       MINIO_ENDPOINT: http://minio:9000
       MODEL_PUBLIC_ORIGIN: https://zhangyuan.click
@@ -93,6 +94,7 @@ services:
     restart: unless-stopped
     environment:
       CONTENT_DATABASE_URL: postgres://website_content:${CONTENT_DB_PASSWORD:-}@postgres:5432/website_content?sslmode=disable
+      MAP_CONTROL_URL: http://api:8080
       AI_CONTROL_URL: http://chat:18084
       AI_CONTROL_TOKEN: ${AI_CONTROL_TOKEN:-}
       BLOG_ADMIN_USERNAME: ${BLOG_ADMIN_USERNAME:-zhangyuan}
@@ -115,7 +117,10 @@ services:
       TRUSTED_PROXY_CIDR: 172.30.83.0/28
       WEBMASTER_INBOX_TOKEN: ${WEBMASTER_INBOX_TOKEN:-}
       AI_CONTROL_TOKEN: ${AI_CONTROL_TOKEN:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       AI_MODEL_BASE_URL: ${AI_MODEL_BASE_URL:-http://172.30.83.1:18172/v1}
+      AI_SITE_VAULT: /site-vault
+      AI_SITE_CONTENT_URL: http://content:8080
       AI_MODEL_NAME: ${AI_MODEL_NAME:-site-requirements}
       AI_MODEL_API_KEY: ${AI_MODEL_API_KEY:-}
       LISTEN_ADDR: :18084
@@ -128,6 +133,19 @@ services:
       MINIO_BUCKET: comm-tcp
       MINIO_ACCESS_KEY: website-chat
       MINIO_SECRET_KEY: ${CHAT_MINIO_SECRET_KEY:-}
+    volumes:
+      - type: bind
+        source: /etc/ssl/certs/ca-certificates.crt
+        target: /etc/ssl/certs/ca-certificates.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /opt/personal_hub/website/tcp_comm/internal/chat/小站知识库
+        target: /site-vault
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "18085:18085/tcp"
       - "18087:18087/udp"

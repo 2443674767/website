@@ -2,12 +2,18 @@ import CANNON from 'cannon'
 
 // Bounds include the outermost scenery and approach tiles. Cannon blocks an
 // unfinished section from every direction until its real collision bodies exist.
+function distanceToBounds({ x, y }, [left, right, bottom, top])
+{
+    return Math.hypot(Math.max(left - x, 0, x - right), Math.max(bottom - y, 0, y - top))
+}
+
 export default class SectionStream
 {
-    constructor({ resources, physics, time, status })
+    constructor({ resources, physics, camera, time, status })
     {
         this.resources = resources
         this.physics = physics
+        this.camera = camera
         this.status = status
         this.regions = []
         time.on('tick', () => this.update(time.elapsed))
@@ -27,16 +33,15 @@ export default class SectionStream
 
     update(now)
     {
-        const { x, y } = this.physics.car.chassis.body.position
+        const car = this.physics.car.chassis.body.position
+        const focus = this.camera?.mode === 'free' ? this.camera.orbitControls.target : car
         let nearest = Infinity
         let message = ''
         for(const region of this.regions)
         {
             if(region.state === 'ready') continue
-            const [left, right, bottom, top] = region.bounds
-            const dx = Math.max(left - x, 0, x - right)
-            const dy = Math.max(bottom - y, 0, y - top)
-            const distance = Math.hypot(dx, dy)
+            const carDistance = distanceToBounds(car, region.bounds)
+            const distance = focus === car ? carDistance : Math.min(carDistance, distanceToBounds(focus, region.bounds))
 
             if(distance <= 18 && region.state === 'idle' && now >= region.retryAt)
             {

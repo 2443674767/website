@@ -14,14 +14,11 @@
     cursor: pointer;
 }
 .blog-shortcut {
-    position: fixed;
-    z-index: 1;
-    right: max(20px, env(safe-area-inset-right));
-    top: calc(max(20px, env(safe-area-inset-top)) + 56px);
+    min-height: 44px;
+    white-space: nowrap;
     box-shadow: var(--ui-shadow, 0 4px 16px #132c4821);
     font-size: 14px;
 }
-main:has(.site-guide[open]) .blog-shortcut { visibility: hidden; }
 .blog {
     position: fixed;
     inset: 0;
@@ -37,7 +34,7 @@ main:has(.site-guide[open]) .blog-shortcut { visibility: hidden; }
 }
 .blog[open] { display: flex; flex-direction: column; align-items: center; }
 .blog::backdrop { background: rgb(224 234 247 / 13%); }
-main:has(.blog[open]) :is(.site-header, .blog-shortcut, .board-actions, .map-chat) { visibility: hidden; }
+main:has(.blog[open]) :is(.site-header, .board-actions, .map-chat) { visibility: hidden; }
 .blog [hidden], [data-blog-open][hidden] { display: none !important; }
 .blog-header, .book-rail, .requirement-ledger {
     border: 1px solid var(--ui-border, #cdd6e0);

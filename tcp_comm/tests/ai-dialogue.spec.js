@@ -17,7 +17,7 @@ async function openAI(page, password = '') {
   return dialog
 }
 
-test('switch off keeps private history readable and ordinary feedback usable', async ({ page }) => {
+test('switch off hides prior conversations and leaves development and ordinary feedback usable', async ({ page }) => {
   await page.route('**/api/webmaster/messages', route => route.fulfill({ json: { history_scope: 'session', messages: [] } }))
   await page.route('**' + api + '?mode=general', route => route.fulfill({ json: { enabled: false, history_scope: 'session', conversations: [] } }))
   await page.route('**' + api, route => route.fulfill({ json: { enabled: false, history_scope: 'session', conversations: [history] } }))
@@ -26,16 +26,15 @@ test('switch off keeps private history readable and ordinary feedback usable', a
   ] } }))
   const dialog = await openAI(page)
   await expect(page.getByRole('dialog', { name: '源大侠的小助理', exact: true })).toBeVisible({ timeout: 2000 })
-  await expect(dialog.locator('.direct-message:not(.own) .direct-meta')).toHaveText('源大侠的小助理')
+  await expect(dialog.locator('.direct-message')).toHaveCount(0)
   await expect(dialog.getByText(/实时 AI 对话已关闭/)).toBeVisible()
-  await expect(dialog.getByText(/当前登录会话/)).toBeVisible()
-  await expect(dialog.getByText('支持按日期筛选', { exact: true })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: '新建对话' })).toBeEnabled()
-  await dialog.getByRole('button', { name: '新建对话' }).click()
+  await expect(dialog.getByText(/历史记录仅站长可查看/)).toBeVisible()
+  await expect(dialog.getByText('支持按日期筛选', {exact:true})).toHaveCount(0)
+  await expect(dialog.getByRole('combobox')).toHaveCount(0)
   await dialog.getByLabel('需求内容').fill('想法')
   await expect(dialog.getByRole('button', { name: '发送给源大侠的小助理' })).toBeEnabled()
   await dialog.getByRole('button', { name: '普通对话', exact:true }).click()
-  await expect(dialog.getByText(/你可以查看历史对话/)).toBeVisible()
+  await expect(dialog.getByText(/实时 AI 对话已关闭/, {exact:false}).first()).toBeVisible()
   await expect(dialog.getByRole('button', { name: '发送给源大侠的小助理' })).toHaveCount(0)
   await dialog.getByRole('button', { name: '普通留言' }).click()
   await expect(dialog).toHaveAccessibleName('给站长留言')
@@ -100,6 +99,7 @@ test('a streamed turn renders text before completion and uses the same conversat
 })
 
 test('unknown turn delivery retries its request ID, then a server switch blocks the next turn', async ({ page }) => {
+  await page.route('**' + api, route => route.fulfill({json:route.request().method()==='POST' ? {id:12} : {enabled:true}}))
   const sent = []
   await page.route('**' + api + '?mode=general', route => route.fulfill({ json: { enabled: true, history_scope: 'account', conversations: [history] } }))
   await page.route('**' + api + '/12', route => route.fulfill({ json: { conversation: history, turns: [] } }))
@@ -123,18 +123,14 @@ test('unknown turn delivery retries its request ID, then a server switch blocks 
   await box.fill('导出结果')
   await dialog.getByRole('button', { name: '发送给源大侠的小助理' }).click()
   await expect(dialog.getByRole('button', { name: '发送给源大侠的小助理' })).toHaveCount(0)
-  await expect(dialog.getByText(/你可以查看历史对话/)).toBeVisible()
+  await expect(dialog.getByText(/实时 AI 对话已关闭/, {exact:false}).first()).toBeVisible()
 })
 
 test('switching away stops an in-flight answer and stale sessions clear private text', async ({ page }) => {
-  const second = { ...history, id: 10, title: '其他需求' }
-  let release
+  let release, created = 0
   const gate = new Promise(resolve => { release = resolve })
-  await page.route('**' + api, route => route.fulfill({ json: { enabled: true, history_scope: 'session', conversations: [history, second] } }))
-  await page.route('**' + api + '/12', route => route.fulfill({ json: { conversation: history, turns: [] } }))
-  await page.route('**' + api + '/10', route => route.fulfill({ json: { conversation: second, turns: [
-    { id: 1, client_id: 'existing', user_text: '原会话记录', assistant_text: '原会话回答', status: 'completed' },
-  ] } }))
+  await page.route('**' + api, route => route.fulfill({json:route.request().method()==='POST' ? {id: ++created === 1 ? 12 : 10} : {enabled:true}}))
+  await page.route('**' + api + '?mode=general', route => route.fulfill({json:{enabled:true}}))
   await page.route('**' + api + '/12/turns', async route => {
     await gate
     return route.fulfill({ contentType: 'application/x-ndjson', body: '{"type":"start","turn_id":9}\n{"type":"delta","text":"旧窗口回答"}\n{"type":"done","turn_id":9}\n' })
@@ -146,13 +142,13 @@ test('switching away stops an in-flight answer and stale sessions clear private 
   await dialog.getByRole('button', { name: '发送给源大侠的小助理' }).click()
   await start
   try {
-    await dialog.getByLabel('我的对话').selectOption('10')
-    await expect(dialog.getByText('原会话回答')).toBeVisible()
+    await dialog.getByRole('button',{name:'普通对话',exact:true}).click()
+    await expect(dialog.getByLabel('聊天内容')).toBeVisible()
   } finally {
     release()
   }
   await expect(dialog.getByText('旧窗口回答')).toHaveCount(0)
-  await dialog.getByLabel('需求内容').fill('临时草稿')
+  await dialog.getByLabel('聊天内容').fill('临时草稿')
   await dialog.getByRole('button', { name: '发送给源大侠的小助理' }).click()
   await expect(dialog.getByRole('button', { name: '刷新页面' })).toBeVisible()
   await expect(dialog.getByText('原会话回答')).toHaveCount(0)
@@ -190,10 +186,11 @@ test('real model remembers a private project across turns and continues after re
   await expect(responses.nth(1)).toContainText(name, { timeout: 130000 })
   await expect(box).toBeEnabled({ timeout: 130000 })
   await page.reload()
-  await expect(responses.nth(1)).toContainText(name)
+  await expect(box).toBeVisible()
+  await expect(responses).toHaveCount(0)
   await box.fill('再确认一次，前面提到的需求代号是什么？只写代号。')
   await send.click()
-  await expect(responses.nth(2)).toContainText(name, { timeout: 130000 })
+  await expect(responses.first()).toContainText(name, { timeout: 130000 })
   await expect(box).toBeEnabled({ timeout: 130000 })
   await expect(dialog.getByRole('button', { name: '交给 AI 开发' })).toHaveCount(0)
   const me = await (await page.request.get('/api/me')).json()
@@ -206,14 +203,15 @@ test('real model remembers a private project across turns and continues after re
     await tab.getByRole('button', { name: '登录并进入' }).click()
     const secondDialog = tab.locator('dialog.feedback-dialog')
     await secondDialog.getByRole('button', { name: '源大侠的小助理', exact: true }).click()
-    await expect(secondDialog.locator('.direct-message:not(.own) p').nth(1)).toContainText(name)
+    await expect(secondDialog.getByLabel('需求内容')).toBeVisible()
+    await expect(secondDialog.locator('.direct-message')).toHaveCount(0)
   } finally {
     await other.close()
   }
 })
 
 test('real passwordless browser sessions have separate private AI histories on the same account', async ({ page, browser }) => {
-  test.skip(process.env.TEST_REAL_AI !== '1', '需要已开启开关的独立 PostgreSQL')
+  test.skip(!process.env.DATABASE_URL, '需要独立 PostgreSQL')
   const dialog = await openAI(page)
   const me = await (await page.request.get('/api/me')).json()
   const title = '当前会话需求-' + randomUUID().slice(0, 8)
@@ -222,8 +220,9 @@ test('real passwordless browser sessions have separate private AI histories on t
   const record = await item.json()
   await dialog.getByRole('button', { name: '普通留言' }).click()
   await dialog.getByRole('button', { name: '源大侠的小助理', exact: true }).click()
-  await expect(dialog.getByRole('combobox')).toHaveValue(String(record.id))
-  await expect(dialog.getByText(/当前登录会话/)).toBeVisible()
+  await expect(dialog.getByRole('combobox')).toHaveCount(0)
+  expect((await page.request.get(api + '/' + record.id)).status()).toBe(404)
+  await expect(dialog.getByText(/历史记录仅站长可查看/)).toBeVisible()
   const other = await browser.newContext()
   try {
     const tab = await other.newPage()
@@ -240,14 +239,11 @@ test('real passwordless browser sessions have separate private AI histories on t
   }
 })
 
-test('an active answer can be stopped after a switch update and partial history stays readable', async ({ page }) => {
-  let enabled = true, release, clientID
+test('an active answer can be stopped after a switch update without fetching history', async ({ page }) => {
+  let enabled = true, release
   const gate = new Promise(resolve => { release = resolve })
-  await page.route('**' + api, route => route.fulfill({ json: { enabled, history_scope: 'session', conversations: [history] } }))
-  await page.route('**' + api + '/12', route => route.fulfill({ json: { conversation: history, turns: clientID
-    ? [{ id: 1, client_id: clientID, user_text: '讨论范围', assistant_text: '先明确目标', status: 'failed' }] : [] } }))
+  await page.route('**' + api, route => route.fulfill({ json: route.request().method()==='POST' ? {id:12} : {enabled} }))
   await page.route('**' + api + '/12/turns', async route => {
-    clientID = route.request().postDataJSON().client_id
     await gate
     return route.abort()
   })
@@ -261,8 +257,8 @@ test('an active answer can be stopped after a switch update and partial history 
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(dialog.getByText(/实时 AI 对话已关闭/)).toBeVisible()
     await dialog.getByRole('button', { name: '停止回答' }).click({ timeout: 3000 })
-    await expect(dialog.getByText('先明确目标')).toBeVisible()
-    await expect(dialog.getByText('这次回答未完成。')).toBeVisible()
+    await expect(dialog.getByText('已停止接收回答。')).toBeVisible()
+    await expect(dialog.locator('.direct-message')).toHaveCount(0)
   } finally {
     release()
   }
@@ -295,13 +291,14 @@ test('administrator switch on the real service blocks a general conversation tur
     await dialog.getByRole('button', { name: '普通留言' }).click()
     await dialog.getByRole('button', { name: '源大侠的小助理', exact: true }).click()
     await dialog.getByRole('button', {name:'普通对话',exact:true}).click()
-    await expect(dialog.getByLabel('我的对话')).toHaveValue(String(id))
+    await expect(dialog.getByLabel('聊天内容')).toBeVisible()
+    await expect(dialog.getByRole('combobox')).toHaveCount(0)
     await toggle(false)
     await dialog.getByLabel('聊天内容').fill('服务端开关验证')
     await dialog.getByRole('button', { name: '发送给源大侠的小助理' }).click()
-    await expect(dialog.getByText(/你可以查看历史对话/)).toBeVisible()
+    await expect(dialog.getByText(/实时 AI 对话已关闭/, {exact:false}).first()).toBeVisible()
     await expect(dialog.getByRole('button', { name: '发送给源大侠的小助理' })).toHaveCount(0)
-    expect((await page.request.get(api + '/' + id, { headers: sessionHeader })).status()).toBe(200)
+    expect((await page.request.get(api + '/' + id, { headers: sessionHeader })).status()).toBe(404)
     await dialog.getByRole('button', { name: '普通留言' }).click()
     await dialog.getByLabel('留言内容').fill('关闭 AI 时提交的普通留言')
     await dialog.getByRole('button', { name: '提交留言' }).click()
@@ -311,39 +308,40 @@ test('administrator switch on the real service blocks a general conversation tur
   }
 })
 
-test('reopening the panel restores the selected history and earlier turns can be read', async ({ page }) => {
-  const old = { ...history, id: 4, title: '之前讨论的入口' }
-  const turn = n => ({ id: n, client_id: 'id-' + n, user_text: '提问 ' + n, assistant_text: '答复 ' + n, status: 'completed' })
-  await page.route('**' + api, route => route.fulfill({ json: { enabled: true, history_scope: 'account', conversations: [history, old] } }))
-  await page.route('**' + api + '/12', route => route.fulfill({ json: { conversation: history, turns: [] } }))
-  await page.route('**' + api + '/4', route => route.fulfill({ json: { conversation: old, turns: [turn(2)], next: 2 } }))
-  await page.route('**' + api + '/4?before=2', route => route.fulfill({ json: { conversation: old, turns: [turn(1)], next: 0 } }))
+test('reopening the panel clears live messages and never requests a transcript', async ({ page }) => {
+  let reads = 0
+  await page.route('**' + api, route => route.fulfill({json: route.request().method() === 'POST'
+    ? {id:12} : {enabled:true,conversations:[history]}}))
+  await page.route('**' + api + '/12', route => { reads++; return route.abort() })
+  await page.route('**' + api + '/12/turns', route => route.fulfill({contentType:'application/x-ndjson',
+    body:'{"type":"start","turn_id":1}\n{"type":"delta","text":"本次答复"}\n{"type":"done","turn_id":1}\n'}))
   const dialog = await openAI(page)
-  await dialog.getByLabel('我的对话').selectOption('4')
-  await expect(dialog.getByText('答复 2')).toBeVisible()
+  await dialog.getByLabel('需求内容').fill('私密提问')
+  await dialog.getByRole('button',{name:'发送给源大侠的小助理'}).click()
+  await expect(dialog.getByText('本次答复',{exact:true})).toBeVisible()
   await dialog.getByRole('button', { name: '关闭', exact: true }).click()
   await page.getByRole('button', { name: '给站长留言', exact: true }).click()
-  await expect(dialog.getByLabel('我的对话')).toHaveValue('4')
-  await dialog.getByRole('button', { name: '查看更早的记录' }).click()
-  await expect(dialog.locator('.direct-message:not(.own) p')).toHaveText(['答复 1', '答复 2'])
-  await expect(dialog.getByRole('button', { name: '查看更早的记录' })).toHaveCount(0)
+  await expect(dialog.getByLabel('需求内容')).toBeVisible()
+  await expect(dialog.locator('.direct-message')).toHaveCount(0)
+  await expect(dialog.getByRole('combobox')).toHaveCount(0)
+  expect(reads).toBe(0)
 })
 
-test('ordinary and development conversations keep separate histories and new drafts', async ({ page }) => {
+test('ordinary and development conversations keep separate live drafts', async ({ page }) => {
   const general = { id: 17, title: '问候', mode: 'general' }
   await page.route('**' + api, route => route.fulfill({ json: { enabled: true, history_scope: 'session', conversations: [history] } }))
   await page.route('**' + api + '?mode=general', route => route.fulfill({ json: { enabled: true, history_scope: 'session', conversations: [general] } }))
   await page.route('**' + api + '/12', route => route.fulfill({ json: { conversation: history, turns: [] } }))
   await page.route('**' + api + '/17', route => route.fulfill({ json: { conversation: general, turns: [] } }))
   const dialog = await openAI(page)
-  await expect(dialog.getByLabel('我的对话')).toHaveValue('12')
+  await expect(dialog.getByRole('combobox')).toHaveCount(0)
   await dialog.getByLabel('需求内容').fill('不要跨模式展示的私密草稿')
   await dialog.getByRole('button', { name: '普通对话', exact: true }).click({timeout: 3000})
-  await expect(dialog.getByLabel('我的对话')).toHaveValue('17')
+  await expect(dialog.getByRole('combobox')).toHaveCount(0)
   await expect(dialog.getByRole('textbox')).toBeEmpty()
   await expect(dialog.getByRole('option', { name: '留言搜索' })).toHaveCount(0)
   await dialog.getByRole('button', { name: '开发对话', exact: true }).click()
-  await expect(dialog.getByLabel('我的对话')).toHaveValue('12')
+  await expect(dialog.getByRole('combobox')).toHaveCount(0)
   await expect(dialog.getByRole('link', { name: '查看需求书架' })).toHaveAttribute('href', '/#requirements')
 })
 
@@ -399,7 +397,8 @@ test('a browser guest submits and queries a real public requirement without a mo
     await send.click()
     await expect(answers.nth(1)).toContainText(title)
     await page.reload()
-    await expect(answers.nth(1)).toContainText('#' + rid)
+    await expect(box).toBeVisible()
+    await expect(answers).toHaveCount(0)
     await dialog.getByRole('button', { name: '普通对话', exact: true }).click()
     await expect(dialog.getByLabel('聊天内容')).toBeVisible()
     await expect(dialog.getByText(title, {exact: false})).toHaveCount(0)
@@ -432,7 +431,8 @@ test('new development link automatically enters as a guest and opens a blank dis
   await expect(dialog.getByText('收到新想法',{exact:true})).toBeVisible()
   expect(created).toBe(1)
   await page.reload()
-  await expect(dialog.getByText('收到新想法',{exact:true})).toBeVisible()
+  await expect(dialog.getByLabel('需求内容')).toBeVisible()
+  await expect(dialog.getByText('收到新想法',{exact:true})).toHaveCount(0)
   await expect(page).toHaveURL(/#development$/)
 })
 
@@ -456,13 +456,17 @@ test('a signed-in visitor resumes the right requirement on refresh and browser b
     return route.fulfill({contentType:'application/x-ndjson',body:'{"type":"start","turn_id":2}\n{"type":"delta","text":"继续沟通成功"}\n{"type":"done","turn_id":2}\n'})
   })
   await page.goto('/#development/12')
-  await expect(dialog.getByText('回复 112',{exact:true})).toBeVisible({timeout:3000})
+  await expect(dialog.getByLabel('需求内容')).toBeVisible()
+  await expect(dialog.getByText('回复 112',{exact:true})).toHaveCount(0)
   await page.goto('/#development/17')
-  await expect(dialog.getByText('回复 117',{exact:true})).toBeVisible()
+  await expect(dialog.getByLabel('需求内容')).toBeVisible()
+  await expect(dialog.getByText('回复 117',{exact:true})).toHaveCount(0)
   await page.goBack()
-  await expect(dialog.getByText('回复 112',{exact:true})).toBeVisible()
+  await expect(dialog.getByLabel('需求内容')).toBeVisible()
+  await expect(dialog.getByText('回复 112',{exact:true})).toHaveCount(0)
   await page.reload()
-  await expect(dialog.getByText('回复 112',{exact:true})).toBeVisible()
+  await expect(dialog.getByLabel('需求内容')).toBeVisible()
+  await expect(dialog.getByText('回复 112',{exact:true})).toHaveCount(0)
   await dialog.getByLabel('需求内容').fill('继续说明')
   await dialog.getByRole('button',{name:'发送给源大侠的小助理'}).click()
   await expect(dialog.getByText('继续沟通成功',{exact:true})).toBeVisible()
@@ -476,7 +480,7 @@ test('a signed-in visitor resumes the right requirement on refresh and browser b
   await expect(dialog.getByRole('button',{name:'发送给源大侠的小助理'})).toHaveCount(0)
 })
 
-test('with inference disabled a real requirement reopens its author’s private dialogue and gives a new reader their own conversation', async ({ page, browser, request }) => {
+test('with inference disabled a real requirement keeps private messages hidden when reopened by its author or another reader', async ({ page, browser, request }) => {
   const control = process.env.TEST_AI_CONTROL_URL, token = process.env.AI_CONTROL_TOKEN
   test.skip(!control || !token || !process.env.DATABASE_URL, '需要独立测试 PostgreSQL 和开关')
   const headers = { Authorization: 'Bearer ' + token }, settings = control + '/internal/ai/settings'
@@ -502,18 +506,22 @@ test('with inference disabled a real requirement reopens its author’s private 
     await send(page, privateQuestion)
     await send(page,'提交需求 同段历史里的第二条需求')
     await page.goto('/#development/'+rid)
-    await expect(page.getByText(privateQuestion,{exact:true})).toBeVisible()
+    await expect(page.getByLabel('需求内容')).toBeVisible()
+    await expect(page.getByText(privateQuestion,{exact:true})).toHaveCount(0)
     await send(page,'查询进度')
     await expect(page.locator('.direct-message:not(.own) p').last()).toContainText(title)
     await page.reload()
-    await expect(page.getByText(privateQuestion,{exact:true})).toBeVisible()
+    await expect(page.getByLabel('需求内容')).toBeVisible()
+    await expect(page.getByText(privateQuestion,{exact:true})).toHaveCount(0)
     const tab=await reader.newPage()
     await tab.goto('/#development/'+rid)
-    await expect(tab.locator('.direct-message:not(.own) p').first()).toContainText(title)
+    await expect(tab.getByLabel('需求内容')).toBeVisible()
+    await expect(tab.locator('.direct-message')).toHaveCount(0)
     await expect(tab.getByText(privateQuestion,{exact:true})).toHaveCount(0)
     await send(tab,'查询进度 #'+rid)
     await tab.reload()
-    await expect(tab.locator('.direct-message:not(.own) p')).toHaveCount(2)
+    await expect(tab.getByLabel('需求内容')).toBeVisible()
+    await expect(tab.locator('.direct-message')).toHaveCount(0)
     await expect(tab.getByText(privateQuestion,{exact:true})).toHaveCount(0)
   } finally {
     await reader.close()

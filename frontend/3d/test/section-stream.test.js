@@ -57,3 +57,22 @@ test('prefetch begins near the section and its barrier stays in place until moun
     assert.equal(requests, 1)
     assert.equal(mounts, 1)
 })
+
+test('free view loads scenery around its focus while the car stays at spawn', async () =>
+{
+    const body = new CANNON.Body()
+    const physics = { world: new CANNON.World(), car: { chassis: { body } } }
+    const camera = { mode: 'map', orbitControls: { target: { x: 80, y: 20 } } }
+    const stream = new SectionStream({
+        physics, camera, time: { on() {} }, status: { textContent: '' },
+        resources: { async loadGroup() {} }
+    })
+    stream.add('projects', '项目区', [75, 85, 15, 25], () => {})
+    stream.update(0)
+    assert.equal(stream.regions[0].state, 'idle')
+    camera.mode = 'free'
+    stream.update(1)
+    await Promise.resolve()
+    assert.equal(stream.regions[0].state, 'ready')
+    assert.equal(body.position.x, 0)
+})

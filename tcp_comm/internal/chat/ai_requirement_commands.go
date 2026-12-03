@@ -14,7 +14,6 @@ import (
 
 type requirementCommand struct {
 	kind, summary string
-	previous      bool
 	id            int64
 }
 
@@ -28,6 +27,9 @@ var approvalCommand = regexp.MustCompile(`^(?:开始开发|确认开发)\s*[#＃
 
 func parseRequirementCommand(text string) requirementCommand {
 	text = strings.TrimSpace(text)
+	if fields := strings.Fields(text); len(fields) > 0 && strings.EqualFold(fields[0], "/chatdev") {
+		return requirementCommand{kind: "submit", summary: strings.TrimSpace(text[len(fields[0]):])}
+	}
 	if rest, ok := strings.CutPrefix(text, "提交需求"); ok {
 		first, _ := utf8.DecodeRuneInString(rest)
 		if rest == "" || unicode.IsSpace(first) || first == ':' || first == '：' {
@@ -36,7 +38,7 @@ func parseRequirementCommand(text string) requirementCommand {
 				_, width := utf8.DecodeRuneInString(summary)
 				summary = strings.TrimSpace(summary[width:])
 			}
-			return requirementCommand{kind: "submit", summary: summary, previous: rest == ""}
+			return requirementCommand{kind: "submit", summary: summary}
 		}
 	}
 	// Only a complete command can submit or fetch a public record.
@@ -63,27 +65,20 @@ func parseRequirementCommand(text string) requirementCommand {
 	return requirementCommand{}
 }
 
-func lastRequirementDescription(ctx context.Context, tx *sql.Tx, conversationID, before int64) (string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT user_text FROM ai_turns WHERE conversation_id=$1 AND id<$2 ORDER BY id DESC`, conversationID, before)
-	if err != nil {
-		return "", err
+// The client may offer this live message as the next public summary.
+func isRequirementDescription(text string) bool {
+	if parseRequirementCommand(text).kind != "" {
+		return false
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var text string
-		if err = rows.Scan(&text); err != nil {
-			return "", err
-		}
-		if parseRequirementCommand(text).kind != "" {
-			continue
-		}
-		switch strings.TrimRight(strings.TrimSpace(text), "。！!？?～~") {
-		case "", "好", "好的", "嗯", "嗯嗯", "确认", "收到", "可以", "谢谢", "感谢", "你好", "继续":
-			continue
-		}
-		return text, nil
+	switch strings.TrimRight(strings.TrimSpace(text), "。！!？?～~") {
+	case "", "好", "好的", "嗯", "嗯嗯", "确认", "收到", "可以", "谢谢", "感谢", "你好", "继续":
+		return false
 	}
-	return "", rows.Err()
+	return true
+}
+
+func submissionReceipt(id int64, summary string) string {
+	return "已提交需求 " + requirementProgressText(id, summary, "pending", "") + "。站长确认后进入开发队列。"
 }
 
 func requirementProgressText(id int64, title, state, result string) string {
@@ -101,13 +96,6 @@ func runRequirementCommand(ctx context.Context, tx *sql.Tx, owner webmasterOwner
 	switch cmd.kind {
 	case "submit":
 		title := cmd.summary
-		if cmd.previous {
-			var err error
-			title, err = lastRequirementDescription(ctx, tx, conversationID, turnID)
-			if err != nil {
-				return "", err
-			}
-		}
 		if title == "" || utf8.RuneCountInString(title) > 160 {
 			return "请发送「提交需求 公开摘要」，用 1–160 个字写下可展示在书架上的内容。", nil
 		}
@@ -115,7 +103,7 @@ func runRequirementCommand(ctx context.Context, tx *sql.Tx, owner webmasterOwner
 		if err := tx.QueryRowContext(ctx, "INSERT INTO ai_requirements(turn_id,title) VALUES($1,$2) RETURNING id", turnID, title).Scan(&id); err != nil {
 			return "", err
 		}
-		return "已提交需求 " + requirementProgressText(id, title, "pending", "") + "。站长确认后进入开发队列。", nil
+		return submissionReceipt(id, title), nil
 	case "invalid_id":
 		return "请输入有效的需求编号，例如「查询进度 #12」。", nil
 	case "admin":

@@ -72,6 +72,15 @@ server {
         proxy_hide_header Cache-Control;
         add_header Cache-Control "no-cache" always;
     }
+    location = /games {
+        absolute_redirect off;
+        return 308 /games/$is_args$args;
+    }
+    location = /games/ {
+        proxy_pass $store/website/releases/${SITE_VERSION}/games/index.html;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-cache" always;
+    }
     location = /race/ {
         proxy_pass $store/website/releases/${SITE_VERSION}/race/index.html;
         proxy_hide_header Cache-Control;

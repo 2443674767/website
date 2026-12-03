@@ -58,44 +58,55 @@ func newMapVoiceService(endpoint string, parent *voice.Room) *mapVoiceService {
 }
 
 func (s *mapVoiceService) authenticate(ctx context.Context, token, channel string) (Session, int) {
+	identity, status := s.playerIdentity(ctx, token, channel, false)
+	return Session{ID: identity.ID, Nickname: identity.Nickname}, status
+}
+
+type mapIdentity struct {
+	ID       string          `json:"id"`
+	Nickname string          `json:"nickname"`
+	Map      *mapObservation `json:"map"`
+}
+
+func (s *mapVoiceService) playerIdentity(ctx context.Context, token, channel string, snapshot bool) (mapIdentity, int) {
 	if len(token) != 64 {
-		return Session{}, http.StatusUnauthorized
+		return mapIdentity{}, http.StatusUnauthorized
 	}
 	if _, err := hex.DecodeString(token); err != nil {
-		return Session{}, http.StatusUnauthorized
+		return mapIdentity{}, http.StatusUnauthorized
 	}
 	if s.identity == nil {
-		return Session{}, http.StatusServiceUnavailable
+		return mapIdentity{}, http.StatusServiceUnavailable
 	}
 	u := *s.identity
 	q := u.Query()
 	q.Set("channel_id", channel)
+	if snapshot {
+		q.Set("view", "snapshot")
+	}
 	u.RawQuery = q.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return Session{}, http.StatusServiceUnavailable
+		return mapIdentity{}, http.StatusServiceUnavailable
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	res, err := s.client.Do(req)
 	if err != nil {
-		return Session{}, http.StatusServiceUnavailable
+		return mapIdentity{}, http.StatusServiceUnavailable
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict:
-		return Session{}, res.StatusCode
+		return mapIdentity{}, res.StatusCode
 	default:
-		return Session{}, http.StatusServiceUnavailable
+		return mapIdentity{}, http.StatusServiceUnavailable
 	}
-	var identity struct {
-		ID       string `json:"id"`
-		Nickname string `json:"nickname"`
-	}
+	var identity mapIdentity
 	if err := json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&identity); err != nil || identity.ID == "" || identity.Nickname == "" {
-		return Session{}, http.StatusServiceUnavailable
+		return mapIdentity{}, http.StatusServiceUnavailable
 	}
-	return Session{ID: identity.ID, Nickname: identity.Nickname}, http.StatusOK
+	return identity, http.StatusOK
 }
 
 func (s *mapVoiceService) acquire(channel string) *mapVoiceRoom {

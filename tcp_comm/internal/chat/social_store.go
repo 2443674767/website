@@ -244,22 +244,22 @@ func (s *mongoStore) messagePage(ctx context.Context, account, peer, generation 
 	}
 	return page, nil
 }
-func repeatDM(msg directMessage, text string) (directMessage, error) {
+func repeatDM(msg directMessage, text string) (directMessage, bool, error) {
 	if msg.Text != text {
-		return directMessage{}, &socialProblem{409, "此消息 ID 已用于不同的内容"}
+		return directMessage{}, false, &socialProblem{409, "此消息 ID 已用于不同的内容"}
 	}
-	return msg, nil
+	return msg, false, nil
 }
 
 // The latest message and the accepted relationship live in the same document.
 // Before replacing it, archive the old latest using its stable pair and message ID.
 // On standalone Mongo this gives an atomic publication point without transactions:
 // a crash around either write leaves a complete, correctly ordered history.
-func (s *mongoStore) sendDirect(ctx context.Context, account, peer, generation, client, text string) (directMessage, error) {
+func (s *mongoStore) sendDirect(ctx context.Context, account, peer, generation, client, text string) (directMessage, bool, error) {
 	for {
 		r, err := s.activeConversation(ctx, account, peer, generation)
 		if err != nil {
-			return directMessage{}, err
+			return directMessage{}, false, err
 		}
 		if r.Latest != nil && r.Latest.Sender == account && r.Latest.Client == client {
 			return repeatDM(*r.Latest, text)
@@ -270,13 +270,13 @@ func (s *mongoStore) sendDirect(ctx context.Context, account, peer, generation, 
 			return repeatDM(prior, text)
 		}
 		if !errors.Is(err, mongo.ErrNoDocuments) {
-			return directMessage{}, err
+			return directMessage{}, false, err
 		}
 		if r.Latest != nil {
 			past := archiveMessage{Pair: r.ID, Message: *r.Latest}
 			_, err = s.dmArchive().UpdateOne(ctx, bson.M{"pair": r.ID, "id": r.Seq}, bson.M{"$setOnInsert": past}, options.UpdateOne().SetUpsert(true))
 			if err != nil {
-				return directMessage{}, err
+				return directMessage{}, false, err
 			}
 		}
 		msg := directMessage{ID: r.Seq + 1, Sender: account, Client: client, Text: text, CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
@@ -284,10 +284,10 @@ func (s *mongoStore) sendDirect(ctx context.Context, account, peer, generation, 
 		filter["seq"] = r.Seq
 		res, err := s.relations().UpdateOne(ctx, filter, bson.M{"$set": bson.M{"latest": msg, "seq": msg.ID}})
 		if err != nil {
-			return directMessage{}, err
+			return directMessage{}, false, err
 		}
 		if res.MatchedCount == 1 {
-			return msg, nil
+			return msg, true, nil
 		}
 	}
 }

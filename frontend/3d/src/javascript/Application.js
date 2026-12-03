@@ -117,6 +117,8 @@ export default class Application
         {
             if(this.world && this.world.car)
             {
+                this.camera.carHeading = this.world.physics.car.angle
+                this.camera.carHeight = this.world.car.position.z
                 this.camera.target.x = this.world.car.chassis.object.position.x
                 this.camera.target.y = this.world.car.chassis.object.position.y
             }
@@ -230,6 +232,17 @@ export default class Application
             passes: this.passes
         })
         this.scene.add(this.world.container)
+
+        const picker = document.querySelector('.camera-picker')
+        const select = picker.querySelector('select')
+        this.world.startingScreen.area.on('interact', () => { picker.hidden = false })
+        select.addEventListener('change', () =>
+        {
+            this.camera.setMode(select.value)
+            select.blur()
+        })
+        select.addEventListener('keydown', event => event.stopPropagation())
+        select.addEventListener('keyup', event => event.stopPropagation())
     }
 
     /**

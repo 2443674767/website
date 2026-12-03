@@ -6,20 +6,30 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
+
+var aiOwnerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // Only these operations are available to a validated, logged-in site administrator.
 // Build the target from known path segments. Neither visitor headers nor cookies
 // cross the service boundary.
 func registerAIAdmin(mux *http.ServeMux, store *blogStore, username string) {
 	base := strings.TrimRight(os.Getenv("AI_CONTROL_URL"), "/")
+	mapBase := strings.TrimRight(os.Getenv("MAP_CONTROL_URL"), "/")
 	token := os.Getenv("AI_CONTROL_TOKEN")
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	handle := func(method, path string) {
-		mux.HandleFunc(method+" /api/blog/admin/ai/"+path, blogHandler(store, true, func(w http.ResponseWriter, r *http.Request) {
-			if method != http.MethodGet {
+		media := path == "messages/{id}/media"
+		timeout := blogRequestTimeout
+		if media {
+			timeout = 2 * time.Minute
+		}
+		mux.HandleFunc(method+" /api/blog/admin/ai/"+path, blogHandlerTimeout(store, true, timeout, func(w http.ResponseWriter, r *http.Request) {
+			if method != http.MethodGet && method != http.MethodHead {
 				scheme := "http"
 				if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
 					scheme = "https"
@@ -30,7 +40,11 @@ func registerAIAdmin(mux *http.ServeMux, store *blogStore, username string) {
 					return
 				}
 			}
-			if base == "" || token == "" {
+			upstream := base
+			if path == "map-messages" {
+				upstream = mapBase
+			}
+			if upstream == "" || token == "" {
 				blogUnavailable(w)
 				return
 			}
@@ -43,10 +57,25 @@ func registerAIAdmin(mux *http.ServeMux, store *blogStore, username string) {
 				}
 				target = strings.Replace(path, "{id}", strconv.FormatInt(id, 10), 1)
 			}
-			if before := r.URL.Query().Get("before"); before != "" {
-				target += "?before=" + url.QueryEscape(before)
+			if path == "users/{owner}/turns" {
+				owner := r.PathValue("owner")
+				if !aiOwnerID.MatchString(owner) {
+					blogError(w, 400, "用户会话编号无效。")
+					return
+				}
+				target = "users/" + owner + "/turns"
 			}
-			req, err := http.NewRequestWithContext(r.Context(), method, base+"/internal/ai/"+target, http.MaxBytesReader(w, r.Body, 16<<10))
+			query := url.Values{}
+			if before := r.URL.Query().Get("before"); before != "" {
+				query.Set("before", before)
+			}
+			if path == "messages" {
+				query.Set("kind", r.URL.Query().Get("kind"))
+			}
+			if len(query) > 0 {
+				target += "?" + query.Encode()
+			}
+			req, err := http.NewRequestWithContext(r.Context(), method, upstream+"/internal/ai/"+target, http.MaxBytesReader(w, r.Body, 16<<10))
 			if err != nil {
 				blogUnavailable(w)
 				return
@@ -54,12 +83,29 @@ func registerAIAdmin(mux *http.ServeMux, store *blogStore, username string) {
 			req.Header.Set("Authorization", "Bearer "+token)
 			req.Header.Set("X-Site-Admin", username)
 			req.Header.Set("Content-Type", r.Header.Get("Content-Type"))
+			if media {
+				_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(timeout))
+				req.Header.Set("Range", r.Header.Get("Range"))
+				req.Header.Set("If-Range", r.Header.Get("If-Range"))
+			}
 			resp, err := client.Do(req)
 			if err != nil {
 				blogUnavailable(w)
 				return
 			}
 			defer resp.Body.Close()
+			if media && (resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusPartialContent || resp.StatusCode == http.StatusRequestedRangeNotSatisfiable || resp.StatusCode == http.StatusNotFound) {
+				for _, name := range []string{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified"} {
+					if value := resp.Header.Get(name); value != "" {
+						w.Header().Set(name, value)
+					}
+				}
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+				w.Header().Set("Cache-Control", "private, no-store")
+				w.WriteHeader(resp.StatusCode)
+				io.Copy(w, resp.Body)
+				return
+			}
 			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 				if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != 401 {
 					var detail struct{ Error string }
@@ -72,12 +118,19 @@ func registerAIAdmin(mux *http.ServeMux, store *blogStore, username string) {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Header().Set("Cache-Control", "private, no-store")
 			w.WriteHeader(resp.StatusCode)
 			io.Copy(w, resp.Body)
 		}))
 	}
+	handle("GET", "messages/{id}/media")
+	handle("HEAD", "messages/{id}/media")
+	handle("GET", "messages")
+	handle("GET", "map-messages")
 	handle("GET", "settings")
 	handle("PUT", "settings")
+	handle("GET", "users")
+	handle("GET", "users/{owner}/turns")
 	handle("GET", "conversations")
 	handle("GET", "conversations/{id}/turns")
 	handle("POST", "conversations/{id}/handoffs")

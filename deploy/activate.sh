@@ -20,6 +20,11 @@ if systemctl is-active --quiet nginx; then host_running=1; fi
 export SITE_VERSION="$v"
 export NGINX_IMAGE="zhangyuan-nginx:$v"
 dc() { docker compose -f compose.yaml "$@"; }
+start_production() {
+    # Register the new upstreams in Docker DNS before Nginx resolves map_api.
+    dc up -d --wait api "$@"
+    dc up -d --no-deps nginx
+}
 canary_api=zhangyuan-preview-api
 canary_web=zhangyuan-preview-nginx
 canary_content=zhangyuan-preview-content
@@ -171,7 +176,7 @@ fi
 dc run --no-deps --name "$canary_api" -d -e WORLD_ROOM=personal_hub:world:preview -e MAP_ASSISTANT_URL="http://$canary_chat:18084/api/map/assistant-answer" api >/dev/null
 canary_chat_host=chat-edge
 if [[ -f "releases/$v/services-enabled" ]]; then
-    dc run --no-deps --name "$canary_content" -d -e AI_CONTROL_URL="http://$canary_chat:18084" content >/dev/null
+    dc run --no-deps --name "$canary_content" -d -e AI_CONTROL_URL="http://$canary_chat:18084" -e MAP_CONTROL_URL="http://$canary_api:8080" content >/dev/null
     dc run --no-deps --name "$canary_chat" -d -e MAP_IDENTITY_URL="http://$canary_api:8080/api/world/identity" chat >/dev/null
     canary_chat_host=$(docker inspect -f '{{(index .NetworkSettings.Networks "zhangyuan_chat_proxy").IPAddress}}' "$canary_chat")
     [[ -n "$canary_chat_host" ]]
@@ -190,7 +195,7 @@ restore() {
         else
             dc stop content chat
         fi
-        SITE_VERSION="$previous" NGINX_IMAGE="${previous_nginx:-zhangyuan-nginx:$previous}" dc up -d api nginx "${previous_services[@]}"
+        SITE_VERSION="$previous" NGINX_IMAGE="${previous_nginx:-zhangyuan-nginx:$previous}" start_production "${previous_services[@]}"
         rm -f "$write_lock"
         probe 443 "$previous"
     else
@@ -238,7 +243,7 @@ if [[ -f "releases/$v/services-enabled" ]]; then
     chmod 644 "$write_lock"
 fi
 if systemctl is-active --quiet nginx; then systemctl stop nginx; fi
-dc up -d api nginx "${services[@]}"
+start_production "${services[@]}"
 probe 443
 if [[ -f "releases/$v/requirement-history.sql" ]]; then
     dc exec -T postgres psql -X -v ON_ERROR_STOP=1 -U website_chat -d website_chat < "releases/$v/requirement-history.sql"

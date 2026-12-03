@@ -86,12 +86,12 @@ func (api *aiConversationAPI) aiSession(next func(http.ResponseWriter, *http.Req
 	})
 }
 
-var errAIReplyInterrupted = errors.New("本地模型回复中断，请重试")
+var errAIReplyInterrupted = errors.New("模型回复中断，请重试")
 
-// The caller selects the history for this turn. Public callers pass nil.
-func (api *aiConversationAPI) generateAnswer(ctx context.Context, instructions string, history []aiTurn, text string, emit func(string) error) (string, error) {
+// Private callers supply owner-scoped memory. Public callers supply only verified channel turns.
+func (api *aiConversationAPI) generateAnswer(ctx context.Context, instructions string, history, memory []aiTurn, text string, emit func(string) error) (string, error) {
 	var answer strings.Builder
-	err := api.model.stream(ctx, dialogueMessages(instructions, history, text), func(delta string) error {
+	err := api.model.stream(ctx, api.siteMessages(ctx, instructions, history, memory, text), func(delta string) error {
 		answer.WriteString(delta)
 		if emit != nil {
 			return emit(delta)
@@ -103,7 +103,7 @@ func (api *aiConversationAPI) generateAnswer(ctx context.Context, instructions s
 
 // Both entry points admit, recall, generate and commit through this harness.
 // The HTTP adapter chooses streamed events or a single JSON answer.
-func (api *aiConversationAPI) runTurn(ctx context.Context, owner webmasterOwner, id int64, clientID, text, requiredMode string, emit func(aiStreamEvent) error) error {
+func (api *aiConversationAPI) runTurn(ctx context.Context, owner webmasterOwner, id int64, clientID, text, requiredMode string, observation *mapObservation, emit func(aiStreamEvent) error) error {
 	var capacity bool
 	select {
 	case api.slots <- struct{}{}:
@@ -129,14 +129,14 @@ func (api *aiConversationAPI) runTurn(ctx context.Context, owner webmasterOwner,
 	}
 	var answer string
 	if err == nil {
-		var history []aiTurn
-		history, err = api.db.aiTurns(ctx, id, turn.ID, aiContextBytes/aiPairOverhead, true)
+		var history, memory []aiTurn
+		history, memory, err = api.db.privateContext(ctx, owner, id, turn.ID, text)
 		if err == nil {
 			instructions := aiInstructions
 			if turn.mode == "general" {
-				instructions = mapAIInstructions
+				instructions = mapAIInstructions + observation.instructions()
 			}
-			answer, err = api.generateAnswer(ctx, instructions, history, text, func(delta string) error {
+			answer, err = api.generateAnswer(ctx, instructions, history, memory, text, func(delta string) error {
 				return emit(aiStreamEvent{Type: "delta", Text: delta})
 			})
 		}

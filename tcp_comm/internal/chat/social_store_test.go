@@ -39,7 +39,7 @@ func TestFriendshipLifecycleAndHistory(t *testing.T) {
 	if err := m.acceptFriend(ctx, a.ID, b.ID, pending); err == nil {
 		t.Fatal("requester accepted own invitation")
 	}
-	if _, err := m.sendDirect(ctx, a.ID, b.ID, pending, "early", "hello"); err == nil {
+	if _, _, err := m.sendDirect(ctx, a.ID, b.ID, pending, "early", "hello"); err == nil {
 		t.Fatal("pending contact could send")
 	}
 	must(m.acceptFriend(ctx, b.ID, a.ID, pending))
@@ -49,13 +49,13 @@ func TestFriendshipLifecycleAndHistory(t *testing.T) {
 	}
 	for i := 1; i <= 53; i++ {
 		text := fmt.Sprintf("消息-%d", i)
-		msg, err := m.sendDirect(ctx, a.ID, b.ID, accepted, fmt.Sprint(i), text)
+		msg, _, err := m.sendDirect(ctx, a.ID, b.ID, accepted, fmt.Sprint(i), text)
 		must(err)
 		if msg.ID != int64(i) {
 			t.Fatalf("unexpected ID %d", msg.ID)
 		}
 	}
-	msg, err := m.sendDirect(ctx, a.ID, b.ID, accepted, "1", "消息-1")
+	msg, _, err := m.sendDirect(ctx, a.ID, b.ID, accepted, "1", "消息-1")
 	must(err)
 	if msg.ID != 1 {
 		t.Fatal("lost ack duplicated an archived message")
@@ -79,7 +79,7 @@ func TestFriendshipLifecycleAndHistory(t *testing.T) {
 	}
 	must(m.requestFriend(ctx, b, a))
 	must(m.acceptFriend(ctx, a.ID, b.ID, generation()))
-	if _, err := m.sendDirect(ctx, a.ID, b.ID, accepted, "late", "stale"); !errors.Is(err, friendStale) {
+	if _, _, err := m.sendDirect(ctx, a.ID, b.ID, accepted, "late", "stale"); !errors.Is(err, friendStale) {
 		t.Fatalf("stale send: %v", err)
 	}
 	page, err = m.messagePage(ctx, b.ID, a.ID, generation(), 0)

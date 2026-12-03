@@ -81,11 +81,11 @@ async function submit() {
         返回聊天室登录
       </button>
       <div class="login-features" v-if="!feedback">
-        <span>✦ 共享聊天记录</span><span>◉ 语音消息</span><span>♫ 群语音</span>
+        <span>✦ 实时频道聊天</span><span>◉ 语音消息</span><span>♫ 群语音</span>
       </div>
       <p class="fineprint" v-if="!feedback">
         {{
-          mode === 'guest' ? '昵称仅用于频道内显示 · 可查看频道历史消息' : '使用账号添加好友和收发私聊'
+          mode === 'guest' ? '昵称仅用于频道内显示 · 可收发实时消息' : '使用账号添加好友和收发私聊'
         }}
       </p>
     </section>

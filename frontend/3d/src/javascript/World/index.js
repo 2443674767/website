@@ -28,6 +28,7 @@ import InformationSection from './Sections/InformationSection.js'
 import PlaygroundSection from './Sections/PlaygroundSection.js'
 import RequirementShelf from './Sections/RequirementShelf.js'
 import BlogSection from './Sections/BlogSection.js'
+import ArcadeSection from './Sections/ArcadeSection.js'
 import ChatSection from './Sections/ChatSection.js'
 // import DistinctionASection from './Sections/DistinctionASection.js'
 // import DistinctionBSection from './Sections/DistinctionBSection.js'
@@ -98,7 +99,6 @@ export default class World
             loadPrivateHistory: signal => this.sharedCars.privateDialogue(undefined, signal),
             ask: payload => this.sharedCars.privateDialogue(payload),
             onSticker: (message, image, remaining) => this.sharedCars.stickers.show(message, image, remaining),
-            loadHistory: before => this.sharedCars.loadHistory(before),
             releaseDriving: () => this.controls.releaseActions()
         })
         this.mapVoice = new MapVoice(this)
@@ -484,6 +484,7 @@ export default class World
 
         mount('intro', IntroSection)
         mount('chat', ChatSection)
+        mount('arcade', ArcadeSection)
         mount('requirements', RequirementShelf)
         mount('blog', BlogSection, { shelf: this.sections.requirements })
         this.sections.blog.addShortcut(this.physics.car, () => this.sharedCars.teleport())
@@ -497,6 +498,7 @@ export default class World
         }).on('interact', () => openMountainRace())
 
         this.stream = new SectionStream({
+            camera: this.camera,
             resources: this.resources,
             physics: this.physics,
             time: this.time,

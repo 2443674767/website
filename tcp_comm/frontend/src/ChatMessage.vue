@@ -4,7 +4,7 @@ import Avatar from './Avatar.vue'
 import { fileExpiration, fileStatus, formatFileSize } from './files'
 import { chatPath } from './paths'
 
-const props = defineProps({ message: Object, own: Boolean, status: String })
+const props = defineProps({ mediaView: String, message: Object, own: Boolean, status: String })
 defineEmits(['notice', 'photo', 'download'])
 
 const formatter = new Intl.DateTimeFormat('zh-CN', {
@@ -17,9 +17,9 @@ const formatter = new Intl.DateTimeFormat('zh-CN', {
 const mediaURL = computed(() => {
   const { media, channel_id } = props.message
   const path = chatPath('/media/' + encodeURIComponent(media))
-  return channel_id && channel_id !== 'public'
-    ? path + '?channel_id=' + encodeURIComponent(channel_id)
-    : path
+  const query = new URLSearchParams({ view: props.mediaView || '' })
+  if (channel_id && channel_id !== 'public') query.set('channel_id', channel_id)
+  return path + '?' + query
 })
 const status = computed(() => props.status || fileStatus(props.message.file))
 </script>

@@ -196,6 +196,14 @@ end
 self.updatedAt = (spawned or input.pose) and now or (self.updatedAt or self.last)
 self.motionEpoch = self.motionEpoch or 0
 if input.nickname then self.name = input.nickname end
+local chatCursor = ''
+if ARGV[6] ~= '' then
+    if not self.chatCursor or ARGV[6] == '0-0' or (self.chatPollAt or 0) <= now - lifetime then
+        self.chatCursor = 'join:' .. tostring(now)
+    end
+    self.chatPollAt = now
+    chatCursor = self.chatCursor
+end
 self.last = now
 redis.call('ZADD', leases, now, id)
 if self.pose[1] ~= oldX then redis.call('ZADD', xs, self.pose[1], id) end
@@ -203,6 +211,8 @@ if self.pose[2] ~= oldY then redis.call('ZADD', ys, self.pose[2], id) end
 redis.call('HSET', key, id, cjson.encode(self))
 for _, part in ipairs({key, leases, xs, ys}) do redis.call('PEXPIRE', part, lifetime) end
 self.last = nil
+self.chatCursor = nil
+self.chatPollAt = nil
 
-return '{"self":' .. cjson.encode(self) ..
-    ',"spawned":' .. tostring(spawned) .. ',"blocked":' .. tostring(blocked) .. ',"serverTime":' .. tostring(now) .. ',"online":' .. redis.call('HLEN', key) .. '}'
+return {'{"self":' .. cjson.encode(self) ..
+    ',"spawned":' .. tostring(spawned) .. ',"blocked":' .. tostring(blocked) .. ',"serverTime":' .. tostring(now) .. ',"online":' .. redis.call('HLEN', key) .. '}', chatCursor}

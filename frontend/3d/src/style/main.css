@@ -122,6 +122,44 @@ body {
 .site-chat:hover, .site-guide summary:hover { color: var(--ui-blue); }
 .site-chat:focus-visible { outline: 2px solid var(--ui-blue); outline-offset: 3px; }
 
+.map-shortcuts {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    pointer-events: none;
+}
+.map-shortcuts > * { pointer-events: auto; }
+.map-shortcuts > [hidden], .site-header:has(.site-guide[open]) .map-shortcuts { display: none; }
+@media (max-width: 520px) {
+    .map-shortcuts { flex-direction: column; gap: 6px; }
+}
+
+.camera-picker {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 7px 4px 10px;
+    border-radius: 10px;
+    background: var(--ui-material);
+    box-shadow: var(--ui-shadow);
+    color: var(--ui-secondary);
+    font-size: 12px;
+    pointer-events: auto;
+}
+.camera-picker select {
+    flex: 1;
+    min-height: 36px;
+    font: inherit;
+    font-weight: 650;
+    color: var(--ui-label);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+}
+
 .site-guide {
     position: relative;
     border-radius: 12px;
@@ -359,6 +397,7 @@ body {
     text-decoration: none; white-space: nowrap; background: var(--ui-material);
     color: var(--ui-blue); box-shadow: var(--ui-shadow); font-size: 13px; font-weight: 650;
 }
+.map-shortcuts .site-arcade { margin: 0; }
 .site-arcade + .site-chat { margin-left: 0; }
 dialog.race-overlay {
     position: fixed; inset: 0; margin: 0; padding: 0; border: 0;

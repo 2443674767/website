@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -59,6 +58,7 @@ func inboxResponse[T any](t *testing.T, w *httptest.ResponseRecorder, status int
 
 func postgresInbox(t *testing.T, bearer string) (*Server, *postgresStore) {
 	t.Helper()
+	t.Setenv("DEEPSEEK_API_KEY", "")
 	t.Setenv("WEBMASTER_INBOX_TOKEN", bearer)
 	store := isolatedPostgres(t)
 	app := NewServer(store, t.TempDir(), nil, nil)
@@ -111,40 +111,25 @@ func TestWebmasterUnconfiguredCollector(t *testing.T) {
 	requireInboxStatus(t, inboxRequest(app, "POST", "claim", `{"limit":1}`, nil, "worker-fixture"), 503)
 }
 
-func TestWebmasterPasswordlessAccountsOnlySeeTheirSubmittingSession(t *testing.T) {
-	app, pg := postgresInbox(t, "worker-fixture")
+func TestWebmasterPasswordlessAccountsScopeIdempotencyToSession(t *testing.T) {
+	app, _ := postgresInbox(t, "worker-fixture")
 	first := inboxIdentity(t, app, "register", "Open", "")
 	req := `{"client_id":"same","text":"my private note"}`
 	submit := func(c *http.Cookie, body string, status int) inboxTestMessage {
 		return inboxResponse[inboxTestMessage](t, inboxRequest(app, "POST", "messages", body, c, ""), status)
-	}
-	history := func(c *http.Cookie) inboxTestBatch {
-		return inboxResponse[inboxTestBatch](t, inboxRequest(app, "GET", "messages", "", c, ""), 200)
 	}
 	original := submit(first, req, 201)
 	if replay := submit(first, req, 200); replay != original {
 		t.Fatalf("session replay %+v", replay)
 	}
 	other := inboxIdentity(t, app, "login", "Open", "")
-	if batch := history(other); batch.HistoryScope != "session" || len(batch.Messages) != 0 {
-		t.Fatalf("passwordless history leaked: %+v", batch)
-	}
 	own := submit(other, `{"client_id":"same","text":"different session"}`, 201)
 	if own.ID == original.ID {
 		t.Fatal("shared idempotency key namespace")
 	}
 	protected := inboxAccount(t, app, "Protected")
-	if _, err := pg.db.Exec("UPDATE accounts SET password_set=NULL"); err != nil {
-		t.Fatal(err)
-	}
-	if batch := history(first); batch.HistoryScope != "session" || len(batch.Messages) != 1 || batch.Messages[0] != original {
-		t.Fatalf("original history %+v", batch)
-	}
-	if batch := history(other); batch.HistoryScope != "session" || len(batch.Messages) != 1 || batch.Messages[0] != own {
-		t.Fatalf("second history %+v", batch)
-	}
-	if batch := history(protected); batch.HistoryScope != "account" {
-		t.Fatalf("protected history %+v", batch)
+	for _, c := range []*http.Cookie{first, other, protected} {
+		requireInboxStatus(t, inboxRequest(app, "GET", "messages", "", c, ""), 403)
 	}
 }
 
@@ -189,20 +174,12 @@ func TestWebmasterPrivateHistoryAndIdempotency(t *testing.T) {
 		requireInboxStatus(t, post(alice, body), 400)
 	}
 	last := inboxResponse[inboxTestMessage](t, post(alice, `{"client_id":"two","text":"下一条"}`), 201)
-	page := func(cookie *http.Cookie, path string) []inboxTestMessage {
-		return inboxResponse[inboxTestBatch](t, inboxRequest(app, "GET", path, "", cookie, ""), 200).Messages
-	}
 	alice = inboxIdentity(t, app, "login", "Alice", "test-password")
-	if items := page(alice, "messages"); len(items) != 2 || items[0] != last || items[1] != original {
-		t.Fatalf("Alice history %+v", items)
+	for _, path := range []string{"messages", fmt.Sprintf("messages?before=%d", last.ID), "messages?account_id=Alice", "messages?before=-1"} {
+		for _, c := range []*http.Cookie{alice, bob} {
+			requireInboxStatus(t, inboxRequest(app, "GET", path, "", c, ""), 403)
+		}
 	}
-	if items := page(alice, fmt.Sprintf("messages?before=%d", last.ID)); len(items) != 1 || items[0] != original {
-		t.Fatalf("history cursor %+v", items)
-	}
-	if items := page(bob, "messages?account_id="+url.QueryEscape("Alice")); len(items) != 1 || items[0] != bobMessage {
-		t.Fatalf("Bob history %+v", items)
-	}
-	requireInboxStatus(t, inboxRequest(app, "GET", "messages?before=-1", "", alice, ""), 400)
 }
 
 func TestWebmasterClaimExpiryAndAtomicAck(t *testing.T) {
@@ -300,9 +277,10 @@ func TestWebmasterRejectsDisplayedSessionAfterCookieSwitch(t *testing.T) {
 			}
 		}
 	}
-	history := inboxResponse[inboxTestBatch](t, fromPage("GET", after.ID), 200)
-	if len(history.Messages) != 0 {
-		t.Fatalf("stale submission was stored: %+v", history)
+	requireInboxStatus(t, fromPage("GET", after.ID), 403)
+	var stored int
+	if err := pg.db.QueryRow("SELECT count(*) FROM webmaster_messages").Scan(&stored); err != nil || stored != 0 {
+		t.Fatal("stale submission", stored, err)
 	}
 	requireInboxStatus(t, fromPage("POST", after.ID), 201)
 }

@@ -1,0 +1,19 @@
+[Unit]
+Description=Refresh the public Obsidian catalog from zhangyuan.click
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=personal-hub-kb
+Group=personal-hub-kb
+Environment=AI_SITE_VAULT=/run/personal-hub-kb
+ExecStart=/usr/bin/python3 /run/personal-hub-kb/export.py
+BindReadOnlyPaths=/opt/personal_hub/website/deploy/sync_public_knowledge.py:/run/personal-hub-kb/export.py
+RuntimeDirectory=personal-hub-kb
+BindPaths=/opt/personal_hub/website/tcp_comm/internal/chat/小站知识库/公开资料:/run/personal-hub-kb/公开资料
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0022
+TimeoutStartSec=4min

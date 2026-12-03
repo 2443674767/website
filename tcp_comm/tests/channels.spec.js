@@ -33,22 +33,22 @@ test('channels isolate messages and notify all current-channel observers of voic
   await expect(r.locator('#voice-count')).toHaveText('0 / 5');expect(await tones(r)).toBe(other);
   await p.getByLabel('当前频道').selectOption('public');
   await expect(q.locator('#voice-count')).toHaveText('0 / 5');await expect.poll(()=>tones(q),{timeout:15000}).toBe(before+4);
-  await q.reload();await expect(q.getByText(text,{exact:true})).toBeVisible();expect(await tones(q)).toBe(0);
+  await q.reload();await expect(q.locator('#connection-label')).toHaveText('已连接');await expect(q.getByText(text,{exact:true})).toHaveCount(0);expect(await tones(q)).toBe(0);
   expect(await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await q.screenshot({path:'test-results/channels-mobile.png',fullPage:true});
   await q.getByRole('button',{name:'关闭提示音',exact:true}).click();
-  await p.getByLabel('当前频道').selectOption({label:name});await expect(p.getByText(text,{exact:true})).toBeVisible();
+  await p.getByLabel('当前频道').selectOption({label:name});await expect(p.getByText(text,{exact:true})).toHaveCount(0);
   await p.getByLabel('消息内容').fill('静音后的消息');await p.getByRole('button',{name:'发送消息',exact:true}).click();
   await expect(q.getByText('静音后的消息',{exact:true})).toBeVisible();expect(await tones(q)).toBe(0);
  } finally {await Promise.all(contexts.map(c=>c.close()))}
 });
 
-test('live notification survives history arriving first; history, rosters and duplicate events stay silent',async({page})=>{
+test('only live messages produce a notification and duplicates stay silent',async({page})=>{
  let socket;let connections=0;
  const message={id:99999,channel_id:'public',client_id:'race',session_id:'someone',nickname:'伙伴',kind:'text',text:'历史与实时同时到达',created_at:'2026-11-10T12:00:00Z'};
  await page.routeWebSocket('**/ws',ws=>{socket=ws;connections++;ws.send(JSON.stringify({type:'ready'}));ws.send(JSON.stringify({type:'voice',members:[{id:'someone',nickname:'伙伴',slot:0}]}));});
  await page.route('**/api/messages*',route=>route.fulfill({json:[message]}));
- await login(page,'实时提示');await expect(page.getByText(message.text,{exact:true})).toBeVisible();expect(await tones(page)).toBe(0);
+ await login(page,'实时提示');await expect(page.getByText(message.text,{exact:true})).toHaveCount(0);expect(await tones(page)).toBe(0);
  socket.send(JSON.stringify({type:'message',message}));await expect.poll(()=>tones(page)).toBe(1);
  socket.send(JSON.stringify({type:'message',message}));socket.close();await expect.poll(()=>connections).toBe(2);
  await expect(page.locator('#connection-label')).toHaveText('已连接');expect(await tones(page)).toBe(1);
@@ -67,17 +67,4 @@ test('delayed channel list cannot remove the channel just created',async({page})
  await expect(page.locator('#channel-title')).toHaveText(name);release();await page.waitForTimeout(200);
  await expect(page.locator('#channel-title')).toHaveText(name);
  await expect(page.locator('#channel-select option:checked')).toHaveText(name);
-});
-
-test('switching channels discards a delayed history response',async({page})=>{
- let release;
- await page.route('**/api/messages*',async route=>{
-  if(new URL(route.request().url()).searchParams.has('channel_id'))return route.continue();
-  await new Promise(resolve=>release=resolve);
-  return route.fulfill({json:[{id:88888,channel_id:'public',session_id:'someone',nickname:'伙伴',kind:'text',text:'不该出现的旧频道历史',created_at:'2026-11-10T12:00:00Z'}]});
- });
- await login(page,'切换历史');await expect.poll(()=>Boolean(release)).toBe(true);
- await page.getByRole('button',{name:'创建频道',exact:true}).click();await page.getByLabel('频道名称').fill(`慢历史-${Date.now()}`);await page.getByRole('button',{name:'确认创建',exact:true}).click();
- await expect(page.locator('#channel-select')).not.toHaveValue('public');await expect(page.locator('#connection-label')).toHaveText('已连接');release();await page.waitForTimeout(150);
- await expect(page.getByText('不该出现的旧频道历史',{exact:true})).toHaveCount(0);
 });

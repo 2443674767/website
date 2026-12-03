@@ -22,7 +22,6 @@ function rejectStaleSession(error) {
   records.value.clear()
   draft.value = ''
   receipt.value = ''
-  historyRequest++
   forgetRetry()
   return true
 }
@@ -33,36 +32,14 @@ const aiVisible = computed(() => mode.value === 'ai' && !sessionError.value)
 const dialog = ref(null)
 const draft = ref('')
 const sending = ref(false)
-const loading = ref(false)
-const historyScope = ref('')
 const records = ref(new Map())
 const sorted = computed(() => [...records.value.values()].sort((a, b) => b.id - a.id))
-const older = ref(false)
 const receipt = ref('')
-const historyError = ref('')
 const sendError = ref('')
 const count = computed(() => Array.from(draft.value.trim()).length)
 const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
 const retryKey = 'lan-chat-feedback-retry:' + props.user.id
 let pending
-let historyRequest = 0
-
-async function load(before) {
-  const request = ++historyRequest
-  loading.value = true
-  historyError.value = ''
-  try {
-    const page = await props.request(endpoint + (before ? '?before=' + before : ''), { headers: sessionHeaders })
-    if (request !== historyRequest) return
-    for (const message of page.messages) records.value.set(message.id, message)
-    historyScope.value = page.history_scope
-    older.value = page.messages.length === 50
-  } catch (error) {
-    if (!rejectStaleSession(error) && request === historyRequest) historyError.value = error.message
-  } finally {
-    if (request === historyRequest) loading.value = false
-  }
-}
 
 const modeKey = 'lan-chat-feedback-mode:' + props.user.id
 const dialogueModeKey = 'lan-chat-dialogue-mode:' + props.user.id
@@ -82,11 +59,8 @@ function openPanel() {
     history.replaceState(history.state, '', url)
   }
   dialog.value.showModal()
-  if (props.entry === null && props.user.account_id && !sessionError.value) {
-    records.value.clear()
-    older.value = false
-    void load()
-  }
+  records.value.clear()
+  receipt.value = ''
 }
 onMounted(() => { if (props.open) openPanel() })
 watch(() => props.open, open => {
@@ -151,11 +125,8 @@ async function send() {
         <AiDialogue :key="dialogueMode" :entry="entry" :mode="dialogueMode" :assistant-name="assistantName" :user="user" :request="request" @session-changed="rejectStaleSession" />
       </template>
       <template v-else-if="mode === 'message' && user.account_id">
-        <p class="feedback-privacy">留言仅供你和站长查看。</p>
-        <p v-if="historyScope === 'session'" class="feedback-scope">
-          你的账号使用空密码。本次留言仅在当前登录会话可见，退出登录或更换设备后将无法查看。
-        </p>
-        <form v-if="historyScope" class="direct-compose" @submit.prevent="send">
+        <p class="feedback-privacy">提交后可在本次窗口确认，历史留言仅站长可查。</p>
+        <form class="direct-compose" @submit.prevent="send">
           <label for="feedback-text">留言内容</label>
           <textarea id="feedback-text" v-model="draft" rows="3" placeholder="写下你想告诉站长的事…" required></textarea>
           <div class="feedback-actions">
@@ -167,20 +138,14 @@ async function send() {
         </form>
         <p v-if="sendError" class="error" role="alert">{{ sendError }}</p>
         <p v-if="receipt" class="social-feedback" role="status">{{ receipt }}</p>
-        <section aria-labelledby="feedback-history-title">
-          <h3 id="feedback-history-title">我的留言</h3>
+        <section v-if="sorted.length" aria-labelledby="feedback-history-title">
+          <h3 id="feedback-history-title">本次提交</h3>
           <ul v-if="sorted.length" class="feedback-history">
             <li v-for="message in sorted" :key="message.id">
               <div class="direct-meta"><strong>#{{ message.id }}</strong><time :datetime="message.created_at">{{ date.format(new Date(message.created_at)) }}</time></div>
               <p>{{ message.text }}</p>
             </li>
           </ul>
-          <p v-else-if="!loading && !historyError" class="social-empty">还没有留言。</p>
-          <p v-if="loading" class="social-empty" role="status">正在加载留言…</p>
-          <p v-if="historyError" class="error" role="alert">{{ historyError }}</p>
-          <button v-if="historyError || older" type="button" class="text-button" :disabled="loading" @click="load(sorted.at(-1)?.id)">
-            {{ historyError ? '重新加载' : '查看更早的留言' }}
-          </button>
         </section>
       </template>
       <template v-else-if="mode === 'message'">
@@ -199,8 +164,7 @@ async function send() {
 .feedback-modes { margin: 12px 0; }
 .dialogue-modes { flex: none; margin: 0 0 10px; }
 .dialogue-modes button { padding: 6px; }
-.feedback-privacy, .feedback-scope { margin: 12px 0 18px; color: #466155; font-size: 14px; line-height: 1.65; }
-.feedback-scope { padding: 8px 12px; background: #f2f5ef; border-radius: 8px; }
+.feedback-privacy { margin: 12px 0 18px; color: #466155; font-size: 14px; line-height: 1.65; }
 .feedback-actions { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .feedback-actions small { color: #5c7067; }
 .feedback-actions .error { color: #a23d37; }

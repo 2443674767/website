@@ -36,6 +36,7 @@ func photoUpload(t *testing.T, endpoint string, cookie *http.Cookie, data []byte
 func TestPhotoUploadHistoryAndIsolation(t *testing.T) {
 	ts, store := testServer(t)
 	cookie := login(t, ts, "照片用户")
+	_, view := openLiveMediaView(t, ts, cookie, PublicChannel)
 	var buf bytes.Buffer
 	img := image.NewRGBA(image.Rect(0, 0, 3, 2))
 	img.Set(1, 1, color.RGBA{255, 0, 0, 255})
@@ -67,12 +68,21 @@ func TestPhotoUploadHistoryAndIsolation(t *testing.T) {
 	if err != nil || len(page) != 1 || page[0].ID != m.ID {
 		t.Fatal("photo history", err)
 	}
+	var changed bytes.Buffer
+	img.Set(1, 1, color.RGBA{0, 0, 255, 255})
+	png.Encode(&changed, img)
+	mismatch := photoUpload(t, ts.URL+"/api/photos", cookie, changed.Bytes(), "photo-once")
+	body, _ := io.ReadAll(mismatch.Body)
+	mismatch.Body.Close()
+	if mismatch.StatusCode != 409 || bytes.Contains(body, []byte(m.Media)) {
+		t.Fatal("reused photo ID exposed media", mismatch.StatusCode)
+	}
 	res = request(t, ts, "GET", "/media/"+m.Media, "", nil)
 	res.Body.Close()
 	if res.StatusCode != 401 {
 		t.Fatal("public media")
 	}
-	res = request(t, ts, "GET", "/media/"+m.Media, "", cookie)
+	res = request(t, ts, "GET", "/media/"+m.Media+"?view="+view, "", cookie)
 	raw, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	if res.StatusCode != 200 {
@@ -85,7 +95,7 @@ func TestPhotoUploadHistoryAndIsolation(t *testing.T) {
 	var ch Channel
 	json.NewDecoder(res.Body).Decode(&ch)
 	res.Body.Close()
-	res = request(t, ts, "GET", "/media/"+m.Media+"?channel_id="+ch.ID, "", cookie)
+	res = request(t, ts, "GET", "/media/"+m.Media+"?view="+view+"&channel_id="+ch.ID, "", cookie)
 	res.Body.Close()
 	if res.StatusCode != 404 {
 		t.Fatal("cross-channel media exposed")

@@ -35,7 +35,7 @@ if(matchMedia('(pointer:coarse)').matches) {
   world.controls.setTouch()
   for(const name of ['joystick','boost','forward','brake','backward']) world.controls.touch[name].$element.dataset.driveTarget=name
 }
-world.mapChat=new MapChat({releaseDriving:noop,loadHistory:async()=>({messages:[]}),loadPrivateHistory:async()=>({turns:[],owner_key:'test'})})
+world.mapChat=new MapChat({releaseDriving:noop,loadPrivateHistory:async()=>({turns:[],owner_key:'test'})})
 new MapOverview(world,noop)
 new MapVoice(world)
 new MapNickname(world)
@@ -54,7 +54,7 @@ for (const [name, width, height, touch, scale] of [
       const page = await context.newPage()
       await page.route('**/index.js', route => route.fulfill({contentType:'text/javascript',body:hud}))
       await page.goto(origin)
-      await expect(page.locator('.map-chat-toolbar button')).toHaveCount(6)
+      await expect(page.locator('.map-chat-toolbar button')).toHaveCount(5)
       await page.evaluate(scale => { document.documentElement.style.fontSize = 16*scale + 'px' }, scale)
       const violations = await page.evaluate(() => {
         const problems = []
@@ -102,9 +102,7 @@ for (const [name, width, height, touch, scale] of [
       await page.locator('.map-chat-toggle-wheel').click()
       await expect(page.locator('.map-chat-wheel')).toBeVisible()
       await page.keyboard.press('Escape')
-      await page.locator('.map-chat-history-open').click()
-      await expect(page.locator('.map-chat-history[open]')).toBeVisible()
-      await page.keyboard.press('Escape')
+      await expect(page.locator('.map-chat-history-open')).toHaveCount(0)
       await page.locator('.map-chat-private-open').click()
       await expect(page.locator('.map-private-dialog')).toBeVisible()
       await page.keyboard.press('Escape')
@@ -166,3 +164,28 @@ for (const width of [1280,390]) {
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
   })
 }
+
+test('camera and bookshop shortcuts remain separately clickable after driving starts', async ({ page }) => {
+  await page.route('**/index.js', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: `import '/style/main.css'
+      import '/style/blog.css'
+      for (const item of document.querySelectorAll('.camera-picker, .blog-shortcut')) item.hidden = false`,
+  }))
+  await page.goto(origin)
+  const camera = page.getByRole('combobox', { name: '地图视角' })
+  const bookshop = page.getByRole('button', { name: '前往博客书屋' })
+  const guide = page.locator('.site-guide summary')
+  for (const [width, height] of [[1280, 800], [667, 375], [390, 844], [320, 568]]) {
+    await page.setViewportSize({ width, height })
+    const a = await camera.boundingBox(), b = await bookshop.boundingBox()
+    expect(a && b).toBeTruthy()
+    expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true)
+    await camera.click({ trial: true })
+    await bookshop.click({ trial: true })
+    await guide.click()
+    await expect(camera).toBeHidden()
+    await expect(bookshop).toBeHidden()
+    await guide.click()
+  }
+})

@@ -1,7 +1,10 @@
 package chat
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -46,5 +49,54 @@ func TestAIContextDropsOldestWholePairAtCapacity(t *testing.T) {
 	}, "地图上的")
 	if len(msgs) != 4 || msgs[1].Content != "保留入口" || msgs[2].Content != "保留哪个入口？" || msgs[3].Content != "地图上的" {
 		t.Fatal("over-budget history displaced the recent exchange")
+	}
+}
+
+func TestDeepSeekKeySwitchesModel(t *testing.T) {
+	t.Setenv("AI_MODEL_BASE_URL", "http://local-model/v1")
+	t.Setenv("AI_MODEL_NAME", "local")
+	t.Setenv("AI_MODEL_API_KEY", "local-test-key")
+	for _, tc := range []struct {
+		name, key, endpoint, model, token string
+	}{
+		{"cloud", "cloud-test-key", "https://api.deepseek.com/chat/completions", "deepseek-flash", "cloud-test-key"},
+		{"local", "", "http://local-model/v1/chat/completions", "local", "local-test-key"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DEEPSEEK_API_KEY", tc.key)
+			t.Setenv("AI_MODEL_SOCKET", "")
+			if tc.name == "cloud" {
+				t.Setenv("AI_MODEL_SOCKET", "/unused/local-model.sock")
+			}
+			m := newAIModel()
+			if m == nil || m.endpoint != tc.endpoint {
+				t.Fatal("wrong model endpoint")
+			}
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req struct {
+					Model    string
+					Stream   bool
+					Thinking map[string]string
+				}
+				if r.Header.Get("Authorization") != "Bearer "+tc.token || json.NewDecoder(r.Body).Decode(&req) != nil || req.Model != tc.model || !req.Stream {
+					t.Error("wrong authentication, model or streaming mode")
+				}
+				if tc.key != "" && req.Thinking["type"] != "disabled" || tc.key == "" && req.Thinking != nil {
+					t.Error("wrong thinking mode")
+				}
+				fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}`)
+				fmt.Fprintln(w, "data: [DONE]")
+			}))
+			defer upstream.Close()
+			m.endpoint = upstream.URL
+			var answer strings.Builder
+			err := m.stream(t.Context(), []aiModelMessage{{"user", "hello"}}, func(s string) error {
+				answer.WriteString(s)
+				return nil
+			})
+			if err != nil || answer.String() != "ok" {
+				t.Fatalf("stream failed: %v", err)
+			}
+		})
 	}
 }

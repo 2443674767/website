@@ -1,0 +1,184 @@
+{
+  "2025 年度工作": {
+    "source": [
+      "frontend/3d/src/javascript/World/Sections/ProjectsSection.js"
+    ],
+    "tests": {
+      "deploy/test_knowledge_release.py": "test_public_work_boards_and_contact_destinations"
+    },
+    "reviewed": "d50528cbbee21c560c5c62db08f1f766d887dc93c82d947672161c45c3914da7"
+  },
+  "2026 技术回顾": {
+    "source": [
+      "frontend/3d/src/javascript/World/Sections/ProjectsSection.js",
+      "frontend/3d/src/javascript/World/Sections/ExhibitPatrol.js"
+    ],
+    "tests": {
+      "frontend/3d/test/exhibit-patrol.test.js": "the patrol stays inside the 2026 exhibit, inspects all three boards, and can resume"
+    },
+    "reviewed": "ff4aeb9a5a768ab121fcca836bac3d184125ae98a32ba30fd77288f4b76d64e0"
+  },
+  "云脊越野赛": {
+    "source": [
+      "server/mountain.go"
+    ],
+    "tests": {
+      "server/mountain_test.go": "TestMountainJumpsAndDeadline"
+    },
+    "reviewed": "9d3d55da06f4380f585eb413e26b3d384e45c42c152fee8ebf0fdccc469ca66c"
+  },
+  "保龄球和彩蛋": {
+    "source": [
+      "frontend/3d/src/javascript/World/MapLayout.js",
+      "frontend/3d/src/javascript/World/EasterEggs.js",
+      "frontend/3d/src/javascript/World/Sections/PlaygroundSection.js"
+    ],
+    "tests": {
+      "frontend/3d/test/map-overview.test.js": "the full overview includes both easter eggs and cars outside the authored scenery"
+    },
+    "reviewed": "e8976fb9dfa084b1ad629e9cb21f70320f4972c7ae2faffd8791529ce177d285"
+  },
+  "博客书屋": {
+    "source": [
+      "server/cmd/content/blog_activity.go",
+      "frontend/3d/src/javascript/World/Sections/BlogDiscussion.js"
+    ],
+    "tests": {
+      "server/cmd/content/blog_activity_thread_test.go": "TestThreadedBlogActivity"
+    },
+    "reviewed": "f5fa2fa0fff2e629f9a872140942e70edbcd7b7831da6965a2c743750d7e50a1"
+  },
+  "地图全览和频道": {
+    "source": [
+      "frontend/3d/src/javascript/World/MapOverview.js",
+      "server/world_channels.go",
+      "server/world.lua",
+      "server/world_snapshot.go"
+    ],
+    "tests": {
+      "frontend/3d/test/map-overview.test.js": "overlapping painted markers cycle by visitor",
+      "server/world_channels_test.go": "TestWorldChannelIsolation"
+    },
+    "reviewed": "598459445c9e2e5cf831e3660fa528752b6c4536f148df5569b1ba2809bb1192"
+  },
+  "地图聊天与小助理": {
+    "source": [
+      "tcp_comm/internal/chat/ai_harness.go",
+      "tcp_comm/internal/chat/map_ai.go",
+      "server/world_memory.go"
+    ],
+    "tests": {
+      "tcp_comm/internal/chat/ai_memory_test.go": "TestPublicHarnessAcceptsOnlyWorldProvidedMemory"
+    },
+    "reviewed": "17110ba5b6c14fa37a694e1f98d03bed91bc3507e558d7838b69c1008ff25c55"
+  },
+  "站点与站长": {
+    "source": [
+      "frontend/3d/src/index.html"
+    ],
+    "tests": {
+      "deploy/test_knowledge_release.py": "test_public_work_boards_and_contact_destinations"
+    },
+    "reviewed": "eb28f5caae334cbfd943adfc159d2c8587a3b946e3b228e25cfa105ccaf8eab1"
+  },
+  "给站长留言": {
+    "source": [
+      "tcp_comm/internal/chat/webmaster.go",
+      "tcp_comm/internal/chat/postgres_webmaster.go"
+    ],
+    "tests": {
+      "tcp_comm/internal/chat/webmaster_test.go": "TestWebmasterPrivateHistoryAndIdempotency"
+    },
+    "reviewed": "a7fb9530935d6b3e45dbea686e907128b16c2c1972990bd2aba3e93a29d143c0"
+  },
+  "邻语聊天室": {
+    "source": [
+      "frontend/3d/src/javascript/World/Sections/ChatSection.js",
+      "tcp_comm/internal/chat/hub.go",
+      "tcp_comm/internal/chat/server.go"
+    ],
+    "tests": {
+      "tcp_comm/internal/chat/online_count_test.go": "TestPublicOnlineCountDeduplicatesActiveSessions",
+      "frontend/3d/test/chat-terminal.test.js": "the chat terminal at the central plaza has an entrance and refreshes the online count"
+    },
+    "reviewed": "da470d8896b059f4e79bb33fb66e5857970fd3e50616d668688053b1cafba9b9"
+  },
+  "长城与联系入口": {
+    "source": [
+      "frontend/3d/src/javascript/World/Sections/courtyardDecorations.js",
+      "frontend/3d/src/index.html"
+    ],
+    "tests": {
+      "frontend/3d/test/contact-courtyard.test.js": "the exhibit row fits between the walls and the road runs under both gatehouses",
+      "deploy/test_knowledge_release.py": "test_public_work_boards_and_contact_destinations"
+    },
+    "reviewed": "c5c77bcb1c78fe6022aecdccbb4d17c73b6ab5cb31e7c76b6e00521b1897d7cc"
+  },
+  "雷速登遥控赛车": {
+    "source": [
+      "frontend/3d/src/race/rcTrack.js",
+      "frontend/3d/src/race/rc.js"
+    ],
+    "tests": {
+      "frontend/3d/test/rc-track.test.js": "reversing across the start cannot earn a lap; recovery restores the last gate"
+    },
+    "reviewed": "c29c7d27f8084031d18fe2af95341bda009ae5a03b042846906515adadc96811"
+  },
+  "需求书架与开发对话": {
+    "source": [
+      "frontend/3d/src/javascript/World/Sections/RequirementShelf.js",
+      "frontend/3d/src/javascript/blogClient.js",
+      "tcp_comm/internal/chat/ai_requirement_commands.go"
+    ],
+    "tests": {
+      "frontend/3d/test/requirement-shelf.test.js": "version and state filters apply on both sides of a pagination boundary",
+      "tcp_comm/internal/chat/requirements_test.go": "TestRequirementShelfAndApproval"
+    },
+    "reviewed": "21d760b5d340ac95b762a67116406a7383badb19892a720649bb7d15f9f3b02a"
+  },
+  "青湾环线": {
+    "source": [
+      "server/race.go"
+    ],
+    "tests": {
+      "server/race_test.go": "TestRaceFinishAndCutoff"
+    },
+    "reviewed": "bf89a2a804e587c32a50f3425a302886e8a47ced586ab3709b383168a3ffc5ee"
+  },
+  "项目画板": {
+    "source": [
+      "frontend/3d/src/javascript/World/Sections/ProjectsSection.js",
+      "frontend/3d/src/javascript/World/Sections/fitProfileBoard.js"
+    ],
+    "tests": {
+      "frontend/3d/test/profile-board.test.js": "the profile image, angled frame and three Cannon boxes resize together without modifying the shared models",
+      "deploy/test_knowledge_release.py": "test_public_work_boards_and_contact_destinations"
+    },
+    "reviewed": "0230f492f47e11faffd412836c5e16f06fa39273377265c9c9ba25bc33b0c4b5"
+  },
+  "驾驶和探索": {
+    "source": [
+      "frontend/3d/src/javascript/World/SectionStream.js",
+      "frontend/3d/src/javascript/World/Controls.js"
+    ],
+    "tests": {
+      "frontend/3d/test/section-stream.test.js": "prefetch begins near the section and its barrier stays in place until mounting is complete"
+    },
+    "reviewed": "9c6522a558bafbb79bc1075b664d9d29217c72e9413f8758da99d894243bb6cf"
+  },
+  "小游戏厅": {
+    "source": [
+      "frontend/3d/src/javascript/World/Sections/ArcadeSection.js",
+      "frontend/3d/src/games/lobby.js",
+      "frontend/3d/src/games/gomoku.js",
+      "server/gomoku.go",
+      "frontend/3d/src/games/solo.js",
+      "frontend/3d/src/games/solo-rules.js"
+    ],
+    "tests": {
+      "server/gomoku_test.go": "TestGomokuTwoPlayers",
+      "frontend/3d/src/games/solo-rules.test.js": "2048 combines each tile only once"
+    },
+    "reviewed": "96317924f06a631c8cfd8b1cea8841ffcf41fe480e4389a619ca87cba71fb452"
+  }
+}

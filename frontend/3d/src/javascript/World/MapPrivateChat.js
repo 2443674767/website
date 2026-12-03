@@ -10,13 +10,13 @@ export default class MapPrivateChat
         this.dialog.setAttribute('aria-labelledby', 'map-private-title')
         this.dialog.innerHTML = `
             <header><h2 id="map-private-title">与源大侠的小助理私聊</h2><button type="button" data-close>关闭</button></header>
-            <p>这是普通对话，记录仅供你和站长查看。<a href="/chat/#development" target="_blank" rel="noopener">进入开发对话</a></p>
-            <div class="map-private-log" role="log" aria-label="私聊记录"></div>
+            <p>这是普通对话。此窗口显示本次提问和回答，站长可查阅保存的记录。<a href="/chat/#development" target="_blank" rel="noopener">进入开发对话</a></p>
+            <div class="map-private-log" role="log" aria-label="本次私聊"></div>
             <p class="map-private-status" role="status"></p>
             <form>
                 <label for="map-private-question">私聊问题</label>
                 <input id="map-private-question" autocomplete="off" enterkeyhint="send" required>
-                <footer><button type="button" data-refresh>刷新记录</button><button type="submit">发送私聊</button></footer>
+                <footer><button type="button" data-refresh>重新连接</button><button type="submit">发送私聊</button></footer>
             </form>`
         this.list = this.dialog.querySelector('.map-private-log')
         this.status = this.dialog.querySelector('.map-private-status')
@@ -69,7 +69,6 @@ export default class MapPrivateChat
         // Let an accepted turn finish on the server if the driver closes the dialog.
         this.writing = null
         this.thread = null
-        this.ownerKey = null
         this.retry = null
         this.input.value = ''
         this.composing = false
@@ -103,7 +102,7 @@ export default class MapPrivateChat
         }
         this.list.replaceChildren(...rows)
         this.list.scrollTop = this.list.scrollHeight
-        this.status.textContent = rows.length ? '' : '还没有私聊记录。'
+        this.status.textContent = rows.length ? '' : '可以开始提问。'
     }
 
     async load()
@@ -111,33 +110,28 @@ export default class MapPrivateChat
         if(!this.dialog.open) return
         this.reading?.abort()
         const request = this.reading = new AbortController()
-        this.thread = null
         this.sendButton.disabled = true
         this.list.replaceChildren()
-        this.status.textContent = '正在读取私聊记录…'
+        this.status.textContent = '正在确认私聊身份…'
         try
         {
             const page = await this.read(request.signal)
             if(this.reading !== request || !this.dialog.open) return
-            if(this.ownerKey && this.ownerKey !== page.owner_key)
+            if(!this.thread || this.thread.owner_key !== page.owner_key)
             {
-                this.writing = null
-                this.retry = null
-                this.input.value = ''
+                if(this.thread)
+                {
+                    this.writing = null
+                    this.retry = null
+                    this.input.value = ''
+                }
+                this.thread = {owner_key: page.owner_key, conversation_id: 0, turns: []}
             }
-            this.ownerKey = page.owner_key
-            this.thread = page
-            const saved = this.retry && page.turns.find(turn => turn.client_id === this.retry.client_id)
-            if(saved && saved.status !== 'pending')
-            {
-                if(saved.status === 'completed' && this.input.value.trim() === this.retry.text) this.input.value = ''
-                this.retry = null
-            }
-            this.render(page.turns)
+            this.render(this.thread.turns)
         }
         catch(error)
         {
-            if(this.reading === request) this.status.textContent = error.message || '读取失败，请刷新记录。'
+            if(this.reading === request) this.status.textContent = error.message || '暂时无法连接，请重试。'
         }
         finally
         {
@@ -190,7 +184,8 @@ export default class MapPrivateChat
         {
             if(this.writing !== payload || !this.dialog.open) return
             if(error.code === 'session_changed') { await this.sessionChanged(); return }
-            if(error.code === 'ai_failed') this.retry = null
+            if(error.code === 'ai_processed' && this.input.value.trim() === text) this.input.value = ''
+            if(error.code === 'ai_failed' || error.code === 'ai_processed') this.retry = null
             this.status.textContent = error.message || '提问失败，请重试。'
         }
         finally

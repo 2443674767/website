@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DirectChat from './DirectChat.vue'
 
-const props = defineProps({ user: Object, revision: Number, request: Function })
+const props = defineProps({ user: Object, revision: Number, directMessages: Map, request: Function })
+const emit = defineEmits(['received'])
 const panel = ref(null)
 const opened = ref(false)
 const contacts = ref({ friends: [], incoming: [], outgoing: [] })
@@ -20,7 +21,6 @@ const listError = ref('')
 const loading = ref(false)
 const acting = ref(false)
 const removing = ref(null)
-const conversationRevision = ref(0)
 let active = true
 let needsRefresh = false
 let refreshing
@@ -48,7 +48,6 @@ async function sync() {
           peer.value = null
           feedback.value = '好友关系已变更'
         }
-        conversationRevision.value++
       } catch (error) {
         if (active) listError.value = error.message
       }
@@ -151,7 +150,8 @@ onBeforeUnmount(() => {
           :user="user"
           :person="selected"
           :request="request"
-          :revision="conversationRevision"
+          :messages="directMessages.get(selected.generation)"
+          @received="message => emit('received', selected.generation, message)"
           @recheck="refresh"
         />
       </template>
@@ -218,7 +218,7 @@ onBeforeUnmount(() => {
             <li v-for="person in contacts.friends" :key="person.id + ':' + person.generation">
               <strong>{{ person.username }}</strong>
               <template v-if="removing?.id === person.id && removing?.generation === person.generation">
-                <small class="delete-note">删除后将停止私聊，重新成为好友可查看原记录。</small>
+                <small class="delete-note">删除后将停止私聊。</small>
                 <button
                   type="button"
                   class="danger"

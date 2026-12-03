@@ -223,18 +223,18 @@ func (s *postgresStore) messagePage(ctx context.Context, account, peer, generati
 	return page, tx.Commit()
 }
 
-func (s *postgresStore) sendDirect(ctx context.Context, account, peer, generation, client, text string) (directMessage, error) {
+func (s *postgresStore) sendDirect(ctx context.Context, account, peer, generation, client, text string) (directMessage, bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return directMessage{}, err
+		return directMessage{}, false, err
 	}
 	defer tx.Rollback()
 	r, err := s.lockedRelation(ctx, tx, account, peer, generation, "FOR UPDATE")
 	if err != nil {
-		return directMessage{}, err
+		return directMessage{}, false, err
 	}
 	if r.State != "accepted" {
-		return directMessage{}, friendPending
+		return directMessage{}, false, friendPending
 	}
 	prior, err := scanDirectMessage(tx.QueryRowContext(ctx, `SELECT `+directMessageColumns+` FROM direct_messages
  WHERE pair=$1 AND sender_id=$2 AND client_id=$3`, r.ID, account, client))
@@ -242,16 +242,16 @@ func (s *postgresStore) sendDirect(ctx context.Context, account, peer, generatio
 		return repeatDM(prior, text)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
-		return directMessage{}, err
+		return directMessage{}, false, err
 	}
 	msg := directMessage{ID: r.Seq + 1, Sender: account, Client: client, Text: text, CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
 	_, err = tx.ExecContext(ctx, `INSERT INTO direct_messages(pair,id,sender_id,client_id,text,created_at) VALUES($1,$2,$3,$4,$5,$6)`,
 		r.ID, msg.ID, account, client, text, msg.CreatedAt)
 	if err != nil {
-		return directMessage{}, err
+		return directMessage{}, false, err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE friendships SET seq=$1 WHERE id=$2`, msg.ID, r.ID); err != nil {
-		return directMessage{}, err
+		return directMessage{}, false, err
 	}
-	return msg, tx.Commit()
+	return msg, true, tx.Commit()
 }

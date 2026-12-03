@@ -162,7 +162,7 @@ function submitOnEnter(event) {
               state.channels.find((c) => c.id === state.channel)?.name || '公共频道'
             }}</strong>
           </h1>
-          <p>聊天记录会保留，共享文件可在到期前下载。</p>
+          <p>这里显示连接后收到的新消息，共享文件可在到期前下载。</p>
         </div>
         <div class="chat-header-tools">
           <FriendsPanel
@@ -170,6 +170,8 @@ function submitOnEnter(event) {
             :key="state.user.id"
             :user="state.user"
             :revision="state.socialRevision"
+            :direct-messages="state.directMessages"
+            @received="chat.receiveDirect"
             :request="(path, options) => chat.api(path, options)"
           />
           <div id="connection" class="connection" :data-state="state.connection">
@@ -179,7 +181,6 @@ function submitOnEnter(event) {
       </header>
       <section id="video-grid" class="video-grid" aria-label="视频通话" hidden></section>
       <div id="messages-scroll" class="messages-scroll">
-        <button id="load-older" class="load-older" hidden>查看更早的消息 ↑</button>
         <div id="empty-state" class="empty-state" :hidden="state.messages.size > 0">
           <span>✦</span>
           <h2>好聊的事，从一句你好开始</h2>
@@ -190,6 +191,7 @@ function submitOnEnter(event) {
             v-for="message in messages"
             :key="message.id"
             :message="message"
+            :media-view="state.mediaView"
             :own="message.session_id === state.user?.id"
             :status="state.fileStatuses.get(message.file?.id)"
             @notice="chat.notice($event)"
@@ -249,7 +251,7 @@ function submitOnEnter(event) {
               v-model="state.draft"
               @keydown="submitOnEnter"
               aria-label="消息内容"
-              placeholder="说点什么，让大家听见…"
+              placeholder="发消息，或用 /chatdev 公开提交需求"
               rows="2"
               maxlength="4000"
             ></textarea>

@@ -21,7 +21,7 @@ const turn = { id: 15, user_text: '上次问题', assistant_text: '原来的回�
 const thread = { owner_key: 'browser-a', conversation_id: 12, scope: 'browser', turns: [turn] }
 const text = el => (el.textContent || '') + (el.children || []).map(text).join('')
 
-test('a guest can reopen their private conversation and continue it with an idempotent private request', async t => {
+test('a guest starts with an empty view, sees this session’s replies, and retains its thread on identity refresh', async t => {
     let history = thread
     const sent = []
     const view = setup(t, { read: async () => history, ask: async payload => {
@@ -32,16 +32,19 @@ test('a guest can reopen their private conversation and continue it with an idem
         return {turn_id: 16, answer: '新回答', conversation_id: 12}
     } })
     await view.load()
-    assert.match(text(view.list), /上次问题.*原来的回答/)
+    assert.equal(text(view.list), '')
     view.input.value = '私下续问'
     await view.submit()
     assert.equal(view.input.value, '私下续问')
     await view.submit()
     assert.equal(view.input.value, '')
-    assert.match(text(view.list), /原来的回答.*私下续问.*新回答/)
+    await view.load()
+    assert.match(text(view.list), /私下续问.*新回答/)
+    assert.doesNotMatch(text(view.list), /原来的回答/)
+    assert.equal(view.thread.conversation_id, 12)
     assert.ok(sent[0].client_id)
     assert.deepEqual(sent, [0, 1].map(() => ({
-        text: '私下续问', client_id: sent[0].client_id, owner_key: 'browser-a', conversation_id: 12
+        text: '私下续问', client_id: sent[0].client_id, owner_key: 'browser-a', conversation_id: 0
     })))
 })
 

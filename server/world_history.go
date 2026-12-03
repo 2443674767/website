@@ -54,7 +54,6 @@ type worldChatArchive struct {
 	room            string
 	mu              sync.Mutex
 	tail            []worldChatMessage // ascending, immutable after publishing to readers
-	overflow        bool
 	attempt         time.Time
 	loaded, loading bool
 }
@@ -72,6 +71,31 @@ CREATE TABLE IF NOT EXISTS personal_hub_map_messages (
 	player text NOT NULL, name text NOT NULL, body text NOT NULL, sticker text NOT NULL,
 	nonce text, PRIMARY KEY (room, ms, seq), UNIQUE(room,player,nonce)
 );
+ALTER TABLE personal_hub_map_messages ADD COLUMN IF NOT EXISTS assistant_success boolean;
+CREATE TABLE IF NOT EXISTS personal_hub_map_chat_archive (
+    room text NOT NULL, ms bigint NOT NULL, seq integer NOT NULL,
+    player text NOT NULL, name text NOT NULL, body text NOT NULL, sticker text NOT NULL,
+    nonce text, assistant_success boolean, PRIMARY KEY (room,ms,seq)
+);
+CREATE INDEX IF NOT EXISTS personal_hub_map_memory_questions ON personal_hub_map_chat_archive(room,ms,seq) WHERE nonce LIKE 'assistant:%';
+CREATE INDEX IF NOT EXISTS personal_hub_map_memory_replies ON personal_hub_map_chat_archive(room,player,nonce) WHERE player='map-assistant';
+CREATE OR REPLACE FUNCTION personal_hub_archive_map_chat() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO personal_hub_map_chat_archive(room,ms,seq,player,name,body,sticker,nonce,assistant_success)
+    VALUES (NEW.room,NEW.ms,NEW.seq,NEW.player,NEW.name,NEW.body,NEW.sticker,NEW.nonce,NEW.assistant_success)
+    ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END $$;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='personal_hub_map_messages'::regclass
+                   AND tgname='personal_hub_chat_archive_insert') THEN
+        CREATE TRIGGER personal_hub_chat_archive_insert AFTER INSERT ON personal_hub_map_messages
+        FOR EACH ROW EXECUTE FUNCTION personal_hub_archive_map_chat();
+        INSERT INTO personal_hub_map_chat_archive(room,ms,seq,player,name,body,sticker,nonce,assistant_success)
+        SELECT room,ms,seq,player,name,body,sticker,nonce,assistant_success FROM personal_hub_map_messages ON CONFLICT DO NOTHING;
+    END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS personal_hub_map_assistant_questions ON personal_hub_map_messages(ms) WHERE nonce LIKE 'assistant:%';
 CREATE INDEX IF NOT EXISTS personal_hub_map_messages_sender ON personal_hub_map_messages(room,player,ms DESC);
 `
@@ -171,6 +195,7 @@ func scanChatMessage(row interface{ Scan(...any) error }) (worldChatMessage, err
 	return m, err
 }
 
+var errChatConflict = errors.New("message nonce already used")
 var errChatLimited = errors.New("chat cooldown")
 
 func (a *worldChatArchive) publish(ctx context.Context, id, name string, input *worldMessageInput) (worldChatMessage, bool, error) {
@@ -184,9 +209,18 @@ func (a *worldChatArchive) publish(ctx context.Context, id, name string, input *
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,86400))`, a.room); err != nil {
 		return m, false, err
 	}
+	body, sticker := "", ""
+	if input.Text != nil {
+		body = *input.Text
+	} else {
+		sticker = *input.Sticker
+	}
 	m, err = scanChatMessage(tx.QueryRowContext(ctx, "SELECT "+chatColumns+" FROM personal_hub_map_messages WHERE room=$1 AND player=$2 AND nonce=$3", a.room, id, input.Nonce))
 	if err == nil {
 		if m.Time > time.Now().Add(-chatLifetime).UnixMilli() {
+			if m.Text != body || m.Sticker != sticker {
+				return worldChatMessage{}, false, errChatConflict
+			}
 			return m, false, nil
 		}
 		// A tab can reuse a nonce after the message expires but before the next sweep.
@@ -196,12 +230,6 @@ func (a *worldChatArchive) publish(ctx context.Context, id, name string, input *
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return m, false, err
 	}
-	body, sticker := "", ""
-	if input.Text != nil {
-		body = *input.Text
-	} else {
-		sticker = *input.Sticker
-	}
 	// Reserve the upper sequence range for the new writer. A still-running old
 	// container can emit Redis IDs in the same millisecond during a rolling upgrade.
 	m, err = scanChatMessage(tx.QueryRowContext(ctx, `WITH clock AS (
@@ -209,11 +237,11 @@ func (a *worldChatArchive) publish(ctx context.Context, id, name string, input *
 	), last_message AS (
 		SELECT ms,seq FROM personal_hub_map_messages WHERE room=$1 ORDER BY ms DESC,seq DESC LIMIT 1
 	)
-	INSERT INTO personal_hub_map_messages(room,ms,seq,player,name,body,sticker,nonce)
-	SELECT $1,greatest(clock.now,last_message.ms),CASE WHEN last_message.ms >= clock.now THEN greatest(1000000,last_message.seq+1) ELSE 1000000 END,$2,$3,$4,$5,$6
+	INSERT INTO personal_hub_map_messages(room,ms,seq,player,name,body,sticker,nonce,assistant_success)
+	SELECT $1,greatest(clock.now,last_message.ms),CASE WHEN last_message.ms >= clock.now THEN greatest(1000000,last_message.seq+1) ELSE 1000000 END,$2,$3,$4,$5,$6,CASE WHEN $7 THEN $8::boolean END
 	FROM clock LEFT JOIN last_message ON true
 	WHERE $7 OR NOT EXISTS (SELECT 1 FROM personal_hub_map_messages WHERE room=$1 AND player=$2 AND ms>clock.now-1000)
-	RETURNING `+chatColumns, a.room, id, name, body, sticker, input.Nonce, id == mapAssistantID))
+	RETURNING `+chatColumns, a.room, id, name, body, sticker, input.Nonce, id == mapAssistantID, input.rememberReply))
 	if errors.Is(err, sql.ErrNoRows) {
 		return m, false, errChatLimited
 	}
@@ -262,7 +290,7 @@ func (a *worldChatArchive) read(ctx context.Context, after, before chatPosition,
 
 var errChatRefreshing = errors.New("map chat is refreshing")
 
-func (a *worldChatArchive) recent(ctx context.Context) ([]worldChatMessage, bool, error) {
+func (a *worldChatArchive) recent(ctx context.Context) ([]worldChatMessage, error) {
 	now := time.Now()
 	a.mu.Lock()
 	if !a.loading && now.Sub(a.attempt) >= 200*time.Millisecond {
@@ -287,7 +315,6 @@ func (a *worldChatArchive) recent(ctx context.Context) ([]worldChatMessage, bool
 				rows := append(slices.Clone(a.tail), newRows...)
 				if len(rows) > chatTailSize {
 					rows = rows[len(rows)-chatTailSize:]
-					a.overflow = true
 				}
 				a.tail = rows
 			}
@@ -295,66 +322,68 @@ func (a *worldChatArchive) recent(ctx context.Context) ([]worldChatMessage, bool
 	}
 	defer a.mu.Unlock()
 	if !a.loaded {
-		return nil, false, errChatRefreshing
+		return nil, errChatRefreshing
 	}
 	cutoff := now.Add(-chatLifetime).UnixMilli()
 	if len(a.tail) > 0 && a.tail[0].Time <= cutoff {
 		start := sort.Search(len(a.tail), func(i int) bool { return a.tail[i].Time > cutoff })
 		a.tail = a.tail[start:]
-		a.overflow = false
 	}
-	return a.tail, a.overflow, nil
+	return a.tail, nil
 }
 
-func (a *worldChatArchive) live(ctx context.Context, after string) ([]worldChatMessage, string, error) {
-	rows, overflow, err := a.recent(ctx)
-	if err != nil {
-		return nil, "", err
-	}
-	if after == "0-0" {
-		if len(rows) > 24 {
-			rows = rows[len(rows)-24:]
+// Advance only the server-held cursor for this active player. Clients can opt
+// into the live feed but cannot select an earlier point in the archive.
+var advanceMapChat = redis.NewScript(`
+local raw = redis.call('HGET', KEYS[1], ARGV[1])
+if not raw then return 0 end
+local player = cjson.decode(raw)
+if player.chatCursor ~= ARGV[2] then return 0 end
+player.chatCursor = ARGV[3]
+redis.call('HSET', KEYS[1], ARGV[1], cjson.encode(player))
+return 1`)
+
+func (world worldHandler) appendLive(ctx context.Context, result, id, after string) (string, error) {
+	var messages []worldChatMessage
+	cursor := after
+	if strings.HasPrefix(after, "join:") {
+		// Take the committed high-water mark and DB clock together so a new
+		// message in this same millisecond can still reach the subscriber.
+		var pos chatPosition
+		err := world.chat.db.QueryRowContext(ctx, `WITH clock AS (
+            SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms
+        ), last_message AS (SELECT ms,seq FROM personal_hub_map_messages WHERE room=$1 ORDER BY ms DESC,seq DESC LIMIT 1)
+        SELECT greatest(clock.ms,last_message.ms), CASE WHEN last_message.ms >= clock.ms THEN last_message.seq ELSE 0 END
+        FROM clock LEFT JOIN last_message ON true`, world.key).Scan(&pos.ms, &pos.seq)
+		if err != nil {
+			return "", err
 		}
-		// Even a message with a reserved ID and a commit still in flight must be reachable.
-		after = "1-0"
+		cursor = pos.String()
 	} else {
+		rows, err := world.chat.recent(ctx)
+		if err != nil {
+			return "", err
+		}
 		pos := parseChatPosition(after)
-		if overflow && len(rows) > 0 && pos.less(rows[0].pos) {
-			rows, err = a.read(ctx, pos, chatPosition{}, 32, false)
-			if err != nil {
-				return nil, "", err
-			}
-		} else {
-			start := sort.Search(len(rows), func(i int) bool { return pos.less(rows[i].pos) })
-			rows = rows[start:]
-			if len(rows) > 32 {
-				rows = rows[:32]
-			}
+		start := sort.Search(len(rows), func(i int) bool { return pos.less(rows[i].pos) })
+		messages = rows[start:min(start+32, len(rows))]
+		if len(messages) > 0 {
+			cursor = messages[len(messages)-1].ID
 		}
 	}
-	if len(rows) > 0 {
-		after = rows[len(rows)-1].ID
-	} else {
-		rows = []worldChatMessage{}
-	}
-	return rows, after, nil
-}
-
-func (a *worldChatArchive) appendLive(ctx context.Context, result, after string) (string, error) {
-	if after == "" {
-		return result, nil
-	}
-	messages, cursor, err := a.live(ctx, after)
-	if err != nil {
-		return "", err
+	if cursor != after {
+		advanced, err := advanceMapChat.Run(ctx, world.redis, []string{world.key}, id, after, cursor).Int()
+		if err != nil || advanced != 1 {
+			return result, err
+		}
 	}
 	prefix := strings.TrimSuffix(result, "}")
 	if len(messages) == 0 {
 		return prefix + `,"messages":[],"cursor":"` + cursor + `"}`, nil
 	}
-	jsonMessages, err := json.Marshal(messages)
+	payload, err := json.Marshal(messages)
 	if err != nil {
 		return "", err
 	}
-	return prefix + `,"messages":` + string(jsonMessages) + `,"cursor":"` + cursor + `"}`, nil
+	return prefix + `,"messages":` + string(payload) + `,"cursor":"` + cursor + `"}`, nil
 }

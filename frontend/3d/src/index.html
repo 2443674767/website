@@ -37,17 +37,32 @@
             </div>
             <a class="site-arcade" data-mountain-open href="/?mountain=1">山地越野</a>
             <a class="site-chat" href="/chat/" target="_blank" rel="noopener">聊天室</a>
+            <div class="map-shortcuts">
+                <a class="site-arcade" href="/games/">小游戏厅</a>
+                <label class="camera-picker" hidden>
+                    <span>视角</span>
+                    <select aria-label="地图视角">
+                        <option value="map">默认视角</option>
+                        <option value="free">自由视角</option>
+                        <option value="chase">第三人称跟车</option>
+                    </select>
+                </label>
+                <button class="blog-shortcut" type="button" hidden>前往博客书屋</button>
+            </div>
             <details class="site-guide">
                 <summary>驾驶指南</summary>
                 <div class="site-guide-content" role="region" aria-label="驾驶指南内容" tabindex="0">
                     <p class="site-keyboard">方向键或 WASD 驾驶，空格刹车，R 键翻正车身。按 Enter 输入和发送地图消息，按 Y 选表情。驶入互动框后按 E 使用。</p>
                     <p class="site-touch">用左侧方向盘转向，按住右侧按钮前进或倒车。轻点地上的互动框即可使用。用左下方的按钮发消息或表情。</p>
+                    <p>自由视角下，左键拖动旋转，右键拖动平移，滚轮缩放。触屏可单指旋转，双指平移或缩放。</p>
                     <h2>地图导览</h2>
                     <dl class="guide-regions">
                         <dt>起点 · 立体字块</dt>
                         <dd>小车从张源的立体字块前出发，开过去可以撞动字块。沿石砖路可到中央广场。岔路旁的悬浮路牌写着目的地，顺着牌下的方向箭头行驶即可。</dd>
                         <dt>起点 · 需求书架</dt>
                         <dd>点选书封，或驶入书架前的互动框按 E，查看需求进度和实现结果。</dd>
+                        <dt>主路西侧 · 小游戏厅</dt>
+                        <dd>从起点沿石砖路向南，路西有一台蓝色街机。点按街机，或驶入机前互动框按 E，即可进入小游戏厅。</dd>
                         <dt>中央广场 · 聊天室</dt>
                         <dd>沿主路到广场，在东南侧点按发光通信终端，或驶入互动框按 E 进入聊天室。</dd>
                         <dt>起点支路 · 博客书屋</dt>

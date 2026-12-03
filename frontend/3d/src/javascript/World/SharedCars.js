@@ -366,28 +366,6 @@ export default class SharedCars
         this.world.mapOverview?.updatePlayers(players)
     }
 
-    async loadHistory(before)
-    {
-        const headers = this.headers
-        if(!headers || !this.profile) throw new Error('正在连接地图，稍后可查看记录')
-        const url = this.channelURL('/api/world/messages', before ? { before } : {})
-        const controller = new AbortController()
-        const timeout = setTimeout(() => controller.abort(), 5000)
-        try
-        {
-            const response = await fetch(url, { headers, signal: controller.signal })
-            if(response.status === 409 || this.headers !== headers) throw new Error('正在重新加入地图，稍后再试')
-            if(!response.ok) throw new Error('暂时无法读取地图消息，请重试')
-            return await response.json()
-        }
-        catch(error)
-        {
-            if(error.name === 'AbortError' || error instanceof TypeError) throw new Error('网络连接中断，请重试')
-            throw error
-        }
-        finally { clearTimeout(timeout) }
-    }
-
     async privateDialogue(payload, signal)
     {
         const headers = this.headers

@@ -80,6 +80,8 @@ func TestWorldChat(t *testing.T) {
 	if replay["id"] != msg["id"] {
 		t.Fatal("retry produced a second message")
 	}
+	call(1, true, `{"nonce":"first_1","text":"different"}`, 409)
+	call(1, true, `{"nonce":"first_1","sticker":"wave"}`, 409)
 	call(1, true, `{"nonce":"second","sticker":"wave"}`, 429)
 	call(1, true, `{"nonce":"x","sticker":"unknown"}`, 400)
 	call(1, true, `{"nonce":"x","text":"hello","sticker":"wave"}`, 400)
@@ -87,16 +89,20 @@ func TestWorldChat(t *testing.T) {
 	call(1, true, `{"nonce":"x","text":"`+strings.Repeat("字", 161)+`"}`, 400)
 	sticker := call(2, true, `{"nonce":"sticker-2","sticker":"boost"}`, 200)
 	time.Sleep(210 * time.Millisecond) // Allow the independent API instance to refresh its live tail.
-	history := call(3, false, `{"after":"0-0"}`, 200)
+	joined := call(3, false, `{"after":"1-0"}`, 200)
+	if len(joined["messages"].([]any)) != 0 {
+		t.Fatal("new visitor received saved chat")
+	}
+	history := call(1, false, fmt.Sprintf(`{"after":%q}`, entry["cursor"]), 200)
 	messages := history["messages"].([]any)
 	if len(messages) != 2 || messages[0].(map[string]any)["id"] != msg["id"] || messages[1].(map[string]any)["sticker"] != "boost" || history["cursor"] != sticker["id"] {
 		t.Fatalf("invalid feed %v", history)
 	}
-	partial := call(3, false, fmt.Sprintf(`{"after":%q}`, msg["id"]), 200)
-	if len(partial["messages"].([]any)) != 1 {
+	partial := call(1, false, fmt.Sprintf(`{"after":%q}`, msg["id"]), 200)
+	if len(partial["messages"].([]any)) != 0 {
 		t.Fatal("incremental read did not advance")
 	}
-	empty := call(3, false, fmt.Sprintf(`{"after":%q}`, partial["cursor"]), 200)
+	empty := call(1, false, fmt.Sprintf(`{"after":%q}`, partial["cursor"]), 200)
 	if len(empty["messages"].([]any)) != 0 || empty["cursor"] != sticker["id"] {
 		t.Fatal("empty read lost cursor")
 	}
@@ -106,7 +112,7 @@ func TestWorldChat(t *testing.T) {
 		t.Fatal("teleport was not marked")
 	}
 	blocked := call(3, false, `{"pose":[12,-15,1,0,0,0,1],"teleport":true}`, 200)
-	if blocked["blocked"] != true || blocked["self"].(map[string]any)["motionEpoch"] != empty["self"].(map[string]any)["motionEpoch"] {
+	if blocked["blocked"] != true || blocked["self"].(map[string]any)["motionEpoch"] != joined["self"].(map[string]any)["motionEpoch"] {
 		t.Fatal("rejected teleport changed epoch")
 	}
 	old := call(1, false, `{}`, 200)
@@ -123,11 +129,11 @@ func TestWorldChat(t *testing.T) {
 	time.Sleep(210 * time.Millisecond)
 	burst := call(3, false, fmt.Sprintf(`{"after":%q}`, entry["cursor"]), 200)
 	next := call(3, false, fmt.Sprintf(`{"after":%q}`, burst["cursor"]), 200)
-	if len(burst["messages"].([]any)) != 32 || len(next["messages"].([]any)) != 2 {
+	if len(burst["messages"].([]any)) != 32 || len(next["messages"].([]any)) != 0 {
 		t.Fatal("the initial empty cursor lost messages from the next burst")
 	}
 	recent := call(36, false, `{"after":"0-0"}`, 200)
-	if len(recent["messages"].([]any)) != 24 {
+	if len(recent["messages"].([]any)) != 0 {
 		t.Fatal("incorrect join history size")
 	}
 	t.Run("resume after a busy interval", func(t *testing.T) {
@@ -212,49 +218,27 @@ func TestWorldChatDayHistory(t *testing.T) {
 		VALUES ($1,$2,0,'old','old','expired','')`, room, time.Now().Add(-chatLifetime-time.Minute).UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
-	// A fresh API process has no in-memory cache, and the legacy stream is gone.
-	handler := worldHandler{redis: client, key: room, chat: &worldChatArchive{db: db, room: room}}
-	player := "active"
-	if err := client.HSet(ctx, room, player, fmt.Sprintf(`{"last":%d,"name":"游客"}`, time.Now().UnixMilli())).Err(); err != nil {
-		t.Fatal(err)
-	}
-	before := ""
-	seen := make(map[string]bool)
+	archive := &worldChatArchive{db: db, room: room}
+	var before chatPosition
+	seen := map[string]bool{}
 	for {
-		w := httptest.NewRecorder()
-		r := httptest.NewRequest(http.MethodGet, "/api/world/messages?before="+before, nil)
-		handler.getMessages(ctx, w, r, player)
-		if w.Code != 200 {
-			t.Fatalf("page: %d %s", w.Code, w.Body)
-		}
-		var page struct {
-			Messages   []worldChatMessage
-			HasMore    bool
-			ServerTime int64
-		}
-		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+		page, err := archive.read(ctx, chatPosition{}, before, 50, true)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if len(page.Messages) == 0 || len(page.Messages) > 50 || page.ServerTime <= start {
-			t.Fatalf("invalid page: %v", page)
+		if len(page) == 0 {
+			break
 		}
-		for i, m := range page.Messages {
-			if seen[m.ID] || m.Time < start || (i > 0 && !parseChatPosition(page.Messages[i-1].ID).less(parseChatPosition(m.ID))) {
-				t.Fatalf("unexpected history row %v", m)
+		for _, m := range page {
+			if seen[m.ID] || m.Time < start {
+				t.Fatalf("invalid page: %+v", m)
 			}
 			seen[m.ID] = true
 		}
-		before = page.Messages[0].ID
-		if !page.HasMore {
-			break
-		}
+		before = page[0].pos
 	}
 	if len(seen) != 1101 || !seen[oldID] {
-		t.Fatalf("missing retained messages, got %d", len(seen))
-	}
-	rows, _, err := handler.chat.live(ctx, oldID)
-	if err != nil || len(rows) != 32 || rows[0].Time != start+1 {
-		t.Fatalf("could not resume outside in-memory window: %v, %v", rows, err)
+		t.Fatalf("missing retained messages: %d", len(seen))
 	}
 }
 
@@ -292,7 +276,7 @@ func TestWorldChatConcurrentRetry(t *testing.T) {
 	if len(ids) != 1 {
 		t.Fatalf("concurrent retry returned multiple IDs: %v", ids)
 	}
-	rows, _, err := servers[0].live(ctx, "0-0")
+	rows, err := servers[0].read(ctx, chatPosition{}, chatPosition{}, 10, false)
 	if err != nil || len(rows) != 1 || !ids[rows[0].ID] {
 		t.Fatalf("unexpected durable tail: %v %v", rows, err)
 	}

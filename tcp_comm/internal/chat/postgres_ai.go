@@ -57,6 +57,7 @@ type aiTurn struct {
 
 var (
 	errAIDisabled    = errors.New("实时 AI 对话已关闭")
+	errAIProcessed   = errors.New("该请求已处理。")
 	errAIConflict    = errors.New("请求编号已用于其他内容")
 	errAIPending     = errors.New("此对话正在回复，请稍后刷新")
 	errAIFailed      = errors.New("此轮对话已中断，请重新发送")
@@ -140,23 +141,6 @@ func insertAIConversation(ctx context.Context, tx *sql.Tx, owner webmasterOwner,
 	return readAIConversation(tx.QueryRowContext(ctx, `INSERT INTO ai_conversations(account_id,scope_session,client_id,title,mode) VALUES(NULLIF($1,''),$2,$3,$4,$5) RETURNING `+aiConversationFields, owner.account, owner.session, clientID, title, mode))
 }
 
-func (pg *postgresStore) listAIConversations(ctx context.Context, owner webmasterOwner, before int64, mode string) ([]aiConversation, error) {
-	rows, err := pg.db.QueryContext(ctx, `SELECT `+aiConversationFields+` FROM ai_conversations WHERE account_id IS NOT DISTINCT FROM NULLIF($1,'') AND scope_session=$2 AND ($3::bigint=0 OR id<$3) AND mode=$4 ORDER BY id DESC LIMIT 50`, owner.account, owner.session, before, mode)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	list := []aiConversation{}
-	for rows.Next() {
-		c, e := readAIConversation(rows)
-		if e != nil {
-			return nil, e
-		}
-		list = append(list, c)
-	}
-	return list, rows.Err()
-}
-
 func (pg *postgresStore) aiTurns(ctx context.Context, id, before int64, limit int, completedOnly bool) ([]aiTurn, error) {
 	rows, err := pg.db.QueryContext(ctx, "SELECT "+aiTurnFields+" FROM ai_turns WHERE conversation_id=$1 AND ($2::bigint=0 OR id<$2) AND (NOT $3 OR status='completed') ORDER BY id DESC LIMIT $4", id, before, completedOnly, limit)
 	if err != nil {
@@ -196,13 +180,14 @@ func (pg *postgresStore) beginAITurn(ctx context.Context, owner webmasterOwner, 
 	if _, err = tx.ExecContext(ctx, `UPDATE ai_turns SET status='failed' WHERE conversation_id=$1 AND `+aiStale, id); err != nil {
 		return turn, err
 	}
-	turn, err = readAITurn(tx.QueryRowContext(ctx, `SELECT `+aiTurnFields+` FROM ai_turns WHERE conversation_id=$1 AND client_id=$2`, id, clientID))
+	var sameText bool
+	err = tx.QueryRowContext(ctx, `SELECT id,status,user_text=$3 FROM ai_turns WHERE conversation_id=$1 AND client_id=$2`, id, clientID, userText).Scan(&turn.ID, &turn.Status, &sameText)
 	if err == nil {
 		switch {
-		case turn.UserText != userText:
+		case !sameText:
 			return turn, errAIConflict
 		case turn.Status == "completed":
-			return turn, tx.Commit()
+			return turn, errAIProcessed
 		case turn.Status == "failed":
 			return turn, errAIFailed
 		default:
@@ -271,16 +256,4 @@ func (pg *postgresStore) finishAITurn(ctx context.Context, id int64, text, statu
 		return errors.New("AI turn no longer pending: " + strconv.FormatInt(id, 10))
 	}
 	return err
-}
-
-// Select the last ordinary conversation for the map private-chat entry point.
-func (pg *postgresStore) latestAIConversation(ctx context.Context, owner webmasterOwner) (int64, error) {
-	var id int64
-	err := pg.db.QueryRowContext(ctx, `SELECT id FROM ai_conversations
-        WHERE account_id IS NOT DISTINCT FROM NULLIF($1,'') AND scope_session=$2 AND mode='general'
-        ORDER BY updated_at DESC,id DESC LIMIT 1`, owner.account, owner.session).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
-	}
-	return id, err
 }

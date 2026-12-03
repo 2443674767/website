@@ -86,7 +86,7 @@ func TestPostgresChatPersistence(t *testing.T) {
 		t.Fatalf("friends: %+v %v", list, err)
 	}
 	generation := list.Friends[0].Generation
-	dm, err := social.sendDirect(ctx, alice.ID, bob.ID, generation, "first", "private\x00text")
+	dm, _, err := social.sendDirect(ctx, alice.ID, bob.ID, generation, "first", "private\x00text")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestPostgresMongoMigrationPreservesRevocationAndConversation(t *testing.T) 
 		t.Fatal(err)
 	}
 	for _, text := range []string{"one", "two"} {
-		if _, err := m.sendDirect(ctx, alice.ID, bob.ID, r.Generation, text, text); err != nil {
+		if _, _, err := m.sendDirect(ctx, alice.ID, bob.ID, r.Generation, text, text); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -203,7 +203,7 @@ func TestPostgresMongoMigrationPreservesRevocationAndConversation(t *testing.T) 
 	if err != nil || len(page) != 2 || page[0].Text != "one" || page[1].Text != "two" {
 		t.Fatalf("private history: %+v %v", page, err)
 	}
-	if next, err := pgSocial.sendDirect(ctx, bob.ID, alice.ID, r.Generation, "three", "three"); err != nil || next.ID != 3 {
+	if next, _, err := pgSocial.sendDirect(ctx, bob.ID, alice.ID, r.Generation, "three", "three"); err != nil || next.ID != 3 {
 		t.Fatalf("continuing private history: %+v %v", next, err)
 	}
 	if next, err := target.SaveMessage(Message{ClientID: "new", SessionID: active.ID, Kind: "text", Text: "new public"}); err != nil || next.ID <= 50 {

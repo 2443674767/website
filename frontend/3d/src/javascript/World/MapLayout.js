@@ -2,6 +2,7 @@
 export const places = {
     intro: { label: '起点广场', x: 0, y: 0 },
     requirements: { label: '需求书架', x: -4.2, y: 8.6 },
+    arcade: { label: '小游戏厅', x: -6.5, y: -16 },
     chat: { label: '聊天室', x: 6.4, y: -34.8 },
     blog: { label: '博客书屋', x: 29, y: -7 },
     mountain: { label: '山地越野', x: -9, y: -24 },

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"hash/fnv"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -20,7 +19,7 @@ type socialMetadata interface {
 	acceptFriend(context.Context, string, string, string) error
 	removeFriend(context.Context, string, string, string) error
 	messagePage(context.Context, string, string, string, int64) ([]directMessage, error)
-	sendDirect(context.Context, string, string, string, string, string) (directMessage, error)
+	sendDirect(context.Context, string, string, string, string, string) (directMessage, bool, error)
 }
 
 type socialAPI struct {
@@ -57,7 +56,7 @@ func (s *Server) registerSocial() {
 	add("POST /api/friends/requests", api.request)
 	add("POST /api/friends/{id}/accept", api.accept)
 	add("DELETE /api/friends/{id}", api.remove)
-	add("GET /api/friends/{id}/messages", api.history)
+	add("GET /api/friends/{id}/messages", historyRestricted)
 	add("POST /api/friends/{id}/messages", api.send)
 }
 func (api *socialAPI) failed(w http.ResponseWriter, err error) bool {
@@ -151,27 +150,6 @@ func (api *socialAPI) remove(w http.ResponseWriter, r *http.Request, u Session) 
 	err := api.store.removeFriend(r.Context(), u.AccountID, peer, gen)
 	api.mutated(w, u.AccountID, peer, err)
 }
-func (api *socialAPI) history(w http.ResponseWriter, r *http.Request, u Session) {
-	peer, gen, ok := friendTarget(w, r, u)
-	if !ok {
-		return
-	}
-	var before int64
-	if raw := r.URL.Query().Get("before"); raw != "" {
-		var err error
-		before, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil || before <= 0 {
-			fail(w, 400, "消息游标无效")
-			return
-		}
-	}
-	unlock := api.lockPair(u.AccountID, peer)
-	defer unlock()
-	page, err := api.store.messagePage(r.Context(), u.AccountID, peer, gen, before)
-	if !api.failed(w, err) {
-		writeJSON(w, 200, page)
-	}
-}
 func (api *socialAPI) send(w http.ResponseWriter, r *http.Request, u Session) {
 	peer, gen, ok := friendTarget(w, r, u)
 	if !ok {
@@ -191,10 +169,13 @@ func (api *socialAPI) send(w http.ResponseWriter, r *http.Request, u Session) {
 	}
 	unlock := api.lockPair(u.AccountID, peer)
 	defer unlock()
-	msg, err := api.store.sendDirect(r.Context(), u.AccountID, peer, gen, input.ClientID, text)
+	msg, created, err := api.store.sendDirect(r.Context(), u.AccountID, peer, gen, input.ClientID, text)
 	if api.failed(w, err) {
 		return
 	}
-	api.server.socialChanged(u.AccountID, peer)
+	if created {
+		event := map[string]any{"type": "direct_message", "generation": gen, "message": msg, "recipient_id": peer}
+		api.server.sendAccounts(event, u.AccountID, peer)
+	}
 	writeJSON(w, 200, msg)
 }

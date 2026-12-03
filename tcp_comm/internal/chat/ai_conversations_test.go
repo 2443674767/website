@@ -46,7 +46,7 @@ func TestAIConversationSwitchAndSessionPrivacy(t *testing.T) {
 		Enabled      bool
 		HistoryScope string `json:"history_scope"`
 	}](t, req("GET", aiCollection, "", first), 200)
-	if list.Enabled || list.HistoryScope != "session" {
+	if list.Enabled || list.HistoryScope != "" {
 		t.Fatalf("unexpected defaults: %+v", list)
 	}
 	requireInboxStatus(t, req("POST", aiCollection, `{"client_id":"other","mode":"general","title":"普通"}`, first), 403)
@@ -63,8 +63,50 @@ func TestAIConversationSwitchAndSessionPrivacy(t *testing.T) {
 	}
 	enableTestAI(t, pg, false)
 	requireInboxStatus(t, req("POST", idPath+"/turns", `{"client_id":"new","text":"私密讨论"}`, first), 200)
-	requireInboxStatus(t, req("GET", idPath, "", first), 200)
+	requireInboxStatus(t, req("GET", idPath, "", first), 404)
 	requireInboxStatus(t, req("POST", "messages", `{"client_id":"unchanged","text":"留言"}`, first), 201)
+}
+
+// Even the same authenticated account can only read the live response.
+func TestVisitorCannotRestoreAITranscripts(t *testing.T) {
+	t.Setenv("AI_CONTROL_TOKEN", "admin")
+	app, _ := postgresInbox(t, "worker")
+	user := inboxAccount(t, app, "Private")
+	const create = `{"client_id":"test","title":"private conversation title"}`
+	c := inboxResponse[aiConversation](t, inboxRequest(app, "POST", aiCollection, create, user, ""), 201)
+	path := fmt.Sprintf("%s/%d", aiCollection, c.ID)
+	const send = `{"client_id":"secret","text":"previously private description"}`
+	requireInboxStatus(t, inboxRequest(app, "POST", path+"/turns", send, user, ""), 200)
+	for _, url := range []string{aiCollection, aiCollection + "?before=90&mode=development", path, path + "?before=88"} {
+		r := inboxRequest(app, "GET", url, "", user, "")
+		if strings.Contains(r.Body.String(), "private") {
+			t.Errorf("visitor read history at %s: %s", url, r.Body)
+		}
+	}
+	if r := inboxRequest(app, "POST", aiCollection, create, user, ""); strings.Contains(r.Body.String(), "private") {
+		t.Errorf("retrieved title through create replay: %s", r.Body)
+	}
+	requireInboxStatus(t, inboxRequest(app, "POST", path+"/turns", send, user, ""), 409)
+	if r := inboxRequest(app, "POST", path+"/turns", `{"client_id":"publish","text":"提交需求"}`, user, ""); strings.Contains(r.Body.String(), "previously private") {
+		t.Fatal("exposed prior message by implicit submission")
+	}
+	for _, tc := range []struct{ url, want string }{
+		{"/internal/ai/conversations", "private conversation title"},
+		{fmt.Sprintf("/internal/ai/conversations/%d/turns", c.ID), "previously private description"},
+	} {
+		req := httptest.NewRequest("GET", tc.url, nil)
+		req.AddCookie(user)
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, req)
+		requireInboxStatus(t, w, 401)
+		req.Header.Set("Authorization", "Bearer admin")
+		w = httptest.NewRecorder()
+		app.ServeHTTP(w, req)
+		requireInboxStatus(t, w, 200)
+		if !strings.Contains(w.Body.String(), tc.want) {
+			t.Fatal("admin history missing", w.Body)
+		}
+	}
 }
 
 func TestAIConversationStreamsAndControlsModelRoles(t *testing.T) {
@@ -88,7 +130,7 @@ func TestAIConversationStreamsAndControlsModelRoles(t *testing.T) {
 			t.Errorf("invalid model envelope %+v", p)
 			return
 		}
-		if n == 2 && (p.Messages[1].Role != "user" || p.Messages[1].Content != "需求 A" || p.Messages[2].Role != "assistant" || p.Messages[2].Content != "答复" || p.Messages[3].Content != "需求 B") {
+		if n == 2 && (p.Messages[1].Role != "user" || p.Messages[1].Content != "需求 A" || p.Messages[2].Role != "assistant" || p.Messages[2].Content != "答复" || p.Messages[3].Role != "user" || !currentQuestionMatches(p.Messages[3].Content, "需求 B")) {
 			t.Errorf("wrong history %+v", p.Messages)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -115,8 +157,8 @@ func TestAIConversationStreamsAndControlsModelRoles(t *testing.T) {
 	requireInboxStatus(t, send(`{"client_id":"one","text":"x","role":"system"}`, other), 400)
 	requireInboxStatus(t, send(`{"client_id":"one","text":"x","tools":[]}`, other), 400)
 	requireInboxStatus(t, send(`{"client_id":"one","text":"x"}`, impostor), 404)
-	for i, text := range []string{"需求 A", "需求 B", "需求 B"} {
-		client := []string{"one", "two", "two"}[i]
+	for i, text := range []string{"需求 A", "需求 B"} {
+		client := []string{"one", "two"}[i]
 		res := send(fmt.Sprintf(`{"client_id":%q,"text":%q}`, client, text), other)
 		requireInboxStatus(t, res, 200)
 		if !res.Flushed || !strings.HasPrefix(res.Header().Get("Content-Type"), "application/x-ndjson") {
@@ -145,15 +187,10 @@ func TestAIConversationStreamsAndControlsModelRoles(t *testing.T) {
 		t.Fatalf("duplicate billed %d requests", calls.Load())
 	}
 	enableTestAI(t, pg, false)
-	requireInboxStatus(t, send(`{"client_id":"one","text":"需求 A"}`, other), 200)
-	h := inboxResponse[struct {
-		Turns []struct {
-			Status    string
-			Assistant string `json:"assistant_text"`
-		}
-	}](t, inboxRequest(app, "GET", path, "", first, ""), 200)
-	if len(h.Turns) != 2 || h.Turns[0].Assistant != "答复" || h.Turns[1].Status != "completed" {
-		t.Fatalf("saved history %+v", h)
+	requireInboxStatus(t, send(`{"client_id":"one","text":"需求 A"}`, other), 409)
+	turns, err := pg.aiTurns(t.Context(), c.ID, 0, 20, false)
+	if err != nil || len(turns) != 2 || turns[0].AssistantText != "答复" || turns[1].Status != "completed" {
+		t.Fatalf("saved turns %+v %v", turns, err)
 	}
 }
 
@@ -201,9 +238,9 @@ func TestAIConversationConcurrentTurnInterruptedAndRecoverable(t *testing.T) {
 	if _, err := pg.db.Exec("UPDATE ai_turns SET status='pending',created_at=now()-interval '1 day'"); err != nil {
 		t.Fatal(err)
 	}
-	h := inboxResponse[struct{ Turns []struct{ Status string } }](t, inboxRequest(app, "GET", path, "", user, ""), 200)
-	if len(h.Turns) != 1 || h.Turns[0].Status != "failed" {
-		t.Fatalf("stale lock: %+v", h)
+	turns, err := pg.aiTurns(t.Context(), c.ID, 0, 20, false)
+	if err != nil || len(turns) != 1 || turns[0].Status != "failed" {
+		t.Fatalf("stale lock: %+v %v", turns, err)
 	}
 }
 
@@ -296,14 +333,11 @@ func TestAIConversationUnixBridgeDeliversBeforeGenerationEnds(t *testing.T) {
 	expect("delta", "第二段")
 	expect("done", "")
 	path := fmt.Sprintf("%s/%d", aiCollection, conv.ID)
-	original := inboxResponse[struct {
-		Turns []struct {
-			AssistantText string `json:"assistant_text"`
-		}
-	}](t, inboxRequest(app, "GET", path, "", user, ""), 200)
-	if len(original.Turns) != 1 || original.Turns[0].AssistantText != "第一段第二段" {
-		t.Fatalf("passwordless login lost its own turn: %+v", original)
+	turns, err := pg.aiTurns(t.Context(), conv.ID, 0, 20, false)
+	if err != nil || len(turns) != 1 || turns[0].AssistantText != "第一段第二段" {
+		t.Fatalf("saved reply: %+v %v", turns, err)
 	}
+	requireInboxStatus(t, inboxRequest(app, "GET", path, "", user, ""), 404)
 	other := inboxIdentity(t, app, "login", "Bridge", "")
 	requireInboxStatus(t, inboxRequest(app, "GET", path, "", other, ""), 404)
 	stale := httptest.NewRequest("POST", inboxPath+path+"/turns", strings.NewReader(`{"client_id":"stale","text":"stale tab"}`))
@@ -388,20 +422,9 @@ func TestAIContinueAndReadLongHistory(t *testing.T) {
 	if !strings.Contains(reply.Body.String(), `"type":"done"`) {
 		t.Fatalf("incomplete follow-up: %s", reply.Body)
 	}
-	type page struct {
-		Turns []aiTurn
-		Next  int64
+	for _, url := range []string{path, path + "?before=10"} {
+		requireInboxStatus(t, inboxRequest(app, "GET", url, "", user, ""), 404)
 	}
-	latest := inboxResponse[page](t, inboxRequest(app, "GET", path, "", user, ""), 200)
-	if len(latest.Turns) != 50 || latest.Turns[0].UserText != "第7轮" || latest.Turns[49].UserText != "继续细化" || latest.Next != latest.Turns[0].ID {
-		t.Fatal("recent history or cursor is incorrect")
-	}
-	url := path + "?before=" + fmt.Sprint(latest.Next)
-	older := inboxResponse[page](t, inboxRequest(app, "GET", url, "", user, ""), 200)
-	if len(older.Turns) != 6 || older.Turns[0].UserText != "第1轮" || older.Turns[5].UserText != "第6轮" || older.Next != 0 {
-		t.Fatal("older history is incomplete")
-	}
-	requireInboxStatus(t, inboxRequest(app, "GET", url, "", inboxAccount(t, app, "Other"), ""), 404)
 }
 
 func TestVisitorConversationModes(t *testing.T) {
@@ -443,7 +466,7 @@ func TestVisitorConversationModes(t *testing.T) {
 	create(`{"client_id":"invalid","title":"无效","mode":"admin"}`, 400)
 	for _, c := range []conversation{old, general} {
 		list := inboxResponse[struct{ Conversations []conversation }](t, inboxRequest(app, "GET", aiCollection+"?mode="+c.Mode, "", user, ""), 200)
-		if len(list.Conversations) != 1 || list.Conversations[0] != c {
+		if len(list.Conversations) != 0 {
 			t.Fatalf("%s list: %v", c.Mode, list)
 		}
 		message := "你好"
@@ -456,6 +479,38 @@ func TestVisitorConversationModes(t *testing.T) {
 	}
 	if len(systems) != 2 || systems[0] == systems[1] {
 		t.Fatal("expected distinct model roles", systems)
+	}
+}
+
+func TestQuickRequirementFromChat(t *testing.T) {
+	app, pg := postgresInbox(t, "unused")
+	enableTestAI(t, pg, false)
+	user := inboxAccount(t, app, "Author")
+	post := func(key, summary string, want int) string {
+		t.Helper()
+		body, _ := json.Marshal(map[string]string{"client_id": key, "summary": summary})
+		req := httptest.NewRequest("POST", "/api/ai/requirements", strings.NewReader(string(body)))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(user)
+		res := httptest.NewRecorder()
+		app.ServeHTTP(res, req)
+		requireInboxStatus(t, res, want)
+		return res.Body.String()
+	}
+	post("empty", " ", 400)
+	post("long", strings.Repeat("字", 161), 400)
+	summary := strings.Repeat("🚗", 160)
+	first := post("send1", summary, 200)
+	if !strings.Contains(first, "已提交需求 #") || !strings.Contains(first, "待确认") || first != post("send1", summary, 200) {
+		t.Fatal("missing or inconsistent receipt", first)
+	}
+	post("send1", "另一项需求", 409)
+	var count int
+	if err := pg.db.QueryRow("SELECT count(*) FROM ai_requirements WHERE state='pending' AND title=$1", summary).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("requirements %d, err %v", count, err)
+	}
+	if parseRequirementCommand("/chatdeveloper 示例").kind != "" || parseRequirementCommand("/chatdev").kind != "submit" {
+		t.Fatal("command boundary or empty argument")
 	}
 }
 
@@ -484,10 +539,8 @@ func TestVisitorRequirementCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	send(user, id, "probe", "查询进度", 200)
-	receipt := send(user, id, "submit", "提交需求", 200)
-	if retry := send(user, id, "submit", "提交需求", 200); retry != receipt {
-		t.Fatalf("retry changed receipt: %s", retry)
-	}
+	send(user, id, "submit", "提交需求 新增树屋", 200)
+	send(user, id, "submit", "提交需求 新增树屋", 409)
 	send(user, id, "submit", "提交需求 另一个摘要", 409)
 	var rid int64
 	var title, state, answer string
@@ -540,7 +593,7 @@ func TestVisitorRequirementCommands(t *testing.T) {
 	if _, err := pg.db.Exec(`INSERT INTO ai_turns(conversation_id,client_id,user_text,status) VALUES($1,'outage','调整路灯位置','failed')`, id); err != nil {
 		t.Fatal(err)
 	}
-	if s := send(user, id, "after-interruption", "提交需求", 200); !strings.Contains(s, "调整路灯位置") {
+	if s := send(user, id, "after-interruption", "提交需求", 200); strings.Contains(s, "调整路灯位置") {
 		t.Fatal("used older private content after interruption: ", s)
 	}
 	send(user, id, "other", "继续讨论", 503)
@@ -588,10 +641,8 @@ func TestDevelopmentChatWithoutLiveInference(t *testing.T) {
 	if !strings.Contains(save.Body.String(), "已保存到本次开发对话") || !strings.Contains(save.Body.String(), `"type":"done"`) {
 		t.Fatal(save.Body)
 	}
-	if retry := send(author, c.ID, "saved", "希望路口显示距离"); retry.Body.String() != save.Body.String() {
-		t.Fatal("retry changed saved response")
-	}
-	submit := send(author, c.ID, "submit", "提交需求")
+	requireInboxStatus(t, send(author, c.ID, "saved", "希望路口显示距离"), 409)
+	submit := send(author, c.ID, "submit", "提交需求 希望路口显示距离")
 	requireInboxStatus(t, submit, 200)
 	if !strings.Contains(submit.Body.String(), "希望路口显示距离") {
 		t.Fatal(submit.Body)

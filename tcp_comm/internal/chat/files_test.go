@@ -136,16 +136,18 @@ func TestFilePublicResumeAndHistory(t *testing.T) {
 		t.Fatalf("%s %s", part, rh.Get("Content-Range"))
 	}
 	b.call("GET", base+"/content", "", map[string]string{"Range": "bytes=1-", "If-Range": `"stale"`}, 200)
-	history, _ := b.call("GET", "/api/messages?channel_id="+ch.ID, "", nil, 200)
-	if bytes.Count(history, []byte(`"kind":"file"`)) != 1 || !bytes.Contains(history, []byte(`"nickname":"上传者"`)) || !bytes.Contains(history, []byte(`"file":{`)) || bytes.Contains(history, []byte("share_url")) {
-		t.Fatalf("channel history %s", history)
+	b.call("GET", "/api/messages?channel_id="+ch.ID, "", nil, 403)
+	checkFileHistory := func(wantStatus string) {
+		t.Helper()
+		messages, err := store.messages(ch.ID, 0, 0, 50, false)
+		if err != nil || len(messages) != 1 || messages[0].Kind != "file" || messages[0].File == nil || messages[0].File.Status != wantStatus {
+			t.Fatalf("stored file status: %+v, %v", messages, err)
+		}
 	}
+	checkFileHistory("ready")
 	a.call("DELETE", base, "", nil, 200)
 	b.call("GET", base+"/content", "", nil, 404, 410)
-	history, _ = b.call("GET", "/api/messages?channel_id="+ch.ID, "", nil, 200)
-	if !bytes.Contains(history, []byte(`"status":"deleted"`)) {
-		t.Fatal(string(history))
-	}
+	checkFileHistory("deleted")
 }
 func TestFilePrivateLinkAndValidation(t *testing.T) {
 	ts, _ := testServer(t)
@@ -179,10 +181,7 @@ func TestFilePrivateLinkAndValidation(t *testing.T) {
 		other.call("GET", base+p, "", nil, 403, 404)
 	}
 	other.call("POST", base+"/complete", "", nil, 403, 404)
-	hist, _ := other.call("GET", "/api/messages", "", nil, 200)
-	if strings.TrimSpace(string(hist)) != "[]" {
-		t.Fatalf("private message leak %s", hist)
-	}
+	other.call("GET", "/api/messages", "", nil, 403)
 	meta, _ := anon.call("GET", shareAPI, "", nil, 200)
 	var pub fileView
 	if json.Unmarshal(meta, &pub) != nil || pub.Download != shareAPI+"/content" || pub.Share != "" {
@@ -238,9 +237,9 @@ func TestFileSparseBoundaryAndRestartCleanup(t *testing.T) {
 	}
 	a.call("GET", base+"/content", "", nil, 404, 410)
 	a.call("PUT", "/api/files/"+abandoned.ID+"/chunks?offset=1", "x", map[string]string{"X-Chunk-SHA256": digest("x")}, 404, 409, 410)
-	hist, _ := a.call("GET", "/api/messages", "", nil, 200)
-	if !bytes.Contains(hist, []byte(`"status":"expired"`)) {
-		t.Fatal(string(hist))
+	hist, err := db.Messages(0, 0, 50)
+	if err != nil || len(hist) != 1 || hist[0].File == nil || hist[0].File.Status != "expired" {
+		t.Fatal(hist, err)
 	}
 	stop()
 	ts, _, stop = start()
@@ -289,9 +288,9 @@ func TestFileBoundedChunksAndFailedTransactions(t *testing.T) {
 	a.chunk(base, 1, "oo", digest("oo"), 200)
 	run(`CREATE TRIGGER fail_complete BEFORE UPDATE OF status ON files BEGIN SELECT RAISE(ABORT,'test completion failure'); END`)
 	a.call("POST", base+"/complete", "", nil, 500)
-	history, _ := a.call("GET", "/api/messages", "", nil, 200)
-	if strings.TrimSpace(string(history)) != "[]" {
-		t.Fatalf("message published before commit %s", history)
+	history, err := store.Messages(0, 0, 50)
+	if err != nil || len(history) != 0 {
+		t.Fatal("message published before commit", history, err)
 	}
 	run("DROP TRIGGER fail_complete")
 	a.call("POST", base+"/complete", "", nil, 200)

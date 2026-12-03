@@ -37,7 +37,6 @@ test('poll and POST receipts share one chronological row per Redis stream ID', t
     installDocument(t)
     const chat = Object.create(MapChat.prototype)
     chat.log = new TestElement()
-    chat.historyList = new TestElement()
     const first = { id: '2000-2', name: '游客42', text: '<img src=x>', time: 2000 }
     const second = { id: '2000-11', name: '游客31', sticker: 'bonk', time: 2000 }
     chat.receive([second], 2000)
@@ -51,25 +50,19 @@ test('poll and POST receipts share one chronological row per Redis stream ID', t
     assert.equal(chat.log.children[1].children[2].children[0].alt, '撞懵了')
 })
 
-test('live rows and the visible history page both expire while the map stays open', t =>
+test('live rows expire while the map stays open', t =>
 {
     installDocument(t)
     const chat = Object.create(MapChat.prototype)
     chat.log = new TestElement()
-    chat.historyList = new TestElement()
     const now = Date.now()
     const day = 24 * 60 * 60 * 1000
     const messages = [now - day, now - day + 1000, now].map((time, i) => ({ id: time + '-0', time, name: '游客', text: String(i) }))
     chat.receive(messages, now)
     assert.equal(chat.log.childElementCount, 2)
-    chat.historyList.replaceChildren(...Array.from(chat.log.children, row => {
-        const copy = new TestElement()
-        copy.dataset = { ...row.dataset }
-        return copy
-    }))
     chat.setClock(now + 1001)
     chat.expireRows()
-    for(const list of [chat.log, chat.historyList]) assert.deepEqual(list.children.map(row => row.dataset.messageId), [messages[2].id])
+    assert.deepEqual(chat.log.children.map(row => row.dataset.messageId), [messages[2].id])
 })
 
 test('the composer sends 160 Unicode characters, preserves overlong drafts and ignores IME confirmation', t =>
@@ -114,46 +107,13 @@ test('ambiguous sends preserve the draft and reuse their nonce until acknowledge
     assert.equal(chat.input.value, '')
 })
 
-test('history pages navigate by an exclusive cursor and an older response cannot replace a reopened dialog', async t =>
-{
-    installDocument(t)
-    const calls = []
-    const now = Date.now()
-    const page = (id, hasMore) => ({
-        serverTime: now, hasMore, messages: [{ time: now, id, name: '游客', sticker: 'heart' }]
-    })
-    const chat = Object.assign(Object.create(MapChat.prototype), {
-        log: new TestElement(), historyList: new TestElement(), historyStatus: {},
-        older: {}, newer: {}, retryHistory: {}, historyPages: [], historyRequest: 0,
-        loadHistory(before) { return new Promise(resolve => calls.push({ before, resolve })) }
-    })
-    const latest = chat.showHistoryPage(0)
-    calls[0].resolve(page('2000-0', true))
-    await latest
-    assert.equal(chat.newer.disabled, true)
-    assert.equal(chat.older.disabled, false)
-    const older = chat.showHistoryPage(1, chat.oldestID)
-    assert.equal(calls[1].before, '2000-0')
-    calls[1].resolve(page('1999-0', false))
-    await older
-    assert.equal(chat.older.disabled, true)
-    assert.equal(chat.newer.disabled, false)
-    const navigating = chat.showHistoryPage(0, chat.historyPages[0])
-    const reopened = chat.showHistoryPage(0)
-    calls[3].resolve(page('2002-0', true))
-    await reopened
-    calls[2].resolve(page('2001-0', true))
-    await navigating
-    assert.equal(chat.historyList.firstElementChild.dataset.messageId, '2002-0')
-})
-
-test('switching maps discards old history and an in-flight send receipt', async t =>
+test('switching maps discards old live messages and an in-flight send receipt', async t =>
 {
     installDocument(t)
     let acknowledge
     const chat = Object.assign(Object.create(MapChat.prototype), {
-        channelGeneration: 0, historyRequest: 1, historyPages: ['old'], history: {}, wheel: {},
-        input: { value: '旧频道' }, status: {}, log: new TestElement(), historyList: new TestElement(),
+        channelGeneration: 0, wheel: {},
+        input: { value: '旧频道' }, status: {}, log: new TestElement(),
         closeText() {}, send() { return new Promise(resolve => { acknowledge = resolve }) }
     })
     chat.receive([{id:'12-0', time:Date.now(), text:'旧频道', name:'游客'}])
@@ -165,8 +125,6 @@ test('switching maps discards old history and an in-flight send receipt', async 
     assert.equal(chat.log.childElementCount, 0)
     assert.equal(chat.input.value, '新频道草稿')
     assert.equal(chat.retry, null)
-    assert.equal(chat.historyRequest, 2)
-    assert.deepEqual(chat.historyPages, [])
 })
 
 test('only fresh unique sticker receipts appear above the sender', t =>
@@ -174,7 +132,7 @@ test('only fresh unique sticker receipts appear above the sender', t =>
     installDocument(t)
     const shown = []
     const chat = Object.assign(Object.create(MapChat.prototype), {
-        log: new TestElement(), historyList: new TestElement(), onSticker: (...args) => shown.push(args)
+        log: new TestElement(), onSticker: (...args) => shown.push(args)
     })
     const now = 10000
     const message = { id: '9100-0', time: 9100, playerId: 'a', name: '游客', sticker: 'heart' }
@@ -194,7 +152,7 @@ function composer(t, options = {})
     installDocument(t)
     const chat = Object.assign(Object.create(MapChat.prototype), {
         channelGeneration: 0, clockOffset: 0, releaseDriving() {}, toolbar: {},
-        log: new TestElement(), historyList: new TestElement(), wheel: {}, status: {}, ...options
+        log: new TestElement(), wheel: {}, status: {}, ...options
     })
     chat.makeComposer()
     chat.input.value = ''
@@ -266,4 +224,18 @@ test('an ordinary message with the same body as a failed assistant command gets 
     }
     assert.deepEqual(requests.map(item => [item.payload.text, item.assistant]), [['你好', true], ['你好', false], ['/chatroom 你好', false]])
     assert.notEqual(requests[1].payload.nonce, requests[0].payload.nonce)
+})
+
+test('map composer routes only an explicit chatdev summary to the shelf', t =>
+{
+    installDocument(t)
+    const sent = []
+    const chat = Object.assign(Object.create(MapChat.prototype), { publish: payload => sent.push(payload), status: {} })
+    chat.makeComposer()
+    for(const draft of ['/chatdev', '/chatdev ' + '字'.repeat(161), '/CHATDEV　标出博客书屋', '/chatdeveloper 你好'])
+    {
+        chat.input.value = draft
+        chat.form.dispatchEvent(new Event('submit'))
+    }
+    assert.deepEqual(sent, [{ requirement: '标出博客书屋' }, { text: '/chatdeveloper 你好' }])
 })

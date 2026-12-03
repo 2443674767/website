@@ -19,6 +19,12 @@ export default class Camera
 
         this.target = new THREE.Vector3(0, 0, 0)
         this.targetEased = new THREE.Vector3(0, 0, 0)
+        this.mode = 'map'
+        this.focus = new THREE.Vector3()
+        this.freeEye = new THREE.Vector3()
+        this.carHeading = 0
+        this.carHeight = 0
+        this.chaseHeading = 0
         this.easing = 0.15
         this.boardView = null
         this.introFocus = null
@@ -35,6 +41,22 @@ export default class Camera
         this.setZoom()
         this.setPan()
         this.setOrbitControls()
+    }
+
+    setMode(mode)
+    {
+        if(mode === this.mode) return
+        if(this.mode === 'free') this.targetEased.copy(this.target)
+        this.mode = mode
+        this.pan.up()
+        this.pan.reset()
+        this.orbitControls.enabled = mode === 'free'
+        if(mode === 'free')
+        {
+            this.orbitControls.target.copy(this.focus)
+            this.orbitControls.update()
+        }
+        if(mode === 'chase') this.chaseHeading = this.carHeading
     }
 
     setAngle()
@@ -98,6 +120,22 @@ export default class Camera
         // Time tick
         this.time.on('tick', () =>
         {
+            // Reading a book temporarily frames its stage, including in free view.
+            if(this.mode === 'free')
+            {
+                if(this.bookshopView && this.orbitControls.enabled)
+                {
+                    this.freeEye.copy(this.instance.position)
+                    this.orbitControls.enabled = false
+                }
+                else if(!this.bookshopView && !this.orbitControls.enabled)
+                {
+                    this.instance.position.copy(this.freeEye)
+                    this.orbitControls.enabled = true
+                    this.orbitControls.update()
+                    weight = 0
+                }
+            }
             if(!this.orbitControls.enabled)
             {
                 this.targetEased.x += (this.target.x - this.targetEased.x) * this.easing
@@ -106,7 +144,7 @@ export default class Camera
 
                 aim.copy(this.targetEased)
                 let distance = this.zoom.distance
-                if(this.introFocus)
+                if(this.mode === 'map' && this.introFocus)
                 {
                     // Frame the opening letters with the car, then return to regular car follow.
                     const fromSpawn = Math.hypot(this.targetEased.x, this.targetEased.y)
@@ -116,7 +154,7 @@ export default class Camera
                     const fitDistance = Math.min(21.2 / this.instance.aspect, 56)
                     distance += framing * Math.max(0, fitDistance - distance)
                 }
-                if(this.crossroadsFocus)
+                if(this.mode === 'map' && this.crossroadsFocus)
                 {
                     // Open up the view at the junction so portrait drivers can see the exits together.
                     const portrait = 1 - THREE.MathUtils.smoothstep(this.instance.aspect, .65, 1.15)
@@ -129,7 +167,19 @@ export default class Camera
                 }
                 eye.copy(this.angle.value).normalize().multiplyScalar(distance).add(aim)
                 const blend = 1 - Math.exp(-this.time.delta / 170)
-                const board = this.bookshopView || this.boardView
+                if(this.mode === 'chase')
+                {
+                    const turn = this.carHeading - this.chaseHeading
+                    this.chaseHeading += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend
+                    const dx = Math.cos(this.chaseHeading)
+                    const dy = Math.sin(this.chaseHeading)
+                    const behind = distance * 0.48
+                    aim.z = this.carHeight + 0.8
+                    eye.set(aim.x - dx * behind, aim.y - dy * behind, aim.z + behind * 0.55)
+                    aim.x += dx * 1.8
+                    aim.y += dy * 1.8
+                }
+                const board = this.bookshopView || (this.mode === 'map' && this.boardView)
                 if(board)
                 {
                     const halfFov = Math.tan(THREE.MathUtils.degToRad(this.instance.fov / 2))
@@ -147,8 +197,12 @@ export default class Camera
                 aim.lerp(boardAim, weight)
                 this.instance.position.copy(eye).lerp(boardEye, weight)
                 this.instance.lookAt(aim)
-                this.instance.position.x += this.pan.value.x * (1 - weight)
-                this.instance.position.y += this.pan.value.y * (1 - weight)
+                this.focus.copy(aim)
+                if(this.mode === 'map')
+                {
+                    this.instance.position.x += this.pan.value.x * (1 - weight)
+                    this.instance.position.y += this.pan.value.y * (1 - weight)
+                }
             }
         })
     }
@@ -165,8 +219,9 @@ export default class Camera
         this.zoom.distance = this.zoom.minDistance + this.zoom.amplitude * this.zoom.value
 
         // Listen to mousewheel event
-        document.addEventListener('mousewheel', (_event) =>
+        this.renderer.domElement.addEventListener('wheel', (_event) =>
         {
+            if(this.mode === 'free') return
             this.zoom.targetValue += _event.deltaY * 0.001
             this.zoom.targetValue = Math.min(Math.max(this.zoom.targetValue, 0), 1)
         }, { passive: true })
@@ -178,7 +233,7 @@ export default class Camera
 
         this.renderer.domElement.addEventListener('touchstart', (_event) =>
         {
-            if(_event.touches.length === 2)
+            if(this.mode !== 'free' && _event.touches.length === 2)
             {
                 this.zoom.touch.startDistance = Math.hypot(_event.touches[0].clientX - _event.touches[1].clientX, _event.touches[0].clientY - _event.touches[1].clientY)
                 this.zoom.touch.startValue = this.zoom.targetValue
@@ -187,7 +242,7 @@ export default class Camera
 
         this.renderer.domElement.addEventListener('touchmove', (_event) =>
         {
-            if(_event.touches.length === 2)
+            if(this.mode !== 'free' && _event.touches.length === 2)
             {
                 _event.preventDefault()
 
@@ -257,7 +312,7 @@ export default class Camera
 
         this.pan.down = (_x, _y) =>
         {
-            if(!this.pan.enabled)
+            if(this.mode !== 'map' || !this.pan.enabled)
             {
                 return
             }
@@ -286,7 +341,7 @@ export default class Camera
 
         this.pan.move = (_x, _y) =>
         {
-            if(!this.pan.enabled)
+            if(this.mode !== 'map' || !this.pan.enabled)
             {
                 return
             }
@@ -312,7 +367,7 @@ export default class Camera
         }
 
         // Mouse
-        window.addEventListener('mousedown', (_event) =>
+        this.renderer.domElement.addEventListener('mousedown', (_event) =>
         {
             this.pan.down(_event.clientX, _event.clientY)
         })
@@ -381,7 +436,10 @@ export default class Camera
         // Set up
         this.orbitControls = new OrbitControls(this.instance, this.renderer.domElement)
         this.orbitControls.enabled = false
-        this.orbitControls.enableKeys = false
+        this.orbitControls.minDistance = 2
+        this.orbitControls.maxDistance = 55
+        this.orbitControls.maxPolarAngle = Math.PI * 0.49
+        this.orbitControls.screenSpacePanning = false
         this.orbitControls.zoomSpeed = 0.5
 
         // Debug

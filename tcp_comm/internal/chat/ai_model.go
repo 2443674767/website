@@ -17,6 +17,8 @@ import (
 	"time"
 )
 
+const deepSeekEndpoint = "https://api.deepseek.com/chat/completions"
+
 const aiModelTimeout = 120 * time.Second
 
 // Each model slot holds 16K tokens. Reserve 1024 for output and 128 for
@@ -38,18 +40,24 @@ type aiModelMessage struct {
 type aiModel struct {
 	endpoint, model, key string
 	client               *http.Client
+	deepSeek             bool
 }
 
 func newAIModel() *aiModel {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = nil
+	// Requests are infrequent; do not retain idle bridge sockets after backend shutdown.
+	tr.DisableKeepAlives = true
+	client := &http.Client{Transport: tr, Timeout: aiModelTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if key := strings.TrimSpace(os.Getenv("DEEPSEEK_API_KEY")); key != "" {
+		return &aiModel{endpoint: deepSeekEndpoint, model: "deepseek-flash", key: key, client: client, deepSeek: true}
+	}
+
 	base, err := url.Parse(strings.TrimRight(os.Getenv("AI_MODEL_BASE_URL"), "/"))
 	model := strings.TrimSpace(os.Getenv("AI_MODEL_NAME"))
 	if err != nil || base.Host == "" || (base.Scheme != "http" && base.Scheme != "https") || base.User != nil || base.RawQuery != "" || base.Fragment != "" || model == "" {
 		return nil
 	}
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.Proxy = nil
-	// Requests are infrequent; do not retain idle bridge sockets after backend shutdown.
-	tr.DisableKeepAlives = true
 	if socket := os.Getenv("AI_MODEL_SOCKET"); socket != "" {
 		if !filepath.IsAbs(socket) {
 			return nil
@@ -60,8 +68,7 @@ func newAIModel() *aiModel {
 		}
 	}
 	base.Path += "/chat/completions"
-	return &aiModel{endpoint: base.String(), model: model, key: os.Getenv("AI_MODEL_API_KEY"),
-		client: &http.Client{Transport: tr, Timeout: aiModelTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return &aiModel{endpoint: base.String(), model: model, key: os.Getenv("AI_MODEL_API_KEY"), client: client}
 }
 
 // Use only complete recent pairs. Byte accounting is conservative for a tokenizer
@@ -89,12 +96,17 @@ func dialogueMessages(instructions string, previous []aiTurn, current string) []
 }
 
 func (m *aiModel) stream(ctx context.Context, messages []aiModelMessage, emit func(string) error) error {
-	payload, err := json.Marshal(struct {
-		Model     string           `json:"model"`
-		Messages  []aiModelMessage `json:"messages"`
-		Stream    bool             `json:"stream"`
-		MaxTokens int              `json:"max_tokens"`
-	}{m.model, messages, true, 1024})
+	body := struct {
+		Model     string            `json:"model"`
+		Messages  []aiModelMessage  `json:"messages"`
+		Stream    bool              `json:"stream"`
+		MaxTokens int               `json:"max_tokens"`
+		Thinking  map[string]string `json:"thinking,omitempty"`
+	}{Model: m.model, Messages: messages, Stream: true, MaxTokens: 1024}
+	if m.deepSeek {
+		body.Thinking = map[string]string{"type": "disabled"}
+	}
+	payload, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}

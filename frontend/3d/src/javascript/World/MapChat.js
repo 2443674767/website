@@ -2,10 +2,11 @@ import MapPrivateChat from './MapPrivateChat.js'
 import {stickers} from './mapStickers.js'
 const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
-const historyClock = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const carStickerDuration = 4000
 const lifetime = 24 * 60 * 60 * 1000
 const assistantCommand = /^\/chat(?:\s+|$)/i
+
+const developmentCommand = /^\/chatdev(?:\s+|$)/i
 
 function messageNonce()
 {
@@ -70,14 +71,14 @@ function messageRow(message, formatter, sticker = stickers.find(item => item.key
 
 export default class MapChat
 {
-    constructor({ send, ask, loadPrivateHistory, releaseDriving, loadHistory, onSticker })
+    constructor({ send, ask, loadPrivateHistory, releaseDriving, onSticker })
     {
         this.onSticker = onSticker
         this.send = send
-        this.loadHistory = loadHistory
+        this.ask = ask
+        this.loadPrivateHistory = loadPrivateHistory
         this.clockOffset = 0
         this.channelGeneration = 0
-        this.historyRequest = 0
         this.releaseDriving = releaseDriving
         this.compositionEnded = -Infinity
         this.root = element('section', 'map-chat')
@@ -94,9 +95,6 @@ export default class MapChat
         this.textButton = toolbarButton('map-chat-toggle-text', '发消息', 'Enter')
         this.wheelButton = toolbarButton('map-chat-toggle-wheel', '表情', 'Y')
         this.wheelButton.setAttribute('aria-haspopup', 'dialog')
-        this.historyButton = element('button', 'map-chat-history-open', '聊天记录')
-        this.historyButton.type = 'button'
-        this.historyButton.setAttribute('aria-haspopup', 'dialog')
         this.privateChat = new MapPrivateChat({ read: loadPrivateHistory, ask })
         const privateButton = element('button', 'map-chat-private-open', '私聊')
         privateButton.type = 'button'
@@ -107,22 +105,13 @@ export default class MapChat
             this.closeText()
             this.privateChat.open()
         })
-        this.toolbar.append(this.textButton, this.wheelButton, this.historyButton, privateButton)
-        this.makeHistory()
+        this.toolbar.append(this.textButton, this.wheelButton, privateButton)
         this.makeComposer()
         this.makeWheel()
-        this.root.append(this.log, this.status, this.audienceHint, this.form, this.toolbar, this.wheel, this.history, this.privateChat.dialog)
+        this.root.append(this.log, this.status, this.audienceHint, this.form, this.toolbar, this.wheel, this.privateChat.dialog)
         document.querySelector('main').append(this.root)
         this.textButton.addEventListener('click', () => this.openText())
         this.wheelButton.addEventListener('click', () => this.openWheel())
-        this.historyButton.addEventListener('click', () =>
-        {
-            this.releaseDriving()
-            this.historyPages = []
-            this.historyList.replaceChildren()
-            this.history.showModal()
-            this.showHistoryPage(0)
-        })
         document.addEventListener('visibilitychange', () => { if(!document.hidden) this.expireRows() })
         document.addEventListener('pointerdown', event =>
         {
@@ -153,7 +142,7 @@ export default class MapChat
         this.form.hidden = true
         this.input = element('input')
         this.input.type = 'text'
-        this.input.placeholder = '和车友聊天，或 /chat 公开提问'
+        this.input.placeholder = '发消息、/chat 公开提问或 /chatdev 提需求'
         this.input.autocomplete = 'off'
         this.input.enterKeyHint = 'send'
         this.input.setAttribute('aria-label', '地图消息')
@@ -188,6 +177,15 @@ export default class MapChat
             event.preventDefault()
             if(this.composing || performance.now() - this.compositionEnded < 45) return
             const text = this.input.value.trim()
+            const development = developmentCommand.exec(text)
+            if(development)
+            {
+                const summary = text.slice(development[0].length)
+                if(!summary || Array.from(summary).length > 160)
+                    this.status.textContent = '用法：/chatdev 需求描述（1–160 个字，将公开展示在需求书架）'
+                else this.publish({ requirement: summary })
+                return
+            }
             const command = assistantCommand.exec(text)
             const question = command && text.slice(command[0].length)
             if(command && !question)
@@ -208,7 +206,10 @@ export default class MapChat
 
     updateAudienceHint()
     {
-        this.audienceHint.hidden = this.form.hidden || !assistantCommand.test(this.input.value.trimStart())
+        const draft = this.input.value.trimStart()
+        const development = developmentCommand.test(draft)
+        this.audienceHint.hidden = this.form.hidden || !(development || assistantCommand.test(draft))
+        this.audienceHint.textContent = development ? '需求描述将公开展示在需求书架。' : '问题和小助理的回答对本频道所有人可见。'
     }
 
     openText()
@@ -296,17 +297,13 @@ export default class MapChat
     {
         this.privateChat?.close()
         this.channelGeneration++
-        this.historyRequest++
         this.sending = false
         this.retry = null
         this.input.value = ''
         this.closeText()
-        if(this.history.open) this.history.close()
         if(this.wheel.open) this.wheel.close()
         this.log.replaceChildren()
-        this.historyList.replaceChildren()
         this.status.textContent = ''
-        this.historyPages = []
     }
 
     async publish(content, assistant = false)
@@ -314,8 +311,8 @@ export default class MapChat
         if(this.sending) return
         const generation = this.channelGeneration
         this.sending = true
-        const value = content.text ?? content.sticker
-        const kind = content.text ? 'text' : 'sticker'
+        const kind = content.requirement ? 'requirement' : content.text ? 'text' : 'sticker'
+        const value = content[kind]
         const draft = this.input.value
         // Retry the same action with the same nonce if its reply was lost.
         if(!this.retry || this.retry.assistant !== assistant || this.retry.payload[kind] !== value)
@@ -324,85 +321,42 @@ export default class MapChat
         }
         try
         {
-            const message = await this.send(this.retry.payload, assistant)
+            let receipt
+            if(kind === 'requirement')
+            {
+                const retry = this.retry
+                if(!retry.ownerKey)
+                {
+                    const history = await this.loadPrivateHistory()
+                    if(generation !== this.channelGeneration) return
+                    retry.ownerKey = history.owner_key
+                }
+                receipt = await this.ask({ intent: 'submit_requirement', text: value, client_id: retry.payload.nonce, owner_key: retry.ownerKey })
+            }
+            else
+            {
+                const message = await this.send(this.retry.payload, assistant)
+                if(generation !== this.channelGeneration) return
+                if(message) this.receive([message])
+            }
             if(generation !== this.channelGeneration) return
-            if(message) this.receive([message])
             this.retry = null
-            if(kind === 'text' && this.input.value === draft)
+            if(kind !== 'sticker' && this.input.value === draft)
             {
                 this.input.value = ''
                 this.closeText()
             }
+            if(receipt) this.status.textContent = receipt.answer
             if(kind === 'sticker' && this.wheel.open) this.wheel.close()
         }
         catch(error)
         {
             if(generation !== this.channelGeneration) return
+            if(error.code === 'session_changed') this.retry = null
             const status = this.wheel.open ? this.wheelStatus : this.status
             status.textContent = error.message || '发送失败，请再试一次。'
         }
         finally { if(generation === this.channelGeneration) this.sending = false }
-    }
-
-    makeHistory()
-    {
-        this.history = element('dialog', 'map-chat-history')
-        this.history.setAttribute('aria-label', '最近 24 小时的地图聊天记录')
-        const heading = element('header')
-        const close = element('button', 'map-chat-history-close', '关闭')
-        close.type = 'button'
-        close.addEventListener('click', () => this.history.close())
-        heading.append(element('h2', '', '最近 24 小时'), close)
-        this.historyList = element('div', 'map-chat-history-list')
-        this.historyStatus = element('p', 'map-chat-history-status')
-        this.historyStatus.setAttribute('role', 'status')
-        const nav = element('footer')
-        this.older = element('button', 'map-chat-history-older', '更早消息')
-        this.newer = element('button', 'map-chat-history-newer', '较新消息')
-        this.retryHistory = element('button', 'map-chat-history-retry', '重试')
-        for(const button of [this.older, this.newer, this.retryHistory]) button.type = 'button'
-        this.older.addEventListener('click', () => this.showHistoryPage(this.historyIndex + 1, this.oldestID))
-        this.newer.addEventListener('click', () => this.showHistoryPage(this.historyIndex - 1, this.historyPages[this.historyIndex - 1]))
-        nav.append(this.older, this.retryHistory, this.newer)
-        this.history.append(heading, this.historyList, this.historyStatus, nav)
-        this.history.addEventListener('close', () =>
-        {
-            ++this.historyRequest
-            this.historyList.replaceChildren()
-            this.historyButton.blur()
-        })
-    }
-
-    async showHistoryPage(index, before)
-    {
-        const request = ++this.historyRequest
-        this.older.disabled = this.newer.disabled = true
-        this.retryHistory.hidden = true
-        this.historyStatus.textContent = '正在读取…'
-        try
-        {
-            const page = await this.loadHistory(before)
-            if(request !== this.historyRequest) return
-            this.setClock(page.serverTime)
-            const cutoff = Date.now() + this.clockOffset - lifetime
-            const rows = page.messages.filter(message => message.time > cutoff).map(message => messageRow(message, historyClock)).filter(Boolean)
-            this.historyList.replaceChildren(...rows)
-            this.historyIndex = index
-            this.historyPages[index] = before
-            this.oldestID = page.messages[0]?.id
-            this.older.disabled = !page.hasMore || !this.oldestID
-            this.newer.disabled = index === 0
-            this.historyStatus.textContent = rows.length ? '' : '这一页没有最近 24 小时的消息。'
-            this.historyList.scrollTop = this.historyList.scrollHeight
-            this.expireRows()
-        }
-        catch(error)
-        {
-            if(request !== this.historyRequest) return
-            this.historyStatus.textContent = error.message || '聊天记录读取失败。'
-            this.retryHistory.hidden = false
-            this.retryHistory.onclick = () => this.showHistoryPage(index, before)
-        }
     }
 
     setClock(serverTime)
@@ -414,28 +368,16 @@ export default class MapChat
     {
         window.clearTimeout(this.expiryTimer)
         const now = Date.now() + this.clockOffset
-        let next = Infinity
-        for(const list of [this.log, this.historyList])
+        while(this.log.firstElementChild)
         {
-            let removed = false
-            while(list.firstElementChild)
+            const expires = Number(this.log.firstElementChild.dataset.time) + lifetime
+            if(expires > now)
             {
-                const expires = Number(list.firstElementChild.dataset.time) + lifetime
-                if(expires > now)
-                {
-                    next = Math.min(next, expires)
-                    break
-                }
-                list.firstElementChild.remove()
-                removed = true
+                this.expiryTimer = window.setTimeout(() => this.expireRows(), Math.ceil(expires - now))
+                break
             }
-            if(removed && list === this.historyList && this.history?.open)
-            {
-                this.older.disabled = true
-                if(!list.childElementCount) this.historyStatus.textContent = '这一页的消息已满 24 小时。'
-            }
+            this.log.firstElementChild.remove()
         }
-        if(Number.isFinite(next)) this.expiryTimer = window.setTimeout(() => this.expireRows(), Math.ceil(next - now))
     }
 
     receive(messages, serverTime)
