@@ -46,3 +46,14 @@ func TestPartyRoomsSupportEveryTableSize(t *testing.T) {
 		}
 	}
 }
+
+func TestPartyStaleActionKeepsNewerBoard(t *testing.T) {
+	h := routes(nil, "", modelResolver{}, nil)
+	room := gameCall(t, h, arcadeURL, 200, `{"action":"create","game":"nim"}`)
+	guest := gameCall(t, h, arcadeURL, 200, gomokuJoin, room.Room)
+	gameCall(t, h, arcadeURL, 200, `{"action":"start","room":%q,"token":%q}`, room.Room, room.Token)
+	move := `{"action":"move","room":%q,"token":%q,"choice":"take","x":1,"y":1,"revision":%d}`
+	gameCall(t, h, arcadeURL, 200, move, room.Room, room.Token, 1)
+	gameCall(t, h, arcadeURL, 409, move, room.Room, guest.Token, 1)
+	gameCall(t, h, arcadeURL, 200, move, room.Room, guest.Token, 2)
+}

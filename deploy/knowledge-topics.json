@@ -216,6 +216,6 @@
       "server/party_boards_test.go": "TestBoxesRoundsAndDoubleCapture",
       "server/party_numbers_test.go": "TestNumberBombRangePrivacyAndRounds"
     },
-    "reviewed": "6fe025e263fe837f8745d39e97ec7c555f8009cea1340285794b22536f5edf33"
+    "reviewed": "5bf2b5506c4b5b7cd68b8e26d211153c75b1b34b4ee712d8b735973f400330f0"
   }
 }

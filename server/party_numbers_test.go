@@ -66,3 +66,33 @@ func TestNumberBombRangePrivacyAndRounds(t *testing.T) {
 		}
 	}
 }
+
+func TestNimRotatesAndLastStoneWins(t *testing.T) {
+	for players := 2; players <= 6; players++ {
+		p := numberTestPosition(players)
+		n := newNumberParty("nim", players, p).(*nimParty)
+		before := n.view
+		for _, bad := range []arcadeRequest{numberAction("take", 1, 4), numberAction("take", 4, 1), numberAction("take", 1, 0), {Choice: "take"}} {
+			if n.act(p, 1, bad) == "" || before != n.view || p.Turn != 1 {
+				t.Fatal("invalid take accepted", bad)
+			}
+		}
+		seat := 1
+		for heap, size := range []int{1, 3, 5, 7} {
+			for left := size; left > 0; left-- {
+				if p.Turn != seat {
+					t.Fatal("wrong seat", p.Turn, seat)
+				}
+				if err := n.act(p, seat, numberAction("take", heap, 1)); err != "" {
+					t.Fatal(err)
+				}
+				if heap == 3 && left == 1 {
+					if p.Winner != seat || p.Scores[seat-1] != 1 || p.Status != "won" {
+						t.Fatal("last stone winner", p)
+					}
+				}
+				seat = seat%players + 1
+			}
+		}
+	}
+}
