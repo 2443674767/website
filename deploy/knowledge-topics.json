@@ -274,7 +274,9 @@
       "server/puzzles/nonogram.go",
       "frontend/3d/src/games/solo-catalog/nonogram.json",
       "server/puzzles/waterpour.go",
-      "frontend/3d/src/games/solo-catalog/waterpour.json"
+      "frontend/3d/src/games/solo-catalog/waterpour.json",
+      "server/puzzles/takuzu.go",
+      "frontend/3d/src/games/solo-catalog/takuzu.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -317,8 +319,9 @@
       "server/puzzles/pegsolitaire_test.go": "TestPegSolitaireSeededBoardsReachCenter",
       "server/puzzles/maze_test.go": "TestMazeSeededRouteAndInvalidWall",
       "server/puzzles/nonogram_test.go": "TestNonogramCluesAndSeededSolve",
-      "server/puzzles/waterpour_test.go": "TestWaterPourKnownShortestPathAndRejectedMoves"
+      "server/puzzles/waterpour_test.go": "TestWaterPourKnownShortestPathAndRejectedMoves",
+      "server/puzzles/takuzu_test.go": "TestTakuzuRejectsFixedCellsAndHasUniqueCompletion"
     },
-    "reviewed": "c9fb98f69db62b0d46dd8a13b9d006eeffac0ee18735e86ba55e125a51fc05db"
+    "reviewed": "61cd118e756f314fb8802b7ae7ee75cb2c6166afad240b68b49bde9dd8aa9d61"
   }
 }
