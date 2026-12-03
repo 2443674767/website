@@ -234,7 +234,9 @@
       "server/classic_higherlower.go",
       "frontend/3d/src/games/catalog/higherlower.json",
       "server/classic_bingonumbers.go",
-      "frontend/3d/src/games/catalog/bingonumbers.json"
+      "frontend/3d/src/games/catalog/bingonumbers.json",
+      "server/classic_halma.go",
+      "frontend/3d/src/games/catalog/halma.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -260,8 +262,9 @@
       "server/classic_chicago_test.go": "TestClassicChicagoAllSeats",
       "server/classic_shipdice_test.go": "TestClassicShipdiceAllSeats",
       "server/classic_higherlower_test.go": "TestClassicHigherlowerAllSeats",
-      "server/classic_bingonumbers_test.go": "TestClassicBingonumbersAllSeats"
+      "server/classic_bingonumbers_test.go": "TestClassicBingonumbersAllSeats",
+      "server/classic_halma_test.go": "TestHalmaClassic"
     },
-    "reviewed": "50ac84614c7ee5fdc061a70db6c798000b29eff587795aa69bdcd09ee25baf04"
+    "reviewed": "f70dd4983b2fa6e8f50d5753be73b37e14906daff6ef76493c4388adde91e7a6"
   }
 }
