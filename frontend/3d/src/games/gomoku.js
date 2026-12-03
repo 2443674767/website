@@ -1,3 +1,5 @@
+import { mountRoomSocial, rankUpdateDue } from './room-social.js'
+import { setGameAdviceSource } from './game-advice.js'
 import { newRoomTicket } from './room-ticket.js'
 import './gomoku.css'
 
@@ -72,16 +74,26 @@ export function mountGomoku(root, joinRoom = '') {
     const requestedRoom = joinRoom || new URL(location.href).searchParams.get('room')?.trim() || ''
     const validRoom = code => typeof code === 'string' && /^[0-9]{4}$/.test(code)
     const invited = validRoom(requestedRoom) ? requestedRoom : ''
+    let tickets, savedSeats
+    try { tickets = JSON.parse(sessionStorage.getItem(sessionKey + '.tickets')) || {} } catch { tickets = {} }
+    try { savedSeats = JSON.parse(sessionStorage.getItem(sessionKey + '.seats')) || {} } catch { savedSeats = {} }
+    function saveAccess() {
+        try {
+            sessionStorage.setItem(sessionKey + '.tickets', JSON.stringify(tickets))
+            sessionStorage.setItem(sessionKey + '.seats', JSON.stringify(savedSeats))
+        } catch { /* Keep credentials in memory if this browser disables storage. */ }
+    }
     let seat = remembered()
+    if (seat?.token && validRoom(seat.room)) { savedSeats[seat.room] = seat; saveAccess() }
     const obsolete = seat && !validRoom(seat.room)
     if (obsolete) {
         seat = null
         remember(null)
     }
-    if (invited && seat?.room !== invited) seat = null
+    if (invited && seat?.room !== invited) seat = savedSeats[invited] || null
     let mode = (requestedRoom || seat || obsolete) ? 'online' : 'ai'
     let state = fresh()
-    let timer, aiTimer, request
+    let timer, aiTimer, request, disposed = false
     let epoch = 0
     let activeAction = ''
     let focusCell = 112
@@ -110,10 +122,18 @@ export function mountGomoku(root, joinRoom = '') {
         board.append(cell)
         return cell
     })
+    const paintSocial = mountRoomSocial(root, remote)
+    setGameAdviceSource(root, () => {
+        if (disposed) return null
+        if (mode !== 'online') return { progress: { mode, round: epoch, board: [...state.board], turn: state.turn, status: state.status } }
+        if (!seat || !state.side || state.room !== seat.room) return null
+        return { room: seat.room, token: seat.token, progress: { round: state.round, revision: state.revision } }
+    })
     select.value = mode
     input.value = invited
     function paint() {
         const online = mode === 'online'
+        paintSocial(online && seat && state.room === seat.room ? state : null, Boolean(activeAction && activeAction !== 'state'))
         form.hidden = !online || !!seat
         for (const button of form.querySelectorAll('button')) button.disabled = Boolean(activeAction)
         invite.hidden = !online || !seat
@@ -145,12 +165,12 @@ export function mountGomoku(root, joinRoom = '') {
     }
     function schedule(delay = 1100) {
         clearTimeout(timer)
-        if (mode === 'online' && seat && !['won','draw'].includes(state.status))
+        if (!disposed && mode === 'online' && seat)
             timer = setTimeout(() => remote('state'), delay)
     }
-    const tickets = {}
     async function remote(action, fields = {}) {
-        if (activeAction) return
+        if (activeAction === 'state' && action !== 'state') stop()
+        if (disposed || activeAction) return
         clearTimeout(timer)
         const generation = epoch
         activeAction = action
@@ -162,7 +182,11 @@ export function mountGomoku(root, joinRoom = '') {
             if (action !== 'state') { error = ''; paint() }
             const entering = action === 'join' || action === 'create'
             const key = action + (fields.room || '')
-            const identity = entering ? { token: tickets[key] ||= newRoomTicket() } : seat
+            if (entering) {
+                tickets[key] ||= (action === 'join' && savedSeats[fields.room]?.token) || newRoomTicket()
+                saveAccess()
+            }
+            const identity = entering ? { token: tickets[key] } : seat
             const response = await fetch('/api/world/gomoku', {
                 method:'POST', headers:{'Content-Type':'application/json'}, cache:'no-store',
                 body:JSON.stringify({action, room:identity?.room, token:identity?.token, ...fields}), signal:controller.signal
@@ -171,6 +195,7 @@ export function mountGomoku(root, joinRoom = '') {
             if (generation !== epoch) return
             if (!response.ok) {
                 if (seat && (response.status === 404 || response.status === 403 || response.status === 410)) {
+                    delete savedSeats[seat.room]; saveAccess()
                     remember(null); seat = null; state = fresh()
                 }
                 throw new Error(data.error || '棋局请求失败')
@@ -178,15 +203,19 @@ export function mountGomoku(root, joinRoom = '') {
             if (entering) {
                 seat = {room:data.room, token:data.token, side:data.side}
                 remember(seat)
+                savedSeats[seat.room] = seat
                 delete tickets[key]
+                saveAccess()
             }
+            if (state.round !== data.round) last = -1
             const changes = data.board.flatMap((v,i) => v && !state.board[i] ? [i] : [])
             if (changes.length === 1) last = changes[0]
-            if (['won', 'draw'].includes(data.status) && data.status !== state?.status) {
+            if (rankUpdateDue(state, data)) {
                 window.dispatchEvent(new CustomEvent('arcade-ranking-updated', { detail: 'gomoku' }))
             }
             state = data
             error = ''
+            return true
         } catch (ex) {
             if (generation !== epoch) return
             retry = true
@@ -215,7 +244,7 @@ export function mountGomoku(root, joinRoom = '') {
             if (seat && state.turn === seat.side) {
                 // Let an intentional move supersede an in-flight status poll.
                 if (activeAction === 'state') stop()
-                if (!activeAction) remote('move', {x:index%size,y:Math.floor(index/size)})
+                if (!activeAction) remote('move', {x:index%size,y:Math.floor(index/size),round:state.round,revision:state.revision})
             }
             return
         }
@@ -267,5 +296,5 @@ export function mountGomoku(root, joinRoom = '') {
         paint()
     }
     if (joinRoom && invited && !seat) remote('join', { room: invited })
-    return stop
+    return () => { disposed = true; stop() }
 }

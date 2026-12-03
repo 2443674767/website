@@ -1,7 +1,9 @@
+import { setGameAdviceSource } from './game-advice.js'
 // Keep the 3D renderer out of the lobby until the visitor enters the race.
 export function openTidecape(container) {
     let closed = false
     let game
+    setGameAdviceSource(container, () => game?.progress() ?? null)
     const start = async () => {
         container.textContent = '正在载入潮岬环线…'
         try {

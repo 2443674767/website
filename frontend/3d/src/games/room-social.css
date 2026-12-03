@@ -1,0 +1,18 @@
+.room-social { margin: 20px 0; padding: 16px; border: 1px solid #bcc5cf; border-radius: 12px; background: #fffdf7; color: #26323d; }
+.room-social[hidden], .room-social [hidden] { display: none; }
+.room-social h3, .room-social p { margin: 0 0 8px; }
+.room-social .room-send-note:empty { margin: 0; }
+.room-again { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid #d3d6ce; }
+.room-chat-form { display: flex; gap: 7px; align-items: end; }
+.room-chat-form label { display: grid; flex: 1; min-width: 0; gap: 4px; }
+.room-social button, .room-social input { min-height: 44px; padding: 6px 10px; border: 1px solid #a6b4b8; border-radius: 7px; background: white; color: inherit; font: inherit; box-sizing: border-box; }
+.room-chat-form input { width: 100%; }
+.room-social button { cursor: pointer; }
+.room-social button:disabled { opacity: .58; cursor: default; }
+.room-social .room-rematch, .room-chat-form button { background: #254c71; color: white; }
+.room-emoji { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.room-emoji button { min-width: 44px; }
+.room-messages { padding: 0; margin: 6px 0 12px; list-style: none; max-height: 13rem; overflow: auto; }
+.room-messages li { display: flex; flex-wrap: wrap; gap: 3px 10px; padding: 5px 0; }
+.room-messages li strong, .room-chat-seat { color: #506475; font-size: .85em; }
+.room-messages li span { overflow-wrap: anywhere; }

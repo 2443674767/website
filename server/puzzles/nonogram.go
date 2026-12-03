@@ -18,10 +18,10 @@ var nonogramPictures = [...][5]string{
 }
 
 type nonogramGame struct {
-	rows, cols  [5]uint8
-	marks       [25]byte // 0 empty, 1 filled, 2 crossed out.
-	corrections int
-	done        bool
+	rows, cols         [5]uint8
+	marks              [25]byte // 0 empty, 1 filled, 2 crossed out.
+	corrections, edits int
+	done               bool
 }
 
 func init() {
@@ -78,6 +78,7 @@ func (g *nonogramGame) Move(action int) bool {
 	if g.marks[action] == 1 {
 		g.corrections++
 	}
+	g.edits++
 	g.marks[action] = (g.marks[action] + 1) % 3
 	for i, mark := range g.marks {
 		if (mark == 1) != (g.rows[i/5]&(1<<(i%5)) != 0) {
@@ -89,7 +90,7 @@ func (g *nonogramGame) Move(action int) bool {
 }
 
 func (g *nonogramGame) View() View {
-	v := View{Cols: 6, Done: g.done, Won: g.done, Message: fmt.Sprintf("5 × 5 数织 · 已撤回 %d 个实心格", g.corrections)}
+	v := View{Steps: g.edits, Cols: 6, Done: g.done, Won: g.done, Message: fmt.Sprintf("5 × 5 数织 · 已撤回 %d 个实心格", g.corrections)}
 	if g.done {
 		v.Score = max(1, 500-10*g.corrections)
 		v.Message = fmt.Sprintf("图案完成！获得 %d 分。", v.Score)

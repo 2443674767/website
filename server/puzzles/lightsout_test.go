@@ -36,7 +36,7 @@ func TestLightsOutSeedCrossAndSolution(t *testing.T) {
 	}
 }
 func TestLightsOutTurnLimit(t *testing.T) {
-	g := &lightsGame{lit: 1 << 24, presses: 44}
+	g := &lightsGame{lit: 1 << 24, presses: 44, width: 5, limit: 45}
 	g.Move(0)
 	if !g.done || g.won || g.View().Score != 0 || g.Move(0) {
 		t.Fatal("press limit did not end challenge")

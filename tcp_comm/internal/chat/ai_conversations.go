@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,17 @@ func (s *Server) registerAIConversations() {
 	s.mux.HandleFunc("GET /api/map/ai", api.mapDialogue)
 	s.mux.HandleFunc("POST /api/map/ai", api.mapDialogue)
 	s.mux.HandleFunc("POST /api/map/assistant-answer", api.publicMapAnswer)
+	s.mux.Handle("POST /internal/ai/arcade-advice", arcadeCoach{
+		token: os.Getenv("AI_CONTROL_TOKEN"), vault: os.Getenv("AI_SITE_VAULT"), model: api.model, slots: api.slots,
+		enabled: func(ctx context.Context) (bool, error) {
+			if pg == nil {
+				return false, errAIUnavailable
+			}
+			var enabled bool
+			err := pg.db.QueryRowContext(ctx, "SELECT enabled FROM ai_settings WHERE id=1").Scan(&enabled)
+			return enabled, err
+		},
+	})
 	s.registerAIControl()
 }
 

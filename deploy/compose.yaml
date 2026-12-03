@@ -68,6 +68,7 @@ services:
       ASSET_MANIFEST: /release/manifest.json
       WORLD_REDIS_ADDR: redis:6379
       AI_CONTROL_TOKEN: ${AI_CONTROL_TOKEN:-}
+      ARCADE_ADVICE_URL: http://chat:18084/internal/ai/arcade-advice
       MAP_ASSISTANT_URL: http://chat:18084/api/map/assistant-answer
       MINIO_ENDPOINT: http://minio:9000
       MODEL_PUBLIC_ORIGIN: https://zhangyuan.click

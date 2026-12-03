@@ -106,7 +106,7 @@ func (g *sokoGame) Move(action int) bool {
 }
 func (g *sokoGame) View() View {
 	reached := bits.OnesCount64(g.board.crates & g.goals)
-	v := View{Cols: 7, Message: fmt.Sprintf("已就位 %d / %d 箱 · 已走 %d 步", reached, bits.OnesCount64(g.goals), len(g.history))}
+	v := View{Steps: len(g.history), Cols: 7, Message: fmt.Sprintf("已就位 %d / %d 箱 · 已走 %d 步", reached, bits.OnesCount64(g.goals), len(g.history))}
 	v.Won = g.board.crates == g.goals
 	v.Done = v.Won
 	if v.Won {

@@ -144,7 +144,7 @@
       "tcp_comm/internal/chat/requirements_test.go": "TestRequirementShelfAndApproval",
       "deploy/test_release_note.py": "test_public_note_is_keyed_by_release_and_plain_text_is_quoted"
     },
-    "reviewed": "6172d31eea9ec36e15a4fc7c75cf62e613e5d56335f977384627c6faa730d588"
+    "reviewed": "a2add5367e5820484c073cc088dcb9280dca6bfa0e2fb0ac1fe15a8528ed1263"
   },
   "青湾环线": {
     "source": [
@@ -276,7 +276,60 @@
       "server/puzzles/waterpour.go",
       "frontend/3d/src/games/solo-catalog/waterpour.json",
       "server/puzzles/takuzu.go",
-      "frontend/3d/src/games/solo-catalog/takuzu.json"
+      "frontend/3d/src/games/solo-catalog/takuzu.json",
+      "frontend/3d/src/games/game-advice.js",
+      "frontend/3d/src/games/room-social.js",
+      "frontend/3d/src/games/puzzle-progress.js",
+      "server/arcade_advice.go",
+      "server/arcade_advice_local.go",
+      "server/arcade_room_social.go",
+      "server/puzzles/difficulty.go",
+      "tcp_comm/internal/chat/arcade_coach.go",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/2048.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/ataxx.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/battleships.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/bingonumbers.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/blackjack.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/boxes.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/connect4.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/countdown99.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/crazy8.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/dice.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/farkle.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/fifteen.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/gofish.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/golfcards.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/gomoku.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/halma.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/hanoi.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/ladders.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/liardice.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/lightsout.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/ludo.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/mancala.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/mastermind.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/maze.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/memory.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/mines.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/minesweeper.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/nim.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/nonogram.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/numberbomb.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/oldmaid.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/pairs.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/pegsolitaire.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/president.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/reversi.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/rps.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/sevens.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/shutbox.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/snake.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/sokoban.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/sudoku.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/takuzu.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/tidecape.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/waterpour.md",
+      "tcp_comm/internal/chat/小站知识库/游戏规则/yacht.md"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -320,8 +373,14 @@
       "server/puzzles/maze_test.go": "TestMazeSeededRouteAndInvalidWall",
       "server/puzzles/nonogram_test.go": "TestNonogramCluesAndSeededSolve",
       "server/puzzles/waterpour_test.go": "TestWaterPourKnownShortestPathAndRejectedMoves",
-      "server/puzzles/takuzu_test.go": "TestTakuzuRejectsFixedCellsAndHasUniqueCompletion"
+      "server/puzzles/takuzu_test.go": "TestTakuzuRejectsFixedCellsAndHasUniqueCompletion",
+      "server/arcade_room_social_test.go": "TestArcadeRematchAllGameTypes",
+      "server/arcade_advice_test.go": "TestArcadeAdviceSeatIsolationAndStaleProgress",
+      "tcp_comm/internal/chat/arcade_coach_test.go": "TestArcadeCoachUsesExactlyOneRuleAndPrivateState",
+      "server/arcade_trials_difficulty_test.go": "TestArcadeTrialBindsDifficultyAndReplaysEarnedScore",
+      "frontend/3d/src/games/puzzle-progress.test.js": "advice shares only visible cell types",
+      "frontend/3d/test/room-social.browser.mjs": "seats can chat and start the next round together"
     },
-    "reviewed": "61cd118e756f314fb8802b7ae7ee75cb2c6166afad240b68b49bde9dd8aa9d61"
+    "reviewed": "24075dee4db50ecad932a97cc2fcb83aafeff6d1025486837e82ae5c17ffe70d"
   }
 }

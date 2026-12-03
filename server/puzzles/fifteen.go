@@ -67,7 +67,7 @@ func (g *fifteenGame) Move(i int) bool {
 	return true
 }
 func (g *fifteenGame) View() View {
-	v := View{Cols: 4, Done: g.done, Won: g.won, Message: fmt.Sprintf("已移动 %d / 300 步。让空格回到右下角。", g.moves)}
+	v := View{Steps: g.moves, Cols: 4, Done: g.done, Won: g.won, Message: fmt.Sprintf("已移动 %d / 300 步。让空格回到右下角。", g.moves)}
 	if g.done {
 		if g.won {
 			v.Score = 2000 - 5*g.moves

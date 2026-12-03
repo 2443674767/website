@@ -1,0 +1,9 @@
+.advice-details { border: 1px solid var(--line); background: #f4f6fa; border-radius: 10px; margin: 0 0 16px; padding: 10px 14px }
+.advice-details summary { cursor: pointer; color: #2e4176; font-weight: 650 }
+.advice-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 12px }
+.advice-form label { flex: 1 1 220px; display: grid; gap: 5px; font-size: .9rem }
+.advice-form input,.advice-form button { padding: 8px 11px; border: 1px solid #b5bed1; border-radius: 6px; min-width: 0 }
+.advice-form button { background: var(--blue); color: white }
+.advice-status:not(:empty),.advice-answer:not(:empty) { margin: 8px 0 0 }
+.advice-status { font-size: .87rem; color: #505a70 }
+.advice-answer { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6 }

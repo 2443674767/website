@@ -1,4 +1,5 @@
 import './solo.css'
+import { setGameAdviceSource } from './game-advice.js'
 import { advanceSnake, freeSquare, shufflePairs, slide, trialPicker } from './solo-rules.js'
 
 import { startTrial } from './solo-trials.js'
@@ -96,6 +97,7 @@ export function mountSolo(id, root) {
         board.inert = actions.inert = false
     }
     const game = id === '2048' ? tilesGame(ui) : id === 'snake' ? snakeGame(ui) : memoryGame(ui)
+    setGameAdviceSource(root, () => ready ? { progress: { round: generation, ...game.progress() } } : null)
     on(restart, 'click', newRound)
     if (game.move) {
         const pad = get('.solo-pad')
@@ -191,7 +193,7 @@ function tilesGame({ board, status, score }) {
         }
         render(fresh)
     }
-    return { reset, move }
+    return { reset, move, progress: () => ({ board: [...tiles], score: points, status: over ? 'finished' : 'playing' }) }
 }
 
 function snakeGame({ board, status, score, actions, on }) {
@@ -270,7 +272,9 @@ function snakeGame({ board, status, score, actions, on }) {
         if (phase === 'ready') pause()
     }
     on(control, 'click', () => { pause(); board.focus({ preventScroll: true }) })
-    return { reset, move, pause, stop, visibility: () => { if (document.hidden && phase === 'running') pause() } }
+    return { reset, move, pause, stop, progress: () => ({
+        board: { cols: side, body: [...body], heading, food }, score: points, status: phase
+    }), visibility: () => { if (document.hidden && phase === 'running') pause() } }
 }
 
 const symbols = [
@@ -354,5 +358,8 @@ function memoryGame({ board, status, metrics, on }) {
         } else status.textContent = ''
         render()
     })
-    return { reset, stop, visibility: () => { if (open.length === 2) document.hidden ? clearTimeout(timer) : conceal() } }
+    return { reset, stop, progress: () => ({
+        board: { faces: deck.map((value, i) => open.includes(i) || matched.has(i) ? symbols[value][1] : null), matched: [...matched] },
+        steps: turns, status: matched.size === deck.length ? 'finished' : 'playing'
+    }), visibility: () => { if (open.length === 2) document.hidden ? clearTimeout(timer) : conceal() } }
 }

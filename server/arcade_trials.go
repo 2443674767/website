@@ -13,7 +13,7 @@ import (
 
 type arcadeTrial struct {
 	mu                                                 sync.Mutex
-	game, owner                                        string
+	game, owner, difficulty                            string
 	created, last                                      time.Time
 	seed                                               uint32
 	deck                                               [16]int
@@ -23,20 +23,22 @@ type arcadeTrial struct {
 }
 
 type trialRequest struct {
-	Action string `json:"action"`
-	Game   string `json:"game"`
-	ID     string `json:"id"`
-	Moves  string `json:"moves"`
-	Step   int    `json:"step"`
-	Card   *int   `json:"card"`
+	Difficulty string `json:"difficulty,omitempty"`
+	Action     string `json:"action"`
+	Game       string `json:"game"`
+	ID         string `json:"id"`
+	Moves      string `json:"moves"`
+	Step       int    `json:"step"`
+	Card       *int   `json:"card"`
 }
 
 type trialReply struct {
-	ID     string  `json:"id,omitempty"`
-	Seed   *uint32 `json:"seed,omitempty"`
-	Symbol *int    `json:"symbol,omitempty"`
-	Ranked bool    `json:"ranked,omitempty"`
-	Value  int     `json:"value,omitempty"`
+	Difficulty string  `json:"difficulty,omitempty"`
+	ID         string  `json:"id,omitempty"`
+	Seed       *uint32 `json:"seed,omitempty"`
+	Symbol     *int    `json:"symbol,omitempty"`
+	Ranked     bool    `json:"ranked,omitempty"`
+	Value      int     `json:"value,omitempty"`
 }
 
 type trialService struct {
@@ -49,9 +51,12 @@ func newArcadeTrials(ranks *arcadeRanks) http.Handler {
 	return &trialService{trials: make(map[string]*arcadeTrial), ranks: ranks}
 }
 
-func (h *trialService) start(game, owner string, now time.Time) (trialReply, bool) {
-	t := &arcadeTrial{game: game, owner: owner, created: now, last: now, first: -1}
-	out := trialReply{}
+func (h *trialService) start(game, owner, level string, now time.Time) (trialReply, bool) {
+	if level != "" && !puzzles.SupportsDifficulty(game, level) {
+		return trialReply{}, false
+	}
+	t := &arcadeTrial{difficulty: level, game: game, owner: owner, created: now, last: now, first: -1}
+	out := trialReply{Difficulty: level}
 	switch game {
 	case "2048", "snake":
 		t.seed = rand.Uint32()
@@ -122,7 +127,7 @@ func (h *trialService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	owner := rankIdentity(w, r)
 	now := time.Now()
 	if req.Action == "start" {
-		out, ok := h.start(req.Game, owner, now)
+		out, ok := h.start(req.Game, owner, req.Difficulty, now)
 		if !ok {
 			fail(400, "游戏无效或挑战已满")
 			return
@@ -139,6 +144,10 @@ func (h *trialService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if req.Difficulty != "" && req.Difficulty != t.difficulty {
+		fail(409, "难度与开局时不一致")
+		return
+	}
 	var out trialReply
 	switch req.Action {
 	case "finish":
@@ -150,7 +159,7 @@ func (h *trialService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			valid := false
 			value := 0
 			if puzzles.Factories[t.game] != nil {
-				value, valid = puzzles.Verify(t.game, t.seed, req.Moves)
+				value, valid = puzzles.VerifyAtDifficulty(t.game, t.seed, t.difficulty, req.Moves)
 			} else if t.game == "2048" {
 				value, valid = trialTiles(t.seed, req.Moves)
 			} else {

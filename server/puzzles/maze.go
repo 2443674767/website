@@ -5,44 +5,47 @@ import (
 	"math/rand/v2"
 )
 
-const mazeWidth = 11
-
-var mazeDirs = [4]int{-mazeWidth, mazeWidth, -1, 1}
-
 type mazeGame struct {
-	open, visited             [mazeWidth * mazeWidth]bool
+	difficulty                difficulty
+	width                     int
+	dirs                      [4]int
+	open, visited             []bool
 	at, exit, steps, shortest int
 }
 
 func init() {
 	Factories["maze"] = func(seed uint32) Game {
-		g := &mazeGame{at: mazeWidth + 1}
-		rng := rand.New(rand.NewPCG(uint64(seed), 42307))
-		// A randomized depth-first tree connects all 25 rooms. In a tree the
-		// generation distance is the unique route length from the entrance.
-		var carve func(int, int)
-		carve = func(at, distance int) {
-			g.open[at] = true
-			if distance > g.shortest {
-				g.shortest = distance
-				g.exit = at
-			}
-			order := mazeDirs
-			rng.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
-			for _, d := range order {
-				mid := at + d
-				next := mid + d
-				if mid%mazeWidth == 0 || mid%mazeWidth == mazeWidth-1 || mid/mazeWidth == 0 || mid/mazeWidth == mazeWidth-1 || g.open[next] {
-					continue
-				}
-				g.open[mid] = true
-				carve(next, distance+2)
-			}
-		}
-		carve(g.at, 0)
-		g.visited[g.at] = true
-		return g
+		return newMaze(seed, 11, "")
 	}
+}
+
+func newMaze(seed uint32, width int, d difficulty) *mazeGame {
+	g := &mazeGame{at: width + 1, width: width, difficulty: d, dirs: [4]int{-width, width, -1, 1}, open: make([]bool, width*width), visited: make([]bool, width*width)}
+	rng := rand.New(rand.NewPCG(uint64(seed), 42307))
+	// A randomized depth-first tree connects all rooms. In a tree the
+	// generation distance is the unique route length from the entrance.
+	var carve func(int, int)
+	carve = func(at, distance int) {
+		g.open[at] = true
+		if distance > g.shortest {
+			g.shortest = distance
+			g.exit = at
+		}
+		order := g.dirs
+		rng.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
+		for _, d := range order {
+			mid := at + d
+			next := mid + d
+			if mid%g.width == 0 || mid%g.width == g.width-1 || mid/g.width == 0 || mid/g.width == g.width-1 || g.open[next] {
+				continue
+			}
+			g.open[mid] = true
+			carve(next, distance+2)
+		}
+	}
+	carve(g.at, 0)
+	g.visited[g.at] = true
+	return g
 }
 func (g *mazeGame) Move(action int) bool {
 	if g.at == g.exit {
@@ -52,16 +55,16 @@ func (g *mazeGame) Move(action int) bool {
 		if g.steps == 0 {
 			return false
 		}
-		g.at = mazeWidth + 1
+		g.at = g.width + 1
 		g.steps = 0
-		g.visited = [mazeWidth * mazeWidth]bool{}
+		clear(g.visited)
 		g.visited[g.at] = true
 		return true
 	}
 	if action < 0 || action >= 4 {
 		return false
 	}
-	next := g.at + mazeDirs[action]
+	next := g.at + g.dirs[action]
 	if !g.open[next] {
 		return false
 	}
@@ -71,10 +74,10 @@ func (g *mazeGame) Move(action int) bool {
 	return true
 }
 func (g *mazeGame) View() View {
-	v := View{Cols: mazeWidth, Done: g.at == g.exit, Message: fmt.Sprintf("已走 %d 步 · 走到「出」即可通关。", g.steps)}
+	v := View{Steps: g.steps, Cols: g.width, Done: g.at == g.exit, Message: fmt.Sprintf("已走 %d 步 · 走到「出」即可通关。", g.steps)}
 	v.Won = v.Done
 	if v.Done {
-		v.Score = max(1, 1000-5*(g.steps-g.shortest))
+		v.Score = g.difficulty.score(max(1, 1000-5*(g.steps-g.shortest)))
 		v.Message = fmt.Sprintf("到达出口，走了 %d 步，最短路线为 %d 步。", g.steps, g.shortest)
 	}
 	names := []string{"上", "下", "左", "右"}
@@ -92,7 +95,7 @@ func (g *mazeGame) View() View {
 			cell = Cell{Kind: "visited", Text: "·", Label: "已走通道"}
 		}
 		if open && !v.Done {
-			for dir, d := range mazeDirs {
+			for dir, d := range g.dirs {
 				if g.at+d == at {
 					cell.Active = true
 					cell.Action = dir
@@ -103,7 +106,7 @@ func (g *mazeGame) View() View {
 		v.Cells = append(v.Cells, cell)
 	}
 	if !v.Done {
-		for dir, d := range mazeDirs {
+		for dir, d := range g.dirs {
 			if g.open[g.at+d] {
 				v.Actions = append(v.Actions, Action{Text: "向" + names[dir], ID: dir, Key: keys[dir]})
 			}

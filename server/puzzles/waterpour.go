@@ -61,7 +61,7 @@ func (g *waterGame) Move(action int) bool {
 }
 
 func (g *waterGame) View() View {
-	v := View{Cols: 2, Done: g.done, Won: g.done, Message: fmt.Sprintf("目标 %d 升 · 已用 %d 步 · 最短 %d 步", g.level.target, g.steps, g.level.optimum)}
+	v := View{Steps: g.steps, Cols: 2, Done: g.done, Won: g.done, Message: fmt.Sprintf("目标 %d 升 · 已用 %d 步 · 最短 %d 步", g.level.target, g.steps, g.level.optimum)}
 	names := [2]string{"甲杯", "乙杯"}
 	for i, amount := range g.water {
 		text := fmt.Sprintf("%s\n%d / %d 升", names[i], amount, g.level.capacities[i])

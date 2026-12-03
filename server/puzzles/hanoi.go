@@ -3,17 +3,22 @@ package puzzles
 import "fmt"
 
 type hanoiGame struct {
+	difficulty             difficulty
 	disks, selected, moves int
 	pegs                   [3][]int
 }
 
 func init() {
 	Factories["hanoi"] = func(seed uint32) Game {
-		g := &hanoiGame{disks: 3 + int(seed%3)}
-		g.reset()
-		return g
+		return newHanoi(3+int(seed%3), "")
 	}
 }
+func newHanoi(disks int, d difficulty) *hanoiGame {
+	g := &hanoiGame{disks: disks, difficulty: d}
+	g.reset()
+	return g
+}
+
 func (g *hanoiGame) reset() {
 	g.pegs = [3][]int{}
 	g.moves = 0
@@ -64,12 +69,12 @@ func (g *hanoiGame) Move(action int) bool {
 	return true
 }
 func (g *hanoiGame) View() View {
-	v := View{Cols: 3, Done: len(g.pegs[2]) == g.disks}
+	v := View{Steps: g.moves, Cols: 3, Done: len(g.pegs[2]) == g.disks}
 	v.Won = v.Done
 	optimal := (1 << g.disks) - 1
 	v.Message = fmt.Sprintf("目标是右柱 · 已移动 %d 步 · 最短 %d 步。", g.moves, optimal)
 	if v.Done {
-		v.Score = max(1, 1000-10*(g.moves-optimal))
+		v.Score = g.difficulty.score(max(1, 1000-10*(g.moves-optimal)))
 	} else if g.selected >= 0 {
 		v.Message += fmt.Sprintf("已拿起第 %d 柱顶盘，选择落点。", g.selected+1)
 	} else {

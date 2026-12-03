@@ -9,11 +9,17 @@ const MaxMoves = 4096
 
 // Verify replays only accepted actions from the original seed. The client never specifies its score.
 func Verify(id string, seed uint32, trace string) (int, bool) {
-	newGame := Factories[id]
-	if newGame == nil || trace == "" || strings.Count(trace, ",") >= MaxMoves {
+	return VerifyAtDifficulty(id, seed, "", trace)
+}
+
+func VerifyAtDifficulty(id string, seed uint32, level, trace string) (int, bool) {
+	if trace == "" || strings.Count(trace, ",") >= MaxMoves {
 		return 0, false
 	}
-	game := newGame(seed)
+	game := NewAtDifficulty(id, seed, level)
+	if game == nil {
+		return 0, false
+	}
 	for token := range strings.SplitSeq(trace, ",") {
 		action, err := strconv.ParseInt(token, 10, 32)
 		if err != nil || !game.Move(int(action)) {

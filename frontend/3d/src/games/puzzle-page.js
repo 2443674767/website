@@ -1,4 +1,6 @@
 import { startTrial } from './solo-trials.js'
+import { setGameAdviceSource } from './game-advice.js'
+import { puzzleProgress } from './puzzle-progress.js'
 import './puzzle-page.css'
 
 const manifests = import.meta.glob('./solo-catalog/*.json', { eager: true, import: 'default' })
@@ -8,6 +10,7 @@ export const soloPuzzles = Object.fromEntries(Object.entries(manifests).map(([pa
 export function mountPuzzle(id, root) {
     const spec = soloPuzzles[id]
     root.innerHTML = `<section class="puzzle-panel"><div class="puzzle-surface">
+        <div class="puzzle-settings" hidden><label>挑战难度 <select aria-label="挑战难度"></select></label><small>切换后重新开局</small></div>
         <p class="puzzle-message" role="status"></p><div class="puzzle-grid" role="group"></div>
         <div class="puzzle-actions"></div></div><aside class="puzzle-help"><h2>玩法说明</h2>
         <p class="puzzle-rules"></p><p class="puzzle-metric"></p><button type="button" class="puzzle-reset">重新开局</button>
@@ -20,6 +23,20 @@ export function mountPuzzle(id, root) {
     get('.puzzle-rules').textContent = spec.rules
     get('.puzzle-metric').textContent = spec.metric
     let generation = 0, closed = false, board, trial, log
+    const selector = get('.puzzle-settings select')
+    let difficulty = ''
+    if (spec.difficulties) {
+        get('.puzzle-settings').hidden = false
+        for (const [value, label] of Object.entries(spec.difficulties)) selector.add(new Option(label, value))
+        difficulty = selector.value = 'normal'
+        selector.onchange = () => {
+            difficulty = selector.value
+            start()
+        }
+    }
+    setGameAdviceSource(root, () => board ? {
+        progress: puzzleProgress(board, generation, difficulty, board.steps)
+    } : null)
     function control(text, action, label) {
         const btn = document.createElement('button')
         btn.type = 'button'
@@ -73,13 +90,13 @@ export function mountPuzzle(id, root) {
         try {
             const [, session] = await Promise.all([
                 import('./puzzle-runtime.js').then(runtime => runtime.loadPuzzleRuntime()),
-                startTrial(id).catch(() => null)
+                startTrial(id, difficulty || undefined).catch(() => null)
             ])
             if (closed || round !== generation) return
             trial = session
             log = []
             const seed = trial?.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]
-            draw(JSON.parse(globalThis.hubPuzzleStart(id, seed)))
+            draw(JSON.parse(globalThis.hubPuzzleStart(id, seed, difficulty)))
             if (!trial) result.textContent = '本局为离线练习。'
         } catch { if (!closed && round === generation) message.textContent = '游戏资源载入失败，点击重新开局再试。' }
         finally { if (!closed && round === generation) reset.disabled = false }

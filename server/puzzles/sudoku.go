@@ -133,7 +133,7 @@ func (g *sudokuGame) Move(action int) bool {
 	return true
 }
 func (g *sudokuGame) View() View {
-	v := View{Cols: 9, Done: g.done, Won: g.won}
+	v := View{Steps: g.edits, Cols: 9, Done: g.done, Won: g.won}
 	if g.done {
 		if g.won {
 			v.Score = max(1, 1000-8*(g.edits-g.blanks))

@@ -127,7 +127,7 @@ func (g *pegGame) Move(action int) bool {
 	return true
 }
 func (g *pegGame) View() View {
-	v := View{Cols: 7, Done: g.board == uint64(1)<<24}
+	v := View{Steps: len(g.history), Cols: 7, Done: g.board == uint64(1)<<24}
 	v.Won = v.Done
 	v.Message = fmt.Sprintf("余 %d 枚棋子 · 目标是中心仅留一子。", bits.OnesCount64(g.board))
 	if v.Done {

@@ -81,6 +81,7 @@ func routes(db *sql.DB, version string, models modelResolver, world *redis.Clien
 	arcade := &arcadeService{rooms: make(map[string]*arcadeRoom), ranks: ranks}
 	mux.HandleFunc("GET /api/world/arcade/ranks", ranks.handler)
 	mux.HandleFunc("POST /api/world/arcade/ranks", ranks.handler)
+	mux.Handle("POST /api/world/arcade/advice", newArcadeAdvice(arcade, os.Getenv("ARCADE_ADVICE_URL"), os.Getenv("AI_CONTROL_TOKEN")))
 	mux.Handle("POST /api/world/arcade/trials", newArcadeTrials(ranks))
 	mux.Handle("POST /api/world/gomoku", arcade.handler("gomoku"))
 	mux.Handle("POST /api/world/arcade", arcade.handler(""))

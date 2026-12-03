@@ -18,6 +18,7 @@ export function mountTidecape(host, options={}) {
     const root=element.attachShadow({mode:'open'}),stage=layout(root)
     const css=document.createElement('style');css.textContent=styles;root.prepend(css);host.append(element)
     const $=sel=>root.querySelector(sel),abort=new AbortController(),listeners={signal:abort.signal}
+    let round = 0
     const held=new Set()
     let scene,session,frame=0,phase='loading',previous=0,carry=0,hudTime=0,messages=[],dirty=true
     const observer=new ResizeObserver(()=>{scene?.resize();dirty=true});observer.observe(stage)
@@ -66,6 +67,7 @@ export function mountTidecape(host, options={}) {
     }
     function start(humans){
         if(phase!=='menu')return
+        round++
         session=new RaceSession(route,humans,event);scene.setSession(session);restoreBest();phase='race'
         $('.cover').hidden=true;$('.dashboards').hidden=false;$('[data-dash="1"]').hidden=humans===1;$('.touch').hidden=humans!==1
         stage.classList.toggle('split',humans===2);previous=performance.now();hudTime=0;stage.focus();dirty=true
@@ -141,7 +143,15 @@ export function mountTidecape(host, options={}) {
         }
     }
     const ready=load()
-    return {ready,pause,dispose(){
+    function progress() {
+        if (!session || phase === 'loading') return null
+        const racers = session.standings().map((r, i) => ({
+            name: r.name, rank: i + 1, lap: r.car.lap, nextGate: r.car.next,
+            speedKmh: Math.round(Math.abs(r.speed) * 3.6), item: r.item || '', lapSeconds: Math.floor(r.car.elapsed)
+        }))
+        return { progress: { round, status: phase, board: { humans: session.humans, racers } } }
+    }
+    return {ready,pause,progress,dispose(){
         if(abort.signal.aborted)return
         abort.abort();cancelAnimationFrame(frame);observer.disconnect();held.clear();scene?.dispose();element.remove()
     }}

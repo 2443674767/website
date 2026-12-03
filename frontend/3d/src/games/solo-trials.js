@@ -14,8 +14,9 @@ async function request(data, timeout = 4500) {
     return response.json()
 }
 
-export async function startTrial(game) {
-    const { id, seed } = await request({ action: 'start', game }, 2500)
+export async function startTrial(game, difficulty) {
+    const { id, seed, difficulty: issuedLevel } = await request({ action: 'start', game, difficulty }, 2500)
+    if (difficulty && issuedLevel !== difficulty) throw new Error('挑战难度不匹配')
     if (!id) throw new Error('挑战尚未建立')
     let announced = false
     return {

@@ -12,11 +12,11 @@ var takuzuPuzzles = [...]string{
 }
 
 type takuzuGame struct {
-	cells       [36]byte
-	fixed       [36]bool
-	pen         byte
-	corrections int
-	done        bool
+	cells              [36]byte
+	fixed              [36]bool
+	pen                byte
+	corrections, edits int
+	done               bool
 }
 
 func init() {
@@ -112,6 +112,7 @@ func (g *takuzuGame) Move(action int) bool {
 	if g.cells[action] != '.' {
 		g.corrections++
 	}
+	g.edits++
 	g.cells[action] = g.pen
 	for _, cell := range g.cells {
 		if cell == '.' {
@@ -123,7 +124,7 @@ func (g *takuzuGame) Move(action int) bool {
 }
 
 func (g *takuzuGame) View() View {
-	v := View{Cols: 6, Done: g.done, Won: g.done}
+	v := View{Steps: g.edits, Cols: 6, Done: g.done, Won: g.done}
 	bad := takuzuErrors(g.cells)
 	filled := 0
 	for i, cell := range g.cells {

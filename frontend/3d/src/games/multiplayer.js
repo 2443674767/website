@@ -1,3 +1,5 @@
+import { mountRoomSocial, rankUpdateDue } from './room-social.js'
+import { setGameAdviceSource } from './game-advice.js'
 import { newRoomTicket } from './room-ticket.js'
 import './multiplayer.css'
 import { partyGames, makePartyStage } from './party.js'
@@ -179,6 +181,10 @@ export function mountMultiplayer(game, root, joinRoom = '') {
     const stage = get('.mp-stage')
     const paintGame = party ? makePartyStage(party, stage, move) : dice ? makeDice(stage, move) : makeBoard(game, stage, move)
 
+    const paintSocial = mountRoomSocial(root, remote)
+    setGameAdviceSource(root, () => !disposed && state?.room === room && token && state.side ?
+        { room, token, progress: { round: state.round, revision: state.revision } } : null)
+
     function statusText() {
         if (!room) return group ? '房间可坐 2 至 6 人。人齐后由房主开局。' : '创建房间邀请朋友，或输入房间码加入。'
         if (!state) return '正在恢复房间…'
@@ -208,6 +214,7 @@ export function mountMultiplayer(game, root, joinRoom = '') {
         get('.mp-status').textContent = statusText() + (state?.rankPractice ? ' 同一访客使用了多个座位，本局仅作练习。' : '')
         get('.mp-error').textContent = error
         get('.mp-copy-message').textContent = copyMessage
+        paintSocial(state, busy || syncing)
         paintGame(state, !busy && !syncing && state?.status === 'playing' && state.turn === state.side)
     }
     function changeURL(value) {
@@ -222,7 +229,7 @@ export function mountMultiplayer(game, root, joinRoom = '') {
         pending = null
     }
     function schedule(delay) {
-        if (!disposed && room && !['won', 'draw'].includes(state?.status))
+        if (!disposed && room)
             timer = setTimeout(() => remote('state'), delay)
     }
     async function remote(action, fields = {}) {
@@ -267,12 +274,13 @@ export function mountMultiplayer(game, root, joinRoom = '') {
             }
             session.current = room
             if (entering || !state) save()
-            if (['won', 'draw'].includes(data.status) && data.status !== state?.status) {
+            if (rankUpdateDue(state, data)) {
                 window.dispatchEvent(new CustomEvent('arcade-ranking-updated', { detail: game }))
             }
             state = data
             syncing = false
             error = ''
+            return true
         } catch (cause) {
             if (pending !== task) return
             syncing = !!room
@@ -289,7 +297,7 @@ export function mountMultiplayer(game, root, joinRoom = '') {
         }
     }
     function move(fields) {
-        if (!syncing && state?.status === 'playing' && state.turn === state.side) remote('move', { ...fields, revision: state.revision })
+        if (!syncing && state?.status === 'playing' && state.turn === state.side) remote('move', { ...fields, round: state.round, revision: state.revision })
     }
     function join(code) {
         if (!roomPattern.test(code)) { error = '请输入 4 位数字房间码。'; paint(); return }

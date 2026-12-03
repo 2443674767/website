@@ -27,6 +27,7 @@ map "$request_method:$uri" $map_ai_key {
     default "";
     "POST:/chat/api/map/ai" $binary_remote_addr;
     "POST:/api/world/assistant" $binary_remote_addr;
+    "POST:/api/world/arcade/advice" $binary_remote_addr;
 }
 limit_req_zone $map_ai_key zone=map_ai:1m rate=12r/m;
 limit_req_zone $webmaster_submission_key zone=webmaster_submissions:1m rate=12r/m;
@@ -146,6 +147,16 @@ server {
         limit_req_status 429;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
+        proxy_pass http://map_api;
+    }
+    location = /api/world/arcade/advice {
+        client_max_body_size 24k;
+        limit_req zone=map_ai burst=4 nodelay;
+        limit_req_status 429;
+        proxy_read_timeout 55s;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_pass http://map_api;
     }
     location = /api/world/assistant {

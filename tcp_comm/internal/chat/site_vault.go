@@ -79,6 +79,10 @@ func readVaultFiles(files fs.FS, includeGuide bool) (vaultIndex, error) {
 		if err != nil {
 			return err
 		}
+		// The arcade coach reads one rules note by exact game ID.
+		if file.IsDir() && file.Name() == "游戏规则" {
+			return fs.SkipDir
+		}
 		// A draft guide must never enter a released answer, even as an ordinary material.
 		if !includeGuide && name == "全站导览" && file.IsDir() {
 			return fs.SkipDir

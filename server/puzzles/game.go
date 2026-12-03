@@ -16,6 +16,7 @@ type Action struct {
 }
 
 type View struct {
+	Steps   int      `json:"steps"`
 	Cols    int      `json:"cols"`
 	Cells   []Cell   `json:"cells"`
 	Actions []Action `json:"actions"`

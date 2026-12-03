@@ -8,13 +8,15 @@ import (
 func init() { Factories["minesweeper"] = newMinesweeper }
 
 type minesweeperGame struct {
+	difficulty                  difficulty
+	mines                       int
 	seed                        uint32
 	mine, open, flag            [64]bool
 	started, marking, done, won bool
 	flags, cleared, moves       int
 }
 
-func newMinesweeper(seed uint32) Game { return &minesweeperGame{seed: seed} }
+func newMinesweeper(seed uint32) Game { return &minesweeperGame{seed: seed, mines: 10} }
 
 func mineNeighbors(i int) []int {
 	var neighbors []int
@@ -43,7 +45,7 @@ func (g *minesweeperGame) placeMines(first int) {
 		}
 		g.mine[i] = true
 		count++
-		if count == 10 {
+		if count == g.mines {
 			break
 		}
 	}
@@ -74,7 +76,7 @@ func (g *minesweeperGame) Move(action int) bool {
 	if g.marking {
 		if g.flag[action] {
 			g.flags--
-		} else if g.flags < 10 {
+		} else if g.flags < g.mines {
 			g.flags++
 		} else {
 			return false
@@ -108,22 +110,22 @@ func (g *minesweeperGame) Move(action int) bool {
 		}
 	}
 	g.cleared += len(queue)
-	if g.cleared == 54 {
+	if g.cleared == len(g.open)-g.mines {
 		g.done, g.won = true, true
 	}
 	return true
 }
 
 func (g *minesweeperGame) View() View {
-	v := View{Cols: 8, Done: g.done, Won: g.won}
+	v := View{Steps: g.moves, Cols: 8, Done: g.done, Won: g.won}
 	mode, toggle := "探查", "切换到标旗"
 	if g.marking {
 		mode, toggle = "标旗", "切换到探查"
 	}
-	v.Message = fmt.Sprintf("%s模式 · 已标 %d / 10 面旗 · 安全格 %d / 54", mode, g.flags, g.cleared)
+	v.Message = fmt.Sprintf("%s模式 · 已标 %d / %d 面旗 · 安全格 %d / %d", mode, g.flags, g.mines, g.cleared, len(g.open)-g.mines)
 	if g.done {
 		if g.won {
-			v.Score = max(1, 1000-5*g.moves)
+			v.Score = g.difficulty.score(max(1, 1000-5*g.moves))
 			v.Message = fmt.Sprintf("已清空雷区！共操作 %d 次，获得 %d 分。", g.moves, v.Score)
 		} else {
 			v.Message = "踩到了雷，本局结束。所有雷位已标出。"
@@ -132,7 +134,7 @@ func (g *minesweeperGame) View() View {
 		v.Actions = []Action{{ID: 64, Text: toggle, Key: "f"}}
 	}
 	for i := range g.open {
-		c := Cell{Text: "□", Kind: "covered", Label: "未开格", Action: i, Active: !g.done && !g.open[i] && (g.marking && (g.flag[i] || g.flags < 10) || !g.marking && !g.flag[i])}
+		c := Cell{Text: "□", Kind: "covered", Label: "未开格", Action: i, Active: !g.done && !g.open[i] && (g.marking && (g.flag[i] || g.flags < g.mines) || !g.marking && !g.flag[i])}
 		switch {
 		case g.done && g.mine[i]:
 			c.Text, c.Kind, c.Label = "✹", "danger", "雷"

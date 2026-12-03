@@ -173,7 +173,8 @@ elif [[ -f "releases/$v/blog-enabled" ]]; then
     bash init-blog.sh
 fi
 # The previous API can still be writing the live room with its prior index format.
-dc run --no-deps --name "$canary_api" -d -e WORLD_ROOM=personal_hub:world:preview -e MAP_ASSISTANT_URL="http://$canary_chat:18084/api/map/assistant-answer" api >/dev/null
+dc run --no-deps --name "$canary_api" -d -e WORLD_ROOM=personal_hub:world:preview -e MAP_ASSISTANT_URL="http://$canary_chat:18084/api/map/assistant-answer" \
+    -e ARCADE_ADVICE_URL="http://$canary_chat:18084/internal/ai/arcade-advice" api >/dev/null
 canary_chat_host=chat-edge
 if [[ -f "releases/$v/services-enabled" ]]; then
     dc run --no-deps --name "$canary_content" -d -e AI_CONTROL_URL="http://$canary_chat:18084" -e MAP_CONTROL_URL="http://$canary_api:8080" content >/dev/null

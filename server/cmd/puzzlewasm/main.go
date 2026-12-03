@@ -20,11 +20,17 @@ func main() {
 		return string(data)
 	}
 	js.Global().Set("hubPuzzleStart", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		factory := puzzles.Factories[args[0].String()]
-		if factory == nil {
+		if len(args) < 2 {
 			return ""
 		}
-		game = factory(uint32(args[1].Float()))
+		level := ""
+		if len(args) > 2 {
+			level = args[2].String()
+		}
+		game = puzzles.NewAtDifficulty(args[0].String(), uint32(args[1].Float()), level)
+		if game == nil {
+			return ""
+		}
 		return view()
 	}))
 	js.Global().Set("hubPuzzleMove", js.FuncOf(func(_ js.Value, args []js.Value) any {

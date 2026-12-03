@@ -28,3 +28,9 @@
 .puzzle-grid [data-kind="open"] { background: #f6f5ed; color: #374e82 }
 .puzzle-grid [data-kind="danger"] { background: #eb9d87 }
 .puzzle-grid [data-kind="off"] { background: #354258; color: #e6ecfa }
+
+.puzzle-settings { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.puzzle-settings[hidden] { display: none; }
+.puzzle-settings label { font-weight: 650; }
+.puzzle-settings select { color: var(--ink); background: white; padding: 6px 8px; border: 1px solid #aab4c8; border-radius: 6px; font: inherit; }
+.puzzle-settings small { color: #546176; }

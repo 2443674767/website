@@ -1,4 +1,5 @@
 import './lobby.css'
+import { mountGameAdvice } from './game-advice.js'
 import { mountGameRanks } from './rankings.js'
 import { partyGames, partyGroups } from './party.js'
 import { openTidecape } from './tidecape.js'
@@ -150,12 +151,13 @@ function render(joinRoom = '') {
     if (Object.hasOwn(games, id)) {
         const [name] = games[id]
         document.title = name + ' · 小游戏厅'
-        app.innerHTML = '<section class="game-page"><a class="back" href="#">← 小游戏厅</a><h1>'+name+'</h1><section class="game-ranks" aria-label="本游戏排行榜"></section><div class="play-area"></div></section>'
+        app.innerHTML = '<section class="game-page"><a class="back" href="#">← 小游戏厅</a><h1>'+name+'</h1><section class="game-ranks" aria-label="本游戏排行榜"></section><div class="game-advice"></div><div class="play-area"></div></section>'
         const root = app.querySelector('.play-area')
         const ranks = mountGameRanks(app.querySelector('.game-ranks'), id)
+        const closeAdvice = mountGameAdvice(app.querySelector('.game-advice'), root, id)
         root.textContent = '正在打开游戏…'
         let closed = false, unmount = () => {}
-        cleanup = () => { closed = true; ranks.dispose(); unmount() }
+        cleanup = () => { closed = true; closeAdvice(); ranks.dispose(); unmount() }
         // Establish the visitor cookie before an invite or a solo challenge enters a room.
         ranks.ready.then(() => {
             if (closed) return
