@@ -98,7 +98,7 @@ export function mountGomoku(root, joinRoom = '') {
         <div class="g-invite" hidden><strong></strong><button type="button">复制邀请链接</button></div>
         <p class="g-status" role="status"></p><p class="g-error" role="alert"></p>
         <div class="g-board" role="group" aria-label="十五路五子棋盘"></div>
-        <p class="g-rule">黑棋先行，横、竖或斜线率先连成五子即胜。</p>`
+        <p class="g-rule">黑棋先行，横、竖或斜线率先连成五子即胜。历史榜记录联网对战成绩。</p>`
     const get = selector => root.querySelector(selector)
     const board = get('.g-board'), form = get('.g-room'), invite = get('.g-invite')
     const select = get('select'), reset = get('.g-reset'), input = get('input')
@@ -127,7 +127,7 @@ export function mountGomoku(root, joinRoom = '') {
             state.status === 'draw' ? '棋盘已满，本局和棋。' :
             online ? '你执' + colors[seat.side] + '棋 · ' + (seat.side === state.turn ? '轮到你落子' : '等待对手落子') :
             mode === 'ai' ? (state.turn === 1 ? '你执黑棋 · 轮到你落子' : '白棋正在思考…') : '轮到' + colors[state.turn] + '棋落子'
-        get('.g-status').textContent = message
+        get('.g-status').textContent = message + (state.rankPractice ? ' · 同一访客多席练习' : '')
         get('.g-error').textContent = error
         cells.forEach((cell, i) => {
             const side = state.board[i]
@@ -182,6 +182,9 @@ export function mountGomoku(root, joinRoom = '') {
             }
             const changes = data.board.flatMap((v,i) => v && !state.board[i] ? [i] : [])
             if (changes.length === 1) last = changes[0]
+            if (['won', 'draw'].includes(data.status) && data.status !== state?.status) {
+                window.dispatchEvent(new CustomEvent('arcade-ranking-updated', { detail: 'gomoku' }))
+            }
             state = data
             error = ''
         } catch (ex) {

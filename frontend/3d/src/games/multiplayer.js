@@ -205,7 +205,7 @@ export function mountMultiplayer(game, root, joinRoom = '') {
         get('.mp-room-code').textContent = room || ''
         start.hidden = !group || state?.side !== 1 || state?.status !== 'waiting'
         start.disabled = busy || syncing || !(state?.players >= 2)
-        get('.mp-status').textContent = statusText()
+        get('.mp-status').textContent = statusText() + (state?.rankPractice ? ' 同一访客使用了多个座位，本局仅作练习。' : '')
         get('.mp-error').textContent = error
         get('.mp-copy-message').textContent = copyMessage
         paintGame(state, !busy && !syncing && state?.status === 'playing' && state.turn === state.side)
@@ -267,6 +267,9 @@ export function mountMultiplayer(game, root, joinRoom = '') {
             }
             session.current = room
             if (entering || !state) save()
+            if (['won', 'draw'].includes(data.status) && data.status !== state?.status) {
+                window.dispatchEvent(new CustomEvent('arcade-ranking-updated', { detail: game }))
+            }
             state = data
             syncing = false
             error = ''

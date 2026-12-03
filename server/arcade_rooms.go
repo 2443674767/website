@@ -27,15 +27,20 @@ type arcadeRoom struct {
 	party      partyModule
 	revision   int
 	tokens     []string
+	visitors   []string
+	matchID    string
+	settlement *arcadeSettlement
 	expires    time.Time
 }
 
 type arcadeService struct {
 	mu    sync.Mutex
 	rooms map[string]*arcadeRoom
+	ranks *arcadeRanks
 }
 
 type arcadeRequest struct {
+	visitor  string
 	Action   string `json:"action"`
 	Game     string `json:"game"`
 	Room     string `json:"room"`
@@ -47,6 +52,8 @@ type arcadeRequest struct {
 }
 
 type arcadeResponse struct {
+	settlement   *arcadeSettlement
+	RankPractice bool `json:"rankPractice,omitempty"`
 	arcadePosition
 	Game     string          `json:"game"`
 	Room     string          `json:"room"`
@@ -77,7 +84,16 @@ func (s *arcadeService) handler(fixedGame string) http.HandlerFunc {
 			if fixedGame != "" {
 				req.Game = fixedGame
 			}
+			if s.ranks != nil && (req.Action == "create" || req.Action == "join") {
+				req.visitor = rankIdentity(w, r)
+			}
 			code, response = s.exchange(req)
+			if view, ok := response.(arcadeResponse); ok && view.settlement != nil {
+				// Storage I/O for a finished table must not hold the global room lock.
+				if err := view.settlement.save(s.ranks); err != nil {
+					code, response = arcadeError(http.StatusServiceUnavailable, "本局已结束，历史成绩保存中，请稍后刷新")
+				}
+			}
 		}
 		w.WriteHeader(code)
 		json.NewEncoder(w).Encode(response)
@@ -132,6 +148,7 @@ func (s *arcadeService) exchange(req arcadeRequest) (int, any) {
 			return arcadeError(http.StatusConflict, "房间已满或游戏已开始")
 		}
 		room.tokens = append(room.tokens, req.Token)
+		room.visitors = append(room.visitors, req.visitor)
 		side = len(room.tokens)
 		if roomSeats(room.game) == 2 {
 			room.Status = "playing"
@@ -182,6 +199,9 @@ func (s *arcadeService) exchange(req arcadeRequest) (int, any) {
 			return arcadeError(code, message)
 		}
 		room.revision++
+		if s.ranks != nil && (room.Status == "won" || room.Status == "draw") {
+			room.settlement = room.finalStandings()
+		}
 	}
 	return room.response(side, req.Action == "join", now)
 }
@@ -206,7 +226,7 @@ func (s *arcadeService) create(req arcadeRequest, now time.Time) (int, any) {
 			if s.rooms[code] != nil {
 				continue
 			}
-			room = &arcadeRoom{code: code, game: req.Game, arcadePosition: newArcadePosition(req.Game), tokens: []string{req.Token}}
+			room = &arcadeRoom{code: code, game: req.Game, arcadePosition: newArcadePosition(req.Game), tokens: []string{req.Token}, visitors: []string{req.visitor}, matchID: raceKey()}
 			s.rooms[code] = room
 			break
 		}
@@ -216,11 +236,12 @@ func (s *arcadeService) create(req arcadeRequest, now time.Time) (int, any) {
 
 func (room *arcadeRoom) response(side int, includeToken bool, now time.Time) (int, any) {
 	room.expires = now.Add(arcadeRoomTTL)
-	view := arcadeResponse{arcadePosition: room.arcadePosition, Game: room.game, Room: room.code, Side: side, Players: len(room.tokens), Revision: room.revision}
+	view := arcadeResponse{settlement: room.settlement, arcadePosition: room.arcadePosition, Game: room.game, Room: room.code, Side: side, Players: len(room.tokens), Revision: room.revision}
 	// The encoder runs after the lock is released and other moves may change these slices.
 	view.Board = slices.Clone(room.Board)
 	view.Legal = slices.Clone(room.Legal)
 	view.Scores = slices.Clone(room.Scores)
+	view.RankPractice = room.settlement != nil && len(room.settlement.results) == 0
 	if room.party != nil {
 		data, err := json.Marshal(room.party.snapshot(side))
 		if err != nil {

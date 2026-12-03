@@ -33,3 +33,25 @@ test('food occupies a free square and a full board ends the snake game', () => {
 test('memory shuffles two copies of each symbol for every round', () => {
     assert.deepEqual(rules.shufflePairs(4).sort((a, b) => a - b), [0, 0, 1, 1, 2, 2, 3, 3])
 })
+
+test('ranked 2048 traces use the same seeded spawns and final score as server replay', () => {
+    const trace = 'RRRRRRRLRRRRLRRRRRLRRRRRRRLRLRRRRRLURRLRLRRRRURRRRRLR'
+    const directions = { R: 'right', L: 'left', U: 'up', D: 'down' }
+    const pick = rules.trialPicker(0)
+    let board = Array(16).fill(0), score = 0
+    function spawn() {
+        const free = board.map((n, i) => n ? -1 : i).filter(i => i >= 0)
+        board[free[pick(free.length)]] = pick(10) < 9 ? 2 : 4
+    }
+    spawn()
+    spawn()
+    for (const action of trace) {
+        const next = rules.slide(board, directions[action])
+        assert.notDeepEqual(board, next.board)
+        board = next.board
+        score += next.points
+        spawn()
+    }
+    assert.equal(score, 272)
+    for (const direction of Object.values(directions)) assert.deepEqual(rules.slide(board, direction).board, board)
+})

@@ -32,3 +32,18 @@ test('all four racers finish a timed lap over the revised terrain with item inte
     for(const r of game.racers)assert.ok(r.car.last>=275 && r.car.last<=330)
     for(const kind of ['hit','used','blocked','pickup','lap'])assert.ok(events.has(kind))
 })
+test('human fastest-lap challenges pass all five sectors in order and exclude CPU cars', async () => {
+    const { autoDrive } = await import('./opponents.js')
+    const checkpoints = []
+    const session = new RaceSession(route, 1, event => {
+        if (event.kind === 'sector') {
+            assert.equal(event.actor, 0)
+            checkpoints.push(event.gate)
+        }
+        if (event.kind === 'lap' && event.actor === 0) checkpoints.push(event.time ? 6 : 0)
+    })
+    for (let i = 0; i < 120 * 350 && checkpoints.at(-1) !== 6; i++) {
+        session.step(1 / 120, [autoDrive(session.racers[0])])
+    }
+    assert.deepEqual(checkpoints, [0, 1, 2, 3, 4, 5, 6])
+})

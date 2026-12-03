@@ -1,0 +1,23 @@
+.game-ranks { border-block: 1px solid var(--line); margin: 0 0 20px; padding: 12px 0; }
+.rank-heading, .rank-card-title { display: flex; align-items: center; gap: .65rem; }
+.rank-heading { justify-content: space-between; }
+.rank-heading h2 { font-size: 1.07rem; }
+.rank-more { border: 0; padding: 6px 2px; background: transparent; color: var(--blue); }
+.rank-podium, .rank-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.rank-podium { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 165px),1fr)); gap: 8px; }
+.rank-podium li { padding: 9px 12px; border-radius: 8px; background: #e9efef; min-width: 0; overflow-wrap: anywhere; }
+.rank-podium li:first-child { background: #f3e8cf; }
+.rank-podium li:nth-child(3) { background: #eeddd2; }
+.rank-card-title b { font-size: .85rem; font-variant-numeric: tabular-nums; }
+.rank-quote { margin-top: 3px; white-space: pre-wrap; }
+.rank-podium .rank-empty { color: #596174; background: transparent; padding: 0; font-size: .9rem; }
+.rank-list li { display: grid; grid-template-columns: 2em 1fr auto; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.rank-expanded { margin-top: 12px; max-width: 640px; }
+.rank-metric, .rank-me, .rank-status { font-size: .9rem; color: #4f596d; }
+.rank-me { margin: 12px 0; font-weight: 650; }
+.rank-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.rank-form label { display: grid; gap: 4px; max-width: 100%; font-size: .85rem; }
+.rank-form [hidden] { display: none; }
+.rank-form input, .rank-form textarea { font: inherit; color: inherit; min-width: 0; max-width: 100%; padding: 7px; border: 1px solid var(--line); border-radius: 5px; }
+.rank-form button { padding: 7px 14px; background: var(--blue); color: #fff; border: 0; border-radius: 5px; }
+.rank-status:not(:empty) { margin-top: 8px; }

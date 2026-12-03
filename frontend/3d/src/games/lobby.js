@@ -1,4 +1,5 @@
 import './lobby.css'
+import { mountGameRanks } from './rankings.js'
 import { partyGames, partyGroups } from './party.js'
 import { openTidecape } from './tidecape.js'
 import tidecapeCover from './tidecape-cover.webp'
@@ -144,14 +145,23 @@ function render(joinRoom = '') {
     if (Object.hasOwn(games, id)) {
         const [name] = games[id]
         document.title = name + ' · 小游戏厅'
-        app.innerHTML = '<section class="game-page"><a class="back" href="#">← 小游戏厅</a><h1>'+name+'</h1><div class="play-area"></div></section>'
+        app.innerHTML = '<section class="game-page"><a class="back" href="#">← 小游戏厅</a><h1>'+name+'</h1><section class="game-ranks" aria-label="本游戏排行榜"></section><div class="play-area"></div></section>'
         const root = app.querySelector('.play-area')
-        if (id === 'tidecape') {
-            root.classList.add('tidecape-stage')
-            cleanup = openTidecape(root)
-        } else if (id === 'gomoku') cleanup = mountGomoku(root, joinRoom)
-        else if (multiplayer.includes(id)) cleanup = mountMultiplayer(id, root, joinRoom)
-        else cleanup = mountSolo(id, root)
+        const ranks = mountGameRanks(app.querySelector('.game-ranks'), id)
+        root.textContent = '正在打开游戏…'
+        let closed = false, unmount = () => {}
+        cleanup = () => { closed = true; ranks.dispose(); unmount() }
+        // Establish the visitor cookie before an invite or a solo challenge enters a room.
+        ranks.ready.then(() => {
+            if (closed) return
+            root.replaceChildren()
+            if (id === 'tidecape') {
+                root.classList.add('tidecape-stage')
+                unmount = openTidecape(root)
+            } else if (id === 'gomoku') unmount = mountGomoku(root, joinRoom)
+            else if (multiplayer.includes(id)) unmount = mountMultiplayer(id, root, joinRoom)
+            else unmount = mountSolo(id, root)
+        })
     } else {
         cleanup = showLobby()
     }

@@ -1,5 +1,7 @@
 import './solo.css'
-import { advanceSnake, freeSquare, shufflePairs, slide } from './solo-rules.js'
+import { advanceSnake, freeSquare, shufflePairs, slide, trialPicker } from './solo-rules.js'
+
+import { startTrial } from './solo-trials.js'
 
 const descriptions = {
     '2048': ['2048 棋盘', '让相同数字相撞，相加成为更大的方块。试着拼出 2048！', '用方向键、WASD 或滑动棋盘移动方块。', '本局得分', '最高分'],
@@ -27,7 +29,7 @@ export function mountSolo(id, root) {
             <p class="solo-input-hint">${controls}</p>
             <div class="solo-pad"></div>
             <div class="solo-actions"><button type="button" data-restart>重新开局</button></div>
-            <p class="solo-message" role="status"></p>
+            <p class="solo-message" role="status"></p><p data-rank-state role="status"></p>
         </aside>`
     root.replaceChildren(panel)
     const controller = new AbortController()
@@ -53,9 +55,48 @@ export function mountSolo(id, root) {
         }
         metrics(points, best)
     }
+    let generation = 0, ready = false
+    const rankState = get('[data-rank-state]')
     const ui = { board, status, score, metrics, actions, on }
+    async function newRound() {
+        const current = ++generation
+        ready = false
+        game.stop?.()
+        board.inert = actions.inert = true
+        rankState.textContent = '正在连接计分服务…'
+        const trial = await startTrial(id).catch(() => null)
+        if (current !== generation) return
+        rankState.textContent = trial ? '' : '本局离线游玩。'
+        const run = {
+            trial, pick: trialPicker(trial?.seed), moves: [],
+            track(direction) {
+                if (!this.trial) return
+                if (this.moves.length >= 65536) { this.offline(); return }
+                this.moves.push(direction[0].toUpperCase())
+            },
+            offline() {
+                this.trial = null
+                if (generation === current) rankState.textContent = '本局离线游玩。'
+            },
+            ranked() {
+                if (generation === current) rankState.textContent = '本局成绩已计入排行榜。'
+            },
+            async finish() {
+                if (!this.trial) return
+                try {
+                    await this.trial.send({ action: 'finish', moves: this.moves.join('') })
+                    this.ranked()
+                } catch {
+                    if (generation === current) rankState.textContent = '成绩未能通过在线结算，本局成绩保留在本机。'
+                }
+            },
+        }
+        game.reset(run)
+        ready = true
+        board.inert = actions.inert = false
+    }
     const game = id === '2048' ? tilesGame(ui) : id === 'snake' ? snakeGame(ui) : memoryGame(ui)
-    on(restart, 'click', game.reset)
+    on(restart, 'click', newRound)
     if (game.move) {
         const pad = get('.solo-pad')
         for (const [direction, arrow, name] of directions) {
@@ -63,11 +104,11 @@ export function mountSolo(id, root) {
             button.type = 'button'
             button.textContent = arrow
             button.setAttribute('aria-label', name)
-            on(button, 'click', () => game.move(direction))
+            on(button, 'click', () => { if (ready) game.move(direction) })
             pad.append(button)
         }
         on(window, 'keydown', event => {
-            if (document.hidden || event.altKey || event.ctrlKey || event.metaKey) return
+            if (!ready || document.hidden || event.altKey || event.ctrlKey || event.metaKey) return
             if (event.target !== document.body && event.target !== window && !panel.contains(event.target)) return
             const direction = keyDirections[event.key] || keyDirections[event.key.toLowerCase()]
             if (direction) {
@@ -80,12 +121,12 @@ export function mountSolo(id, root) {
         })
         let contact = null
         on(board, 'pointerdown', event => {
-            if (!event.isPrimary || event.button !== 0) return
+            if (!ready || !event.isPrimary || event.button !== 0) return
             contact = { x: event.clientX, y: event.clientY, id: event.pointerId }
             board.setPointerCapture(event.pointerId)
         })
         on(board, 'pointerup', event => {
-            if (!contact || contact.id !== event.pointerId) return
+            if (!ready || !contact || contact.id !== event.pointerId) return
             const dx = event.clientX - contact.x
             const dy = event.clientY - contact.y
             contact = null
@@ -95,9 +136,10 @@ export function mountSolo(id, root) {
         on(board, 'pointercancel', () => { contact = null })
         board.tabIndex = 0
     }
-    if (game.visibility) on(document, 'visibilitychange', game.visibility)
-    game.reset()
+    if (game.visibility) on(document, 'visibilitychange', () => { if (ready) game.visibility() })
+    newRound()
     return () => {
+        generation++
         controller.abort()
         game.stop?.()
         panel.remove()
@@ -105,13 +147,13 @@ export function mountSolo(id, root) {
 }
 
 function tilesGame({ board, status, score }) {
-    let tiles, points, won, over
+    let tiles, points, won, over, run
     function spawn() {
         const choices = []
         tiles.forEach((value, index) => { if (!value) choices.push(index) })
         if (!choices.length) return -1
-        const index = choices[Math.floor(Math.random() * choices.length)]
-        tiles[index] = Math.random() < .9 ? 2 : 4
+        const index = choices[run.pick(choices.length)]
+        tiles[index] = run.pick(10) < 9 ? 2 : 4
         return index
     }
     function render(fresh) {
@@ -120,7 +162,8 @@ function tilesGame({ board, status, score }) {
         ).join('')
         score(points)
     }
-    function reset() {
+    function reset(round) {
+        run = round
         tiles = Array(16).fill(0)
         points = 0
         won = false
@@ -133,6 +176,7 @@ function tilesGame({ board, status, score }) {
         if (over) return
         const next = slide(tiles, direction)
         if (!tiles.some((value, index) => value !== next.board[index])) return
+        run.track(direction)
         tiles = next.board
         points += next.points
         const fresh = spawn()
@@ -142,6 +186,7 @@ function tilesGame({ board, status, score }) {
         }
         if (!tiles.includes(0) && !tiles.some((v, i) => (i % 4 !== 3 && v === tiles[i + 1]) || v === tiles[i + 4])) {
             over = true
+            run.finish()
             status.textContent = '棋盘已满，没有可合并的方块。本局得分 ' + points + '。'
         }
         render(fresh)
@@ -155,7 +200,7 @@ function snakeGame({ board, status, score, actions, on }) {
     control.type = 'button'
     control.className = 'solo-primary'
     actions.prepend(control)
-    let body, heading, queue, food, phase, timer, points
+    let body, heading, queue, food, phase, timer, points, run
     const stop = () => clearTimeout(timer)
     function render() {
         const pieces = body.map((cell, index) => square(cell, index ? 'solo-segment' : 'solo-head solo-face-' + heading))
@@ -168,8 +213,9 @@ function snakeGame({ board, status, score, actions, on }) {
     function square(cell, className) {
         return `<span aria-hidden="true" class="${className}" style="grid-area:${Math.floor(cell / side) + 1}/${cell % side + 1}"></span>`
     }
-    function reset() {
+    function reset(round) {
         stop()
+        run = round
         body = [7 * side + 6, 7 * side + 5, 7 * side + 4]
         heading = 'right'
         queue = []
@@ -186,16 +232,18 @@ function snakeGame({ board, status, score, actions, on }) {
         if (phase !== 'running') return
         if (document.hidden) { pause(); return }
         if (queue.length) heading = queue.shift()
+        run.track(heading)
         const next = advanceSnake(body, heading, food, side)
         if (next) {
             body = next
             if (body[0] === food) {
                 points += 10
-                food = freeSquare(body, side)
+                food = freeSquare(body, side, run.pick)
             }
         }
         if (!next || food === null) {
             phase = 'over'
+            run.finish()
             status.textContent = (next ? '太棒了，小蛇占满棋盘！' : '撞到了！') + '本局得分 ' + points + '。'
         } else schedule()
         render()
@@ -230,10 +278,15 @@ const symbols = [
     ['✿', '小花'], ['♫', '音符'], ['⚡', '闪电'], ['☀', '太阳']
 ]
 function memoryGame({ board, status, metrics, on }) {
-    let deck, open, matched, turns, timer
-    const stop = () => clearTimeout(timer)
-    function reset() {
+    let deck, open, matched, turns, timer, run, seen, step, busy
+    let generation = 0
+    const stop = () => { clearTimeout(timer); generation++ }
+    function reset(round) {
         stop()
+        run = round
+        seen = new Set()
+        step = 0
+        busy = false
         deck = shufflePairs(symbols.length)
         open = []
         matched = new Set()
@@ -256,14 +309,36 @@ function memoryGame({ board, status, metrics, on }) {
         metrics(matched.size / 2 + ' / ' + symbols.length, turns)
     }
     function conceal() {
-        stop()
+        clearTimeout(timer)
         timer = setTimeout(() => { open = []; render() }, 850)
     }
-    on(board, 'click', event => {
+    on(board, 'click', async event => {
         const button = event.target.closest('[data-card]')
-        if (!button || open.length === 2) return
+        if (!button || busy || open.length === 2) return
         const index = Number(button.dataset.card)
         if (open.includes(index) || matched.has(index)) return
+        if (run.trial) {
+            const current = generation
+            busy = true
+            try {
+                const reply = await run.trial.send({ action: 'flip', card: index, step: ++step })
+                if (generation !== current) return
+                // Preserve every already-seen face when filling the local
+                // fallback deck with the server's newly revealed card.
+                if (deck[index] !== reply.symbol) {
+                    const other = deck.findIndex((symbol, i) => !seen.has(i) && symbol === reply.symbol)
+                    if (other < 0) throw new Error('卡牌状态不同步')
+                    ;[deck[index], deck[other]] = [deck[other], deck[index]]
+                }
+                seen.add(index)
+                if (reply.ranked) run.ranked()
+            } catch {
+                if (generation !== current) return
+                run.offline()
+            } finally {
+                if (generation === current) busy = false
+            }
+        }
         open.push(index)
         if (open.length === 2) {
             turns++
@@ -279,5 +354,5 @@ function memoryGame({ board, status, metrics, on }) {
         } else status.textContent = ''
         render()
     })
-    return { reset, stop, visibility: () => { if (open.length === 2) document.hidden ? stop() : conceal() } }
+    return { reset, stop, visibility: () => { if (open.length === 2) document.hidden ? clearTimeout(timer) : conceal() } }
 }

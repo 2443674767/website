@@ -1,3 +1,4 @@
+import {startTrial} from '../../games/solo-trials.js'
 import {openGarage} from '../../garage/ui.js'
 import route from './assets/route.json'
 import createModelResolver from '../../javascript/modelUrls.js'
@@ -26,8 +27,30 @@ export function mountTidecape(host, options={}) {
             try{r.car.best=Number(localStorage.getItem(bestKey(r.id)))||0}catch{}
         }
     }
+    let lapTrials = []
+    function checkpoint(actor, step) {
+        const racing = session
+        if (!lapTrials[actor]) return
+        lapTrials[actor] = lapTrials[actor].then(async trial => {
+            if (!trial) return null
+            const result = await trial.send({ action: 'gate', step })
+            if (result.ranked && session === racing) {
+                messages[actor] = {text: '排行榜圈时 ' + (result.value / 1000).toFixed(3) + ' 秒', until: session.items.clock + 4}
+            }
+            return trial
+        }).catch(() => null)
+    }
     function event(e){
         if(!session)return
+        if(e.actor<session.humans && e.kind==='sector') {
+            checkpoint(e.actor,e.gate)
+            options.onRaceEvent?.(e)
+            return
+        }
+        if(e.actor<session.humans && e.kind==='lap') {
+            if(e.time>0) checkpoint(e.actor,6)
+            lapTrials[e.actor] = startTrial('tidecape').catch(() => null)
+        }
         if(e.kind==='lap' && e.time>0 && e.actor<session.humans){
             try{localStorage.setItem(bestKey(e.actor),String(session.racers[e.actor].car.best))}catch{}
         }
@@ -37,7 +60,7 @@ export function mountTidecape(host, options={}) {
         options.onRaceEvent?.(e)
     }
     function menu(){
-        phase='menu';held.clear();messages=[];carry=0
+        phase='menu';held.clear();messages=[];lapTrials=[];carry=0
         $('.pause').hidden=true;$('.cover').hidden=false;$('.dashboards').hidden=true;$('.touch').hidden=true
         session=new RaceSession(route,1,event);scene.setSession(session);stage.classList.remove('split');dirty=true
     }

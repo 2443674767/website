@@ -32,13 +32,22 @@ export function advanceSnake(body, heading, food, side) {
     return remaining.includes(next) ? null : [next, ...remaining]
 }
 
-export function freeSquare(occupied, side) {
+export function trialPicker(seed) {
+    if (seed == null) return limit => Math.floor(Math.random() * limit)
+    let state = seed >>> 0
+    return limit => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+        return Math.floor(state * limit / 4294967296)
+    }
+}
+
+export function freeSquare(occupied, side, pick = trialPicker()) {
     const taken = new Set(occupied)
     const free = []
     for (let index = 0; index < side * side; index++) {
         if (!taken.has(index)) free.push(index)
     }
-    return free.length ? free[Math.floor(Math.random() * free.length)] : null
+    return free.length ? free[pick(free.length)] : null
 }
 
 export function shufflePairs(count) {

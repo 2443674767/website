@@ -117,6 +117,7 @@ server {
         add_header X-Content-Type-Options nosniff;
     }
     location /api/ {
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_pass $backend;
     }
     location = /api/world/ws {

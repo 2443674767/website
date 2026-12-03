@@ -77,7 +77,11 @@ func mapRoom() string { return setting("WORLD_ROOM", "personal_hub:world:v1") }
 
 func routes(db *sql.DB, version string, models modelResolver, world *redis.Client) http.Handler {
 	mux := http.NewServeMux()
-	arcade := &arcadeService{rooms: make(map[string]*arcadeRoom)}
+	ranks := newArcadeRanks(db)
+	arcade := &arcadeService{rooms: make(map[string]*arcadeRoom), ranks: ranks}
+	mux.HandleFunc("GET /api/world/arcade/ranks", ranks.handler)
+	mux.HandleFunc("POST /api/world/arcade/ranks", ranks.handler)
+	mux.Handle("POST /api/world/arcade/trials", newArcadeTrials(ranks))
 	mux.Handle("POST /api/world/gomoku", arcade.handler("gomoku"))
 	mux.Handle("POST /api/world/arcade", arcade.handler(""))
 	mux.Handle("POST /api/world/race", &raceService{rooms: make(map[string]*raceRoom)})
@@ -160,6 +164,9 @@ func run() error {
 	p := profile{setting("SITE_NAME", "张源"), setting("SITE_ALIAS", "源大侠"), setting("SITE_HANDLE", "zhangyuan")}
 	if err := importRelease(ctx, db, p, m); err != nil {
 		return fmt.Errorf("import release: %w", err)
+	}
+	if err := prepareArcadeRanks(ctx, db); err != nil {
+		return fmt.Errorf("prepare arcade rankings: %w", err)
 	}
 	var world *redis.Client
 	if addr := os.Getenv("WORLD_REDIS_ADDR"); addr != "" {

@@ -38,6 +38,10 @@ export class RaceSession {
             r.s+=delta
             rules.cross(r,old,r.s)
             if(car.message==='line') this.onEvent({kind:'lap',actor:r.id,time:car.last})
+            if(car.message==='sector' && r.id<this.humans) {
+                const gate = (car.next + car.gates.length - 1) % car.gates.length
+                this.onEvent({kind:'sector',actor:r.id,gate})
+            }
             if(r.id>=this.humans && rules.clock>=r.think) {
                 r.think=rules.clock+1.6+r.id*.22
                 if(r.item==='pulse' && !rules.ahead(r)) continue

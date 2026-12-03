@@ -7,9 +7,13 @@ import './party.css'
 export const partyGroups = [
     ['纸牌桌', cardPartyGames],
     ['棋盘桌', boardPartyGames],
-    ['数字挑战', numberPartyGames],
-    ...classicGroups
+    ['数字挑战', { ...numberPartyGames }]
 ]
+for (const [name, entries] of classicGroups) {
+    const group = partyGroups.find(([label]) => label === name)
+    if (group) Object.assign(group[1], entries)
+    else partyGroups.push([name, entries])
+}
 export const partyGames = Object.assign({}, ...partyGroups.map(([, games]) => games))
 
 export function makePartyStage(game, stage, move) {

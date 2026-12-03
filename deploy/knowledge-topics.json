@@ -252,7 +252,15 @@
       "server/classic_rps.go",
       "frontend/3d/src/games/catalog/rps.json",
       "server/classic_liardice.go",
-      "frontend/3d/src/games/catalog/liardice.json"
+      "frontend/3d/src/games/catalog/liardice.json",
+      "server/arcade_rank.go",
+      "server/arcade_rank_postgres.go",
+      "server/arcade_standings.go",
+      "server/arcade_trials.go",
+      "server/arcade_trials_replay.go",
+      "frontend/3d/src/games/rankings.js",
+      "frontend/3d/src/games/solo-trials.js",
+      "frontend/3d/src/race/tidecape/index.js"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -287,8 +295,11 @@
       "server/classic_mines_test.go": "TestMinesClassic",
       "server/classic_ataxx_test.go": "TestAtaxxClassic",
       "server/classic_rps_test.go": "TestClassicRPS",
-      "server/classic_liardice_test.go": "TestClassicLiarDice"
+      "server/classic_liardice_test.go": "TestClassicLiarDice",
+      "server/arcade_rank_test.go": "TestArcadeRankProtocol",
+      "server/arcade_standings_test.go": "TestStandingsAwardOnlyWinningSeats",
+      "server/arcade_trials_test.go": "TestTrialHTTPMemoryIdentityReplayAndRanking"
     },
-    "reviewed": "c412782c868ed1edd181034982bd41f11eab57815ed932bd747e5bd1112886d1"
+    "reviewed": "3dd11842fced34cb4181f9332a8f1c3b95e809682fdc972aacc6ed81153bb69b"
   }
 }
