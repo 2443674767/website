@@ -1,0 +1,48 @@
+.pn-game {
+    color: #273440;
+}
+.pn-game button, .pn-game select, .pn-game input {
+    min-height: 44px;
+    border: 1px solid #a4afb3;
+    border-radius: 8px;
+    padding: 7px 12px;
+    background: #fffcf5;
+    color: inherit;
+    font: inherit;
+}
+.pn-game button { cursor: pointer; font-weight: 680; }
+.pn-game button:disabled { cursor: default; }
+.pn-game button:focus-visible, .pn-game select:focus-visible, .pn-game input:focus-visible {
+    outline: 3px solid #2263a5;
+    outline-offset: 2px;
+}
+.pn-actions { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.pn-actions label { display: grid; gap: 5px; flex: 1 1 125px; min-width: 0; font-size: .9rem; }
+.pn-actions select, .pn-actions input { min-width: 0; width: 100%; font-size: 1rem; }
+.pn-game .pn-primary { background: #294a80; color: white; border-color: #294a80; }
+.pn-actions :disabled { opacity: .55; }
+.pn-game [hidden], .pn-note:empty, .pn-previous:empty { display: none; }
+.pn-note, .pn-previous { margin: 12px 0 0; font-size: .92rem; line-height: 1.55; }
+.pn-range {
+    display: grid;
+    place-items: center;
+    gap: 5px;
+    padding: clamp(18px, 4vw, 38px) 8px;
+    background: #773d33;
+    border-radius: 10px;
+    color: #fff4de;
+}
+.pn-range strong { font: 750 clamp(35px, 7vw, 64px)/1.1 ui-monospace, monospace; }
+.pn-round, .pn-range small { font-size: .86rem; }
+.pn-heaps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pn-heaps button { display: grid; gap: 5px; text-align: left; }
+.pn-heaps button[aria-pressed="true"] { border-color: #45665b; background: #e0eee4; box-shadow: inset 0 0 0 1px #45665b; }
+.pn-heaps span { display: flex; align-content: center; flex-wrap: wrap; gap: 3px; min-height: 28px; }
+.pn-heaps i { display: block; width: 14px; height: 12px; border-radius: 62% 55% 45% 48%; background: #4b8275; box-shadow: inset 1px -3px #385f56; }
+.pn-heaps small { font-weight: 550; }
+.pn-throw { display: flex; padding: 12px 16px; gap: 12px; align-items: center; border-radius: 10px; background: #24564d; color: #fff7dd; }
+.pn-dice { font: 40px/1.2 system-ui, sans-serif; }
+.pn-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(42px, 1fr)); gap: 6px; margin-top: 14px; }
+.pn-tiles button { padding-inline: 3px; background: #f4d7a1; border-color: #b18b51; box-shadow: inset 0 -3px #d7b170; font: 700 1.15rem/1 ui-monospace, monospace; }
+.pn-tiles button[aria-pressed="true"] { background: #265c50; color: #fff7db; box-shadow: inset 0 -3px #193d34; }
+.pn-tiles button[data-open="false"] { background: #e5e4de; color: #767772; box-shadow: none; border-color: #cacac2; text-decoration: line-through; }
