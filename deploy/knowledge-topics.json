@@ -220,7 +220,9 @@
       "server/classic_thirtyone.go",
       "frontend/3d/src/games/catalog/thirtyone.json",
       "server/classic_golfcards.go",
-      "frontend/3d/src/games/catalog/golfcards.json"
+      "frontend/3d/src/games/catalog/golfcards.json",
+      "server/classic_farkle.go",
+      "frontend/3d/src/games/catalog/farkle.json"
     ],
     "tests": {
       "server/gomoku_test.go": "TestGomokuTwoPlayers",
@@ -239,8 +241,9 @@
       "server/classic_president_test.go": "TestPresidentTable",
       "server/classic_countdown99_test.go": "TestCountdown99Table",
       "server/classic_thirtyone_test.go": "TestThirtyoneTable",
-      "server/classic_golfcards_test.go": "TestGolfcardsTable"
+      "server/classic_golfcards_test.go": "TestGolfcardsTable",
+      "server/classic_farkle_test.go": "TestClassicFarkleAllSeats"
     },
-    "reviewed": "647714255b18ee7aa12d458787a67c0aadd4ca794cd901a367e2cd644a1afe7f"
+    "reviewed": "c6a6918888da39d6e56b09bcaed88d1f389d7cf5dcaa27e072fa0c9ac8112f86"
   }
 }
