@@ -197,3 +197,43 @@ test('the plaza sets a flight route and embedded annual exhibits return to their
         assert.equal(await page.getByRole('button',{name:'进入项目画板'}).isVisible(),true)
     } finally { await browser.close() }
 })
+
+test('flight music plays on takeoff, remembers silence and stops on exit', {skip:!base}, async () => {
+    const {chromium} = require('playwright')
+    const browser = await chromium.launch({channel:'chrome'})
+    try {
+        const page = await browser.newPage()
+        await page.route('**/music-fixture', route => route.fulfill({contentType:'text/html', body:'<button id="start">开始飞行</button>'}))
+        for(const firstFlight of [true, false]) {
+            await page.goto(new URL('music-fixture',base).href)
+            await page.evaluate(async () => {
+                const {createFlightControls} = await import('/flight/controls.js')
+                document.querySelector('#start').onclick = () => {
+                    window.hud = createFlightControls({map:{}, destinations:[], motion:{}, reset(){}})
+                }
+            })
+            assert.equal(await page.locator('audio').count(),0)
+            await page.locator('#start').click()
+            const audio = page.locator('.flight-hud audio')
+            assert.equal(await audio.count(),1,'takeoff mounts one soundtrack')
+            const button = page.getByRole('button',{name:'飞行配乐《云岫》'})
+            if(firstFlight) {
+                await page.waitForFunction(() => document.querySelector('audio').currentTime > 0)
+                assert.equal(await audio.evaluate(el => el.loop && el.volume > 0 && el.volume < 1),true)
+                assert.equal(await button.getAttribute('aria-pressed'),'true')
+                await button.click()
+                assert.equal(await audio.evaluate(el => el.paused),true)
+            } else {
+                assert.equal(await audio.evaluate(el => el.paused),true)
+                assert.equal(await button.getAttribute('aria-pressed'),'false')
+                await button.click()
+                await page.waitForFunction(() => document.querySelector('audio').currentTime > 0)
+            }
+            const stopped = await audio.evaluate(el => {
+                window.hud.dispose()
+                return el.paused && !el.isConnected
+            })
+            assert.equal(stopped,true)
+        }
+    } finally { await browser.close() }
+})

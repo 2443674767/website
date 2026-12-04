@@ -198,6 +198,7 @@
       "frontend/3d/src/flight/activities.js",
       "frontend/3d/src/flight/reading.js",
       "frontend/3d/src/flight/controls.js",
+      "frontend/3d/src/flight/music.js",
       "frontend/3d/src/javascript/World/LandmarkArrival.js",
       "frontend/3d/src/flight/islandStream.js",
       "frontend/3d/src/flight/bowling.js",
@@ -218,7 +219,7 @@
       "frontend/3d/src/flight/reading.browser.mjs": "island reading uses the public catalogs, visitor actions, original boards and contact targets",
       "frontend/3d/src/flight/camera.test.js": "each flight camera switches in place, follows the heading and avoids scenery"
     },
-    "reviewed": "f283b25ec6d4287b9842fffb5ab99f1c2a75bbe5e251b07c0f333ef2fab84214"
+    "reviewed": "644e94c058eefabd27852d34857964ec1922fb8c18f5a61d4514bc5b55401ddb"
   },
   "小游戏厅": {
     "source": [

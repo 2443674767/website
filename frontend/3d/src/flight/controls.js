@@ -1,5 +1,6 @@
 import { createDestinationNavigation } from './destinations.js'
 
+import { bindFlightMusic } from './music.js'
 import { createIslandVisit } from './islandVisit.js'
 
 const flightKeys = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyR', 'KeyV'])
@@ -12,7 +13,8 @@ export function createFlightControls({map, reset, view, destinations, motion, ge
     root.setAttribute('aria-label', '飞行控制台')
     root.innerHTML = `
         <div class="flight-heading"><i class="flight-compass" aria-hidden="true"></i><div><strong data-title></strong><span data-bearing></span></div></div>
-        <div class="flight-actions"><button type="button" data-help aria-expanded="false" aria-controls="flight-help">操控</button><button type="button" data-home>返回选图</button></div>
+        <audio loop preload="none"></audio>
+        <div class="flight-actions"><button type="button" data-music aria-label="飞行配乐《云岫》" aria-pressed="false">音乐</button><button type="button" data-help aria-expanded="false" aria-controls="flight-help">操控</button><button type="button" data-home>返回选图</button></div>
         <div id="flight-help" class="flight-help" hidden><b>飞行操控</b><p><kbd>W</kbd> <kbd>S</kbd> 前进 / 后退<br><kbd>A</kbd> <kbd>D</kbd> 向左 / 向右转<br><kbd>空格</kbd> / <kbd>Shift</kbd> 上升 / 下降<br><kbd>V</kbd> 切换视角<br><kbd>R</kbd> 回到起飞点</p><p class="flight-touch-help">拖动左摇杆前进、后退和转向。按住右侧箭头升降，松开后悬停。点仪表旁的视角按钮切换镜头。</p><button type="button" data-reset>回到起飞点</button></div>
         <section class="flight-navigation" aria-label="飞行导航">
             <button type="button" data-choose aria-haspopup="dialog" aria-controls="flight-destinations">选择飞行目的地</button>
@@ -133,6 +135,7 @@ export function createFlightControls({map, reset, view, destinations, motion, ge
         visit.open(destination)
     }, clear)
     document.body.append(root)
+    bindFlightMusic(root.querySelector('audio'), root.querySelector('[data-music]'), signal.signal)
     return {
         isVisiting: () => visit.dialog.open,
         voiceHost: root.querySelector('.flight-voice'),

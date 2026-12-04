@@ -36,6 +36,11 @@
     background: transparent; color: #fff9e9; font: inherit; font-size: 13px; cursor: pointer; pointer-events: auto;
 }
 .flight-actions button:hover, .flight-actions button[aria-expanded="true"], .flight-help button { background: #ffffff1c; }
+.flight-actions [data-music][aria-pressed="true"] { background: #bfe7dc; color: #203d41; }
+@media (max-width: 480px) {
+    .flight-actions button { padding-inline: 8px; }
+    .flight-heading { max-width: calc(100% - var(--edge-x) - var(--edge-right) - 181px); }
+}
 .flight-hud button:focus-visible { outline: 2px solid #ffca90; outline-offset: -2px; }
 .flight-help {
     z-index: 3; top: calc(var(--edge-y) + 51px); right: var(--edge-right); padding: 15px;
