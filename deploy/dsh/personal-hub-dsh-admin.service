@@ -1,0 +1,14 @@
+[Unit]
+Description=Forward administrator archive connections to the isolated DSH server
+Requires=personal-hub-dsh.service
+After=personal-hub-dsh.service
+PartOf=personal-hub-dsh.service
+JoinsNamespaceOf=personal-hub-dsh.service
+
+[Service]
+DynamicUser=true
+PrivateNetwork=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ExecStart=/lib/systemd/systemd-socket-proxyd 127.0.0.1:3080

@@ -1,0 +1,26 @@
+[Unit]
+Description=DSH administrator chat archive
+After=local-fs.target
+
+[Service]
+User=dsh-chat
+Group=dsh-chat
+WorkingDirectory=/var/lib/dsh-chat/workspace
+Environment=HOME=/var/lib/dsh-chat
+Environment=DSH_HOME=/var/lib/dsh-chat/.dsh
+Environment=PATH=/opt/deepseek-harness/node/bin:/usr/bin:/bin
+Environment=PERSONAL_HUB_DSH_FEED=/var/lib/personal-hub-dsh/feed
+Environment=PERSONAL_HUB_DSH_WORKSPACE=/var/lib/dsh-chat/site-archive
+ExecStart=/opt/deepseek-harness/node/bin/node /opt/deepseek-harness/cli/node_modules/@deepseek-ai/dsh/lib/bin.js web --patch /opt/deepseek-harness/site-archive/cordis.patch.yml --host 127.0.0.1 --port 3080 --no-open
+Restart=on-failure
+RestartSec=4s
+UMask=0077
+PrivateNetwork=true
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/dsh-chat
+
+[Install]
+WantedBy=multi-user.target

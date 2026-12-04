@@ -1,0 +1,10 @@
+[Unit]
+Description=Update the DSH chat archive throughout the day
+
+[Timer]
+OnBootSec=10s
+OnUnitInactiveSec=10s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

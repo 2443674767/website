@@ -1,0 +1,14 @@
+[Unit]
+Description=Collect completed personal assistant turns for DSH
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/deepseek-harness/site-archive/feed.py /var/lib/personal-hub-dsh/feed
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/personal-hub-dsh
+ProtectHome=true
+NoNewPrivileges=true

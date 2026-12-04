@@ -1,0 +1,16 @@
+#!/bin/sh
+# Print the private DSH entry URL in this terminal and keep the SSH tunnel open.
+set -eu
+deploy=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
+exec "$deploy/ssh" -T -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
+  -L 127.0.0.1:3080:/run/personal-hub-dsh-admin.sock root@47.113.218.74 '
+    set -eu
+    invocation=$(systemctl show -p InvocationID --value personal-hub-dsh.service)
+    url=$(journalctl -q -o cat "_SYSTEMD_INVOCATION_ID=$invocation" |
+        sed -n "s/^dsh web: \(http:\/\/127\.0\.0\.1:3080\/.*\)$/\1/p" | tail -1)
+    if [ -z "$url" ]; then
+        echo "DSH 尚未生成入口，请稍后重试。" >&2
+        exit 1
+    fi
+    printf "在本机浏览器打开下方地址。关闭此终端会断开连接。\n%s\n" "$url"
+    exec cat >/dev/null'

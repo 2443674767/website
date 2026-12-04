@@ -1,0 +1,11 @@
+[Unit]
+Description=Administrator-only socket for the DSH archive
+
+[Socket]
+ListenStream=/run/personal-hub-dsh-admin.sock
+SocketMode=0600
+SocketUser=root
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

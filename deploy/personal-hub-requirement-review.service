@@ -1,0 +1,16 @@
+[Unit]
+Description=Review pending website requirements and hand off approved items to development
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RuntimeDirectory=personal-hub-requirement-review
+ExecStart=/usr/bin/python3 -I /opt/personal_hub/website/deploy/requirement_review.py --env-file /opt/zhangyuan-site/.env --lock-file /run/personal-hub-requirement-review/review.lock
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+TimeoutStartSec=10min

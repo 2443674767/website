@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily requirement review for zhangyuan.click at 09:00
+
+[Timer]
+OnCalendar=*-*-* 09:00:00
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
