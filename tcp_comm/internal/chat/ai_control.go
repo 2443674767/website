@@ -99,6 +99,8 @@ func (s *Server) registerAIControl() {
 	s.mux.HandleFunc("POST /internal/ai/conversations/{id}/handoffs", ctrl.worker(ctrl.approveDevelopment))
 	s.mux.HandleFunc("GET /api/requirements", ctrl.requirementShelf)
 	s.mux.HandleFunc("POST /internal/ai/requirements/{id}/approve", ctrl.worker(ctrl.approveRequirement))
+	s.mux.HandleFunc("GET /api/webmaster/development/reviewed/events", worker.worker(worker.reviewedEvents))
+	s.mux.HandleFunc("POST /api/webmaster/development/reviewed/received", worker.worker(worker.reviewedReceived))
 	s.mux.HandleFunc("POST /api/webmaster/development/progress", worker.worker(worker.developmentProgress))
 	s.mux.HandleFunc("POST /api/webmaster/development/claim", worker.worker(worker.claimDevelopment))
 	s.mux.HandleFunc("POST /api/webmaster/development/ack", worker.worker(worker.ackDevelopment))

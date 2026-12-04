@@ -116,3 +116,21 @@ unzip -p "$archive" tcp_comm/internal/chat/online_count_test.go
 ```
 
 关联表在 `deploy/knowledge-topics.json`。修改功能时，核对对应导览的公开文字、实现文件与具名测试，运行相关测试后，用 `python3 deploy/knowledge_release.py --review '主题名称'` 更新该主题的指纹。运行 `python3 deploy/knowledge_release.py` 可检查整套关联。缺少主题、引用或已审核指纹不符会中止发布。站长定位信息应只写在关联表中。
+
+### Gemini 评审交接与按日开发会话
+
+Gemini 完成一条真实公开需求的评审后，在云端项目根目录将 JSON 从标准输入交给
+`python3 website/deploy/submit_gemini_review.py`。输入含整数 `requirement_id`、
+`decision`（`approve` 或 `reject`）、给访客的 `reply` 和通过项的开发 `brief`。
+该命令只登记已完成的评审。通过项写入现有开发交接队列，来源为 `gemini`。
+由其他系统直接入队时，同一事务需关联公开需求与交接，并标明 Gemini 来源。
+普通留言、待评审项以及其他模型的评审结果均不会启动开发。
+
+Mac 登录后由 LaunchAgent `click.zhangyuan.reviewed-development` 运行
+`python3 deploy/reviewed_development.py`。通过鉴权的 HTTPS 事件流监听数据库提交通知。
+接收器先将交接存入本机私有 SQLite，使用交接编号确认收件；重连后补收，并按首次接收的北京时间归入当天的 Codex 会话。
+接收器串行执行任务，验证后回传结果和发布版本；需要人工处理的交接在当天的聊天中保留原因。
+本机须登录 Codex，启动环境的 PATH 须包含 codex、项目工具链与系统 open 命令。
+安装或更新本机接收服务可运行 `python3 deploy/install-reviewed-development.py`；
+首次安装前需已配置本项目的私有收件令牌。状态库和日志位于
+`~/.local/state/personal_hub/reviewed-development/`。

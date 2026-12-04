@@ -9,7 +9,10 @@ import (
 	_ "github.com/lib/pq"
 )
 
-type postgresStore struct{ db *sql.DB }
+type postgresStore struct {
+	db  *sql.DB
+	uri string
+}
 
 const postgresSchema = `
 CREATE TABLE IF NOT EXISTS sessions (
@@ -86,7 +89,7 @@ func OpenPostgresStore(ctx context.Context, uri string) (*Store, error) {
 	}
 	defer tx.Rollback()
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(841278313)`); err == nil {
-		_, err = tx.ExecContext(ctx, postgresSchema+aiControlSchema+requirementConversationSchema)
+		_, err = tx.ExecContext(ctx, postgresSchema+aiControlSchema+requirementConversationSchema+reviewedSchema)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -96,7 +99,7 @@ func OpenPostgresStore(ctx context.Context, uri string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{metadata: &postgresStore{db: db}}, nil
+	return &Store{metadata: &postgresStore{db: db, uri: uri}}, nil
 }
 
 func (s *postgresStore) Close() error                   { return s.db.Close() }
