@@ -214,6 +214,8 @@ export default class SharedCars
     {
         this.world = world
         this.channel = 'public'
+        this.mapId = null
+        this.joinRequested = false
         try { this.savedNickname = validNickname(localStorage.getItem(nicknameKey)) } catch { /* Storage is optional. */ }
         this.departures = new Map()
         this.token = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
@@ -253,7 +255,7 @@ export default class SharedCars
         })
         window.addEventListener('pagehide', () =>
         {
-            this.resumeOnShow = Boolean(this.headers)
+            this.resumeOnShow = this.joinRequested
             this.leave()
         })
         window.addEventListener('pageshow', event =>
@@ -265,15 +267,31 @@ export default class SharedCars
     channelURL(path, params = {})
     {
         const query = new URLSearchParams(params)
-        if(this.channel !== 'public') query.set('channel_id', this.channel)
+        if(this.mapId && this.mapId !== 'default') query.set('map_id', this.mapId)
+        else if(this.channel !== 'public') query.set('channel_id', this.channel)
         return query.size ? path + '?' + query : path
+    }
+
+    switchMap(mapId)
+    {
+        if(this.mapId === mapId) return
+        const resume = this.joinRequested
+        this.leave()
+        this.mapId = mapId
+        this.hasDrivenRoom = false
+        this.messageCursor = '0-0'
+        this.world.mapChat?.resetChannel()
+        this.world.mapChat?.setPersonalMap?.(mapId !== 'default')
+        this.world.mapVoice?.setPersonalMap?.(mapId !== 'default')
+        if(resume) this.join()
     }
 
     switchChannel(channel)
     {
-        if(channel === this.channel) return
+        if(this.mapId !== 'default' || channel === this.channel) return
         this.leave()
         this.channel = channel
+        this.hasDrivenRoom = false
         this.messageCursor = '0-0'
         this.world.mapChat.resetChannel()
         this.join()
@@ -281,16 +299,17 @@ export default class SharedCars
 
     async join()
     {
-        if(this.headers) return
+        this.joinRequested = true
+        if(!this.mapId || this.headers) return
         const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }
         this.headers = headers
         // A fast A → B → A switch must finish the earlier departure from A
         // before the same driver's next presence update there.
-        await this.departures.get(this.channel)
+        await this.departures.get(this.channelURL(endpoint))
         if(this.headers === headers)
         {
             this.activeHeaders = headers
-            this.transport = new WorldSocket(this.channel, this.token)
+            this.transport = new WorldSocket(this.channel, this.token, this.mapId)
             this.retryDelay = 500
             this.restoreNickname = true
             this.exchange()
@@ -299,9 +318,10 @@ export default class SharedCars
 
     leave()
     {
+        this.joinRequested = false
         if(!this.headers) return
         const headers = this.headers
-        const channel = this.channel
+        const endpointURL = this.channelURL(endpoint)
         this.world.mapVoice?.disconnected()
         this.headers = null
         this.status.textContent = ''
@@ -312,12 +332,12 @@ export default class SharedCars
         if(this.activeHeaders === headers)
         {
             this.activeHeaders = null
-            const departure = fetch(this.channelURL(endpoint), { method: 'DELETE', headers, keepalive: true,
+            const departure = fetch(endpointURL, { method: 'DELETE', headers, keepalive: true,
                 signal: AbortSignal.timeout(4000) }).catch(() => {}).finally(() =>
             {
-                if(this.departures.get(channel) === departure) this.departures.delete(channel)
+                if(this.departures.get(endpointURL) === departure) this.departures.delete(endpointURL)
             })
-            this.departures.set(channel, departure)
+            this.departures.set(endpointURL, departure)
         }
         this.stickers.clear()
         this.syncPeers([])
@@ -369,6 +389,7 @@ export default class SharedCars
 
     async privateDialogue(payload, signal)
     {
+        if(this.mapId !== 'default') throw new Error('请在默认地图使用小助理私聊')
         const headers = this.headers
         if(!headers || !this.profile) throw new Error('正在连接地图，请稍后再试')
         const options = { headers, signal, credentials: 'same-origin', cache: 'no-store' }
@@ -394,6 +415,7 @@ export default class SharedCars
 
     async sendMessage(payload, assistant = false)
     {
+        if(assistant && this.mapId !== 'default') throw new Error('请在默认地图向小助理公开提问')
         const headers = this.headers
         if(!headers || !this.profile) throw new Error('正在连接地图，稍后可发送')
         const controller = new AbortController()
@@ -444,6 +466,7 @@ export default class SharedCars
         const state = { nearby: true, compact: true, peerCursor: this.peerCursor, after: this.messageCursor, cyberTruck: world.config.cyberTruck, ...movement }
         const nickname = this.pendingNickname?.name || (this.restoreNickname && this.savedNickname)
         if(nickname) state.nickname = nickname
+        if(world.mapVisits?.restoredPose || (this.hasDrivenRoom && world.mapVisits?.session?.lease)) state.restore = true
         if(this.lastOverview == null || started - this.lastOverview >= overviewInterval)
         {
             state.overview = true
@@ -469,6 +492,7 @@ export default class SharedCars
         const offset = serverTime - (started + this.lastFrame) / 2
         this.clockOffset ??= offset
         this.clockOffset += Math.max(-2, Math.min(2, (offset - this.clockOffset) * .1))
+        this.hasDrivenRoom = true
         const joining = this.profile?.id !== frame.self.id
         if(state.nickname)
         {
@@ -489,7 +513,7 @@ export default class SharedCars
         if(frame.spawned && this.savedNickname && this.savedNickname !== frame.self.name)
             this.restoreNickname = true
         if(frame.spawned || joining || frame.self.name !== this.profile?.name) this.applyProfile(frame.self)
-        if(joining || !world.mapVoice?.session) world.mapVoice?.connected()
+        if(this.mapId === 'default' && (joining || !world.mapVoice?.session)) world.mapVoice?.connected()
         if(this.pendingMove === movement && body === world.physics.car.chassis.body)
         {
             this.pendingMove = null

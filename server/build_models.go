@@ -161,7 +161,8 @@ func (c buildModelCatalog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(r.Pattern, "/file"):
 		c.serveFile(w, r, owner, id)
 	default:
-		item, err := scanBuildModel(c.db.QueryRowContext(r.Context(), `SELECT `+buildModelColumns+` FROM world_build_models WHERE id=$2 AND (public OR owner_hash=$1)`, owner, id))
+		where, args := buildModelReadAccess(r, owner, id)
+		item, err := scanBuildModel(c.db.QueryRowContext(r.Context(), `SELECT `+buildModelColumns+` FROM world_build_models WHERE `+where, args...))
 		if err != nil {
 			catalogDBError(w, err)
 			return
@@ -170,11 +171,25 @@ func (c buildModelCatalog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// A published map grants access to its owner's placed models only within that
+// map. Each request checks current publication and placement atomically.
+func buildModelReadAccess(r *http.Request, owner []byte, id string) (string, []any) {
+	args := []any{owner, id}
+	if mapID := r.URL.Query().Get("map_id"); mapID != "" {
+		return `id=$2 AND (public OR owner_hash=$1 OR EXISTS (
+			SELECT 1 FROM personal_world_maps m WHERE m.id=$3 AND m.public
+			AND m.owner_hash=world_build_models.owner_hash
+			AND m.items @> jsonb_build_array(jsonb_build_object('modelId',world_build_models.id))
+		))`, append(args, mapID)
+	}
+	return `id=$2 AND (public OR owner_hash=$1)`, args
+}
+
 func (c buildModelCatalog) serveFile(w http.ResponseWriter, r *http.Request, owner []byte, id string) {
 	var inline []byte
 	var chunkedSize sql.NullInt64
-	err := c.db.QueryRowContext(r.Context(), `SELECT file,file_size FROM world_build_models
-		WHERE id=$2 AND (public OR owner_hash=$1) AND kind='glb'`, owner, id).Scan(&inline, &chunkedSize)
+	where, args := buildModelReadAccess(r, owner, id)
+	err := c.db.QueryRowContext(r.Context(), `SELECT file,file_size FROM world_build_models WHERE kind='glb' AND `+where, args...).Scan(&inline, &chunkedSize)
 	if err != nil {
 		catalogDBError(w, err)
 		return

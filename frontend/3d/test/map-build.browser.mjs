@@ -7,7 +7,7 @@ import test from 'node:test'
 
 const url = process.env.BUILD_MAP_URL
 const model = {id:'fixture-ramp', name:'练车坡', kind:'ramp', width:4, length:8, height:2, public:true}
-async function openBuilder(page) {
+async function openBuilder(page, enterBuilder = true) {
     if (new URL(url).hostname === '127.0.0.1' || new URL(url).hostname === 'localhost') {
         const files = JSON.parse(await readFile(new URL('../model-files.json',import.meta.url)))
         await page.route('**/api/assets', route => route.fulfill({json:{version:'fixture'}}))
@@ -20,9 +20,29 @@ async function openBuilder(page) {
             return route.fulfill({path:fileURLToPath(new URL('../static/' + files[name], import.meta.url))})
         })
     }
+    const mine = {id:'a'.repeat(32), name:'练车地图', owned:true, public:false, revision:0}
+    let items = [], visit = null
+    await page.route('**/api/world/maps', route => route.fulfill({json:{mine, maps:[], visit}}))
+    await page.route('**/api/world/maps/mine', route => route.fulfill({json:mine}))
+    await page.route('**/api/world/maps/' + mine.id, route => route.fulfill({json:{...mine, items}}))
+    await page.route('**/api/world/maps/' + mine.id + '/layout', route => {
+        const body = route.request().postDataJSON()
+        if (body.revision !== mine.revision) return route.fulfill({status:409})
+        items = body.items
+        mine.revision++
+        return route.fulfill({json:mine})
+    })
+    await page.route('**/api/world/map-visit', route => {
+        visit = route.request().postDataJSON()
+        return route.fulfill({json:{lease:'test-lease'}})
+    })
     await page.route('**/api/world/build-models', route => route.fulfill({json:{models:[model]}}))
     await page.route('**/api/world/build-models/fixture-ramp', route => route.fulfill({json:model}))
-    await page.goto(url + '#build')
+    if (enterBuilder) await page.goto(url + '#build')
+    return async () => {
+        await page.evaluate(() => window.application.world.buildMode.cloud.flush())
+        return structuredClone(items)
+    }
 }
 
 test('map entry, touch placement, independent axis editing, restoration and deletion', {skip:!url}, async () => {
@@ -61,12 +81,11 @@ test('build camera orbits and pans, previews and drags a model before saving', {
     const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
     try {
         const page = await browser.newPage({viewport:{width:1280,height:800}})
-        await openBuilder(page)
+        const stored = await openBuilder(page)
         const panel = page.getByRole('region',{name:'建造模式'})
         const place = panel.locator('[data-place]')
         await place.waitFor({timeout:30000})
         const pose = () => page.evaluate(() => window.application.camera.instance.position.toArray())
-        const stored = () => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('personal-hub-build-instance-v1:')).map(key => JSON.parse(localStorage[key])))
         const drag = async (x,y,dx,dy,button='left') => {
             await page.mouse.move(x,y)
             await page.mouse.down({button})
@@ -159,4 +178,32 @@ test('cancelling a pending placement leaves no instance and touch camera gesture
         })
         assert.deepEqual(state,[0,0,1])
     } finally { await browser.close() }
+})
+
+test('a visitor can switch away while a public map is still loading a model', {skip:!url, timeout:60000}, async () => {
+    const require = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
+    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+    let release
+    try {
+        const page = await browser.newPage()
+        await openBuilder(page, false)
+        const guest = {id:'b'.repeat(32), owned:false, public:true, revision:1, name:'访客试车场'}
+        await page.route('**/api/world/maps', route => route.fulfill({json:{maps:[guest], mine:null, visit:null}}))
+        await page.route('**/api/world/maps/' + guest.id, route => route.fulfill({json:{...guest, items:[
+            {id:'surface', modelId:model.id, name:model.name, position:[4,0,0], rotation:[0,0,0], scale:[1,1,1], fixed:true}
+        ]}}))
+        const loading = page.waitForRequest('**/api/world/build-models/fixture-ramp?map_id=*', {timeout:45000})
+        const gate = new Promise(resolve => { release = resolve })
+        await page.route('**/api/world/build-models/fixture-ramp?map_id=*',async route => {
+            await gate
+            await route.fulfill({json:model}).catch(() => {})
+        })
+        await page.goto(url + '?map=' + guest.id)
+        await loading
+        await page.locator('.map-shortcuts [aria-haspopup=dialog]').click()
+        await page.locator('#map-destination').selectOption('default')
+        await page.getByRole('button',{name:'进入地图'}).click()
+        await page.waitForFunction(() => window.application?.world?.buildMode?.mapId === 'default')
+        assert.equal(await page.evaluate(() => window.application.world.buildMode.layout.items.size),0)
+    } finally { release?.(); await browser.close() }
 })

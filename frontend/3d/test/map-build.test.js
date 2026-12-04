@@ -184,3 +184,19 @@ test('aborting a dense preview stops traversal between batches', async () => {
     await assert.rejects(prepareUploadedVisual(mesh, controller.signal), {name:'AbortError'})
     assert.ok(transformed <= 4096)
 })
+
+
+test('an open public map drops revoked colliders and updates changed transforms while preserving unchanged bodies', async () => {
+    const {layout,physics} = fixture(BuildLayout,loadBuildVisual)
+    const first = await layout.add(generated,[1,0,0])
+    const changed = await layout.add(generated,[2,0,0])
+    const revoked = await layout.add(generated,[3,0,0])
+    const firstBody = layout.objects.get(first.id).body
+    const revokedBody = layout.objects.get(revoked.id).body
+    await layout.loadItems([first,{...changed,position:[10,0,0]}])
+    assert.equal(layout.objects.get(first.id).body,firstBody)
+    assert.equal(physics.bodies.includes(revokedBody),false)
+    assert.equal(layout.objects.has(revoked.id),false)
+    assert.equal(layout.objects.get(changed.id).visual.position.x,10)
+    assert.equal(physics.bodies.length,2)
+})

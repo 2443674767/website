@@ -32,7 +32,7 @@ export default class MountainClub {
             }
             if(document.hidden || reading || performance.now()<next)return
             next=performance.now()+1800
-            if(!this.cars.profile || (raceIsOpen() && !this.waitingAlone)){this.notice.close();return}
+            if(this.cars.mapId !== 'default' || !this.cars.profile || (raceIsOpen() && !this.waitingAlone)){this.notice.close();return}
             reading=true
             try {
                 const invites=await this.request('inbox')
@@ -56,6 +56,7 @@ export default class MountainClub {
         this.notice.close()
     }
     async request(action,fields={},keepalive=false){
+        if(this.cars.mapId !== 'default')throw Error('请在默认地图参加越野赛')
         const channel=this.cars.channel,headers=this.cars.headers
         if(!headers || !this.cars.profile)throw Error('正在连接地图频道')
         const res=await fetch(this.cars.channelURL('/api/world/mountain'),{

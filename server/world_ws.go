@@ -66,10 +66,25 @@ func (world worldHandler) serveSocket(w http.ResponseWriter, r *http.Request, id
 	go func() {
 		ticker := time.NewTicker(worldSocketPongWait / 3)
 		defer ticker.Stop()
+		var recheck <-chan time.Time
+		if world.mapID != "" && world.mapID != "default" {
+			access := time.NewTicker(2 * time.Second)
+			defer access.Stop()
+			recheck = access.C
+		}
 		for {
 			select {
 			case <-done:
 				return
+			case <-recheck:
+				ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+				failure := world.mapAccess(ctx, world.mapID, world.owner)
+				cancel()
+				if failure != nil {
+					conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, failure.Message), time.Now().Add(time.Second))
+					conn.Close()
+					return
+				}
 			case <-ticker.C:
 				if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(3*time.Second)); err != nil {
 					conn.Close()

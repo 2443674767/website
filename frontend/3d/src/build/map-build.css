@@ -39,3 +39,13 @@
     .build-content .build-touch-hint { display: block; }
 }
 .is-building-map :is(div:has(> .drive-thumb), div:has(> .drive-pedal-surface)) { visibility: hidden; }
+.map-directory:not([open]) { display: none; }
+.map-directory[open] { position: fixed; inset: 0; margin: auto; padding: 0; width: min(365px, calc(100vw - 24px)); max-height: 80dvh; height: fit-content; }
+.map-directory::backdrop { background: rgba(16,27,42,.34); }
+.map-directory form { display: grid; gap: 7px; padding-top: 9px; border-top: 1px solid var(--ui-border); }
+.map-directory input { flex: 1; }
+.map-shortcuts .build-open { max-width: min(170px, 36vw); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+@media (min-width: 521px) {
+    .map-shortcuts { width: max-content; max-width: calc(100vw - 32px); flex-wrap: wrap; justify-content: flex-end; }
+}

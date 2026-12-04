@@ -9,6 +9,7 @@ import Zones from './Zones.js'
 import Objects from './Objects.js'
 import Car from './Car.js'
 import SharedCars from './SharedCars.js'
+import MapVisits from './MapVisits.js'
 import MapNickname from './MapNickname.js'
 import MapVoice from './MapVoice.js'
 import MapChat from './MapChat.js'
@@ -95,6 +96,7 @@ export default class World
         this.setWalls()
         this.setEasterEggs()
         this.sharedCars = new SharedCars(this)
+        this.mapVisits = new MapVisits(this)
         this.mapChat = new MapChat({
             send: (payload, assistant) => this.sharedCars.sendMessage(payload, assistant),
             loadPrivateHistory: signal => this.sharedCars.privateDialogue(undefined, signal),
@@ -137,7 +139,7 @@ export default class World
             // Car
             this.physics.car.chassis.body.sleep()
             // A shelf deep link has already parked the car in its interaction area.
-            if(location.hash !== '#requirements') this.physics.car.chassis.body.position.set(0, 0, 12)
+            if(location.hash !== '#requirements' && !this.mapVisits.restoredPose) this.physics.car.chassis.body.position.set(0, 0, 12)
             this.sharedCars.join()
 
             window.setTimeout(() =>
@@ -264,7 +266,7 @@ export default class World
             {
                 this.startingScreen.loadingLabel.visible = false
                 this.startingScreen.area.activate()
-                if(location.hash === '#requirements' || location.hash === '#build')
+                if(location.hash === '#requirements' || location.hash === '#build' || new URLSearchParams(location.search).has('map'))
                 {
                     this.startingScreen.area.interact(false)
                     return

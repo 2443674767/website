@@ -96,7 +96,7 @@ export default class MapChat
         this.wheelButton = toolbarButton('map-chat-toggle-wheel', '表情', 'Y')
         this.wheelButton.setAttribute('aria-haspopup', 'dialog')
         this.privateChat = new MapPrivateChat({ read: loadPrivateHistory, ask })
-        const privateButton = element('button', 'map-chat-private-open', '私聊')
+        const privateButton = this.privateButton = element('button', 'map-chat-private-open', '私聊')
         privateButton.type = 'button'
         privateButton.setAttribute('aria-haspopup', 'dialog')
         privateButton.addEventListener('click', () =>
@@ -134,6 +134,12 @@ export default class MapChat
             if(event.key === 'Enter') this.openText()
             else this.openWheel()
         }, true)
+    }
+
+    setPersonalMap(personal)
+    {
+        this.privateButton.hidden = personal
+        this.input.placeholder = personal ? '给当前地图的车友发消息' : '发消息、/chat 公开提问或 /chatdev 提需求'
     }
 
     makeComposer()

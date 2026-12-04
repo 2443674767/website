@@ -44,10 +44,10 @@ export async function prepareUploadedVisual(scene, signal) {
     return group
 }
 
-export async function loadBuildVisual(model, signal) {
+export async function loadBuildVisual(model, signal, mapId) {
     signal?.throwIfAborted()
     if (model.kind !== 'glb') return generatedVisual(model)
-    const response = await fetch(`/api/world/build-models/${encodeURIComponent(model.id)}/file`, { credentials:'same-origin', signal })
+    const response = await fetch(`/api/world/build-models/${encodeURIComponent(model.id)}/file${mapId ? `?map_id=${encodeURIComponent(mapId)}` : ''}`, { credentials:'same-origin', signal })
     if (!response.ok) throw new Error('模型文件无法读取，请检查访问权限')
     const manager = new THREE.LoadingManager()
     manager.setURLModifier(url => {

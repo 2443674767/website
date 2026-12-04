@@ -9,7 +9,7 @@ const frame = (name = '游客001', extra = {}) => ({
     peers: [], peerCursor: 'one', online: 1, serverTime: Date.now(), ...extra
 })
 
-function setup(t, savedName)
+function setup(t, savedName, initialMap = 'default')
 {
     const sockets = [], storage = new Map(), deletions = []
     if(savedName) storage.set('personal-hub-map-nickname', savedName)
@@ -45,6 +45,7 @@ function setup(t, savedName)
         mapChat: { resetChannel() {} }
     }
     const cars = new SharedCars(world)
+    if(initialMap) cars.switchMap(initialMap)
     const finish = async () => { await new Promise(resolve => setImmediate(resolve)); clearTimeout(cars.timer) }
     return { cars, sockets, storage, deletions, finish }
 }
@@ -259,4 +260,52 @@ test('the separate private view uses the cookie-bound map AI API for history and
         ['/chat/api/map/ai?channel_id=track', 'GET', 'same-origin', undefined],
         ['/chat/api/map/ai?channel_id=track', 'POST', 'same-origin', JSON.stringify(payload)]
     ])
+})
+
+test('initial map resolution and switches keep drivers, channel voice, and departures in their own world', async t => {
+    const { cars, sockets, deletions, finish } = setup(t, '', null)
+    let voices = 0
+    cars.world.mapVoice = { connected() { voices++ }, disconnected() {} }
+    cars.world.mapVisits = { restoredPose: [31, 5, 1, 0, 0, 0, 1] }
+    await cars.join()
+    assert.equal(sockets.length, 0)
+    const map = 'a'.repeat(32)
+    cars.switchMap(map)
+    await finish()
+    const [ws] = sockets
+    assert.equal(ws.url.search, '?map_id=' + map)
+    ws.open()
+    assert.equal(ws.sent[0].restore, true)
+    ws.receive(frame())
+    await finish()
+    assert.equal(voices, 0)
+    cars.switchChannel('other')
+    assert.equal(sockets.length, 1)
+    assert.equal(cars.channelURL('/api/world/message'), '/api/world/message?map_id=' + map)
+    await assert.rejects(cars.privateDialogue(), /默认地图/)
+    cars.switchMap('default')
+    await finish()
+    assert.deepEqual(deletions, [['/api/world/player?map_id=' + map, 'DELETE']])
+    assert.equal(sockets[1].url.search, '?channel_id=public')
+    cars.leave()
+})
+
+test('an expired lease can restore the latest parking checkpoint even on an already-open socket', async t => {
+    const {cars, sockets, finish} = setup(t)
+    cars.world.mapVisits = { restoredPose: null, session: { lease: 'current' } }
+    await cars.join()
+    const [ws] = sockets
+    ws.open()
+    assert.equal(ws.sent[0].restore, undefined)
+    ws.receive(frame())
+    await finish()
+    const next = cars.exchange()
+    try {
+        assert.equal(ws.sent[1].restore, true)
+    } finally {
+        ws.receive(frame())
+        await next
+        await finish()
+        cars.leave()
+    }
 })

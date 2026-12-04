@@ -104,11 +104,12 @@ func (channels *worldChannels) create(ctx context.Context, w http.ResponseWriter
 // normally needs no database lookup. Eviction drops snapshots and the chat tail
 // together; in-flight requests may safely finish using the old immutable scope.
 func (channels *worldChannels) lookup(ctx context.Context, base worldHandler, id string) (worldHandler, error) {
+	key := channels.room + ":channel:" + id
 	channels.mu.Lock()
-	entry, ok := channels.byID[id]
+	entry, ok := channels.byID[key]
 	if ok {
 		entry.used = time.Now()
-		channels.byID[id] = entry
+		channels.byID[key] = entry
 	}
 	channels.mu.Unlock()
 	if ok {
@@ -118,10 +119,17 @@ func (channels *worldChannels) lookup(ctx context.Context, base worldHandler, id
 	if err := channels.db.QueryRowContext(ctx, `SELECT true FROM personal_hub_map_channels WHERE world=$1 AND id=$2`, channels.room, id).Scan(&exists); err != nil {
 		return worldHandler{}, err
 	}
+
+	return channels.cachedRoom(base, key), nil
+}
+
+func (channels *worldChannels) cachedRoom(base worldHandler, room string) worldHandler {
 	channels.mu.Lock()
 	defer channels.mu.Unlock()
-	if entry, ok := channels.byID[id]; ok {
-		return entry.handler, nil
+	if entry, ok := channels.byID[room]; ok {
+		entry.used = time.Now()
+		channels.byID[room] = entry
+		return entry.handler
 	}
 	if len(channels.byID) >= maxCachedChannels {
 		var oldestID string
@@ -133,9 +141,9 @@ func (channels *worldChannels) lookup(ctx context.Context, base worldHandler, id
 		}
 		delete(channels.byID, oldestID)
 	}
-	base.key = channels.room + ":channel:" + id
+	base.key = room
 	base.snapshots = &worldSnapshots{}
 	base.chat = &worldChatArchive{db: channels.db, room: base.key}
-	channels.byID[id] = cachedWorldChannel{base, time.Now()}
-	return base, nil
+	channels.byID[room] = cachedWorldChannel{base, time.Now()}
+	return base
 }

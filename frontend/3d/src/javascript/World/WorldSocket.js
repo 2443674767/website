@@ -2,11 +2,12 @@
 // socket on timeout so a delayed frame can never acknowledge the next input.
 export default class WorldSocket
 {
-    constructor(channel, token)
+    constructor(channel, token, mapId = 'default')
     {
         this.url = new URL('/api/world/ws', location.href)
         this.url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-        this.url.searchParams.set('channel_id', channel)
+        if(mapId === 'default') this.url.searchParams.set('channel_id', channel)
+        else this.url.searchParams.set('map_id', mapId)
         this.token = token
     }
 

@@ -11,6 +11,7 @@ map "$request_method:$uri" $migration_write_request {
 map "$uri:$status" $log_website_request {
     ~^/chat/(files|api/shares)/ 0;
     ~^/api/world/player:2 0;
+    ~^/api/world/map-visit:2 0;
     default 1;
 }
 
@@ -141,6 +142,12 @@ server {
         add_header X-Content-Type-Options nosniff;
     }
     location /api/ {
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_pass $backend;
+    }
+    location ~ ^/api/world/(maps(?:/|$)|map-visit$) {
+        client_max_body_size 4m;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_pass $backend;
     }

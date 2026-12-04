@@ -168,7 +168,7 @@ func maintainWorldChat(ctx context.Context, db *sql.DB, client *redis.Client, ro
 	defer ticker.Stop()
 	for {
 		if _, err := db.ExecContext(ctx, `DELETE FROM personal_hub_map_messages WHERE ms <= $2
-			AND (room=$1 OR room IN (SELECT world || ':channel:' || id FROM personal_hub_map_channels WHERE world=$1))`, room, time.Now().Add(-chatLifetime).UnixMilli()); err != nil && ctx.Err() == nil {
+			AND (room=$1 OR starts_with(room,$1||':map:') OR room IN (SELECT world || ':channel:' || id FROM personal_hub_map_channels WHERE world=$1))`, room, time.Now().Add(-chatLifetime).UnixMilli()); err != nil && ctx.Err() == nil {
 			log.Printf("expire map history: %v", err)
 		}
 		if err := recoverMapAssistantReplies(ctx, db, room); err != nil && ctx.Err() == nil {

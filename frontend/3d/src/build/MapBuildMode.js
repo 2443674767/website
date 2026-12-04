@@ -1,5 +1,8 @@
 import * as THREE from 'three'
-import { BuildLayout } from './layout.js'
+import { CloudLayout, legacyItems, readDirectory, requestMap, selectMap } from './map-cloud.js'
+import { MapDirectory } from './MapDirectory.js'
+import { loadBuildVisual } from './model.js'
+import { BuildLayout, fetchModel } from './layout.js'
 import { fetchBuildCatalog } from './catalog.js'
 import './map-build.css'
 
@@ -24,13 +27,126 @@ export default class MapBuildMode {
         this.container.add(light, sun)
         this.layout = new BuildLayout({scene:this.container, physics:world.physics.world, materials:world.physics.materials.items})
         this.makePanel()
-        this.restore = this.layout.restore().catch(() => { this.storageError = '无法读取本机布局，请检查浏览器存储权限。' })
+        this.directory = new MapDirectory(this)
+        this.initialize()
+        this.refresh = () => {
+            if (document.hidden || this.navigating) return
+            if (this.map && !this.map.owned) this.refreshGuest()
+            else if (!this.mapId) this.initialize()
+            else if (this.cloud) this.cloud.flush()
+        }
+        window.addEventListener('online', this.refresh)
+        window.addEventListener('pageshow', event => {
+            if (event.persisted && this.navigating) location.reload()
+        })
+        document.addEventListener('visibilitychange', this.refresh)
+        window.setInterval(this.refresh, 15000)
         world.time.on('tick', () => {
             this.layout.tick()
             if (this.outline) this.outline.update()
         })
-        if (location.hash === '#build') this.open()
         window.addEventListener('hashchange', () => { if (location.hash === '#build') this.open() })
+    }
+    initialize() {
+        if (this.initializing) return this.restore
+        this.initializing = true
+        this.restore = this.enter().catch(() => {
+            this.entryMessage = '地图暂时无法读取，网络恢复后会自动重试。'
+            this.directory.button.textContent = '地图 · 重试'
+        }).finally(() => {
+            this.initializing = false
+            if (!this.navigating && location.hash === '#build' && this.cloud && this.panel.hidden) this.open()
+        })
+        return this.restore
+    }
+    async enter() {
+        const data = await readDirectory()
+        this.entryMessage = ''
+        let storage
+        let legacy = []
+        try { storage = window.localStorage; legacy = legacyItems(storage) }
+        catch { storage = null; this.storageError = '浏览器存储不可用，无法保留本机编辑。' }
+        let id = selectMap(new URL(location.href), data, legacy.length > 0)
+        if (id === 'mine') id = (await requestMap('/mine', 'POST')).id
+        this.pendingMapId = id
+        let map
+        if (id !== 'default') {
+            try {
+                if (!/^[0-9a-f]{32}$/.test(id)) throw Object.assign(new Error(), {status:404})
+                map = await requestMap('/' + id)
+            } catch (error) {
+                if (![403, 404].includes(error.status)) throw error
+                id = 'default'
+                this.entryMessage = '所选地图已关闭或无法访问，已进入默认地图。'
+                const url = new URL(location.href)
+                url.searchParams.set('map', id)
+                history.replaceState(history.state, '', url)
+            }
+        }
+        this.pendingMapId = id
+        this.map = map
+        if (map) {
+            this.directory.button.textContent = '地图 · ' + map.name
+            this.directory.button.title = '正在载入地图布局'
+            let items = map.items
+            if (map.owned && storage) {
+                this.cloud = new CloudLayout(id, storage, (message, conflicts = []) => {
+                    this.syncStatus.textContent = message
+                    this.conflicts = conflicts
+                    this.conflictActions.hidden = !conflicts.length
+                })
+                this.layout.persist = (before, after) => this.cloud.record(before, after)
+                items = this.cloud.overlay(items)
+                this.cloud.flush()
+            } else if (!map.owned) {
+                this.layout.fetchModel = (modelId, signal) => fetchModel(modelId, signal, id)
+                this.layout.loadVisual = (model, signal) => loadBuildVisual(model, signal, id)
+            }
+            await this.layout.loadItems(items)
+        }
+        if (this.navigating) return
+        if (location.hash === '#build' && map?.owned) {
+            const url = new URL(location.href)
+            url.searchParams.set('map', id)
+            history.replaceState(history.state, '', url)
+        }
+        const visit = data.visit?.mapId === id && location.hash !== '#requirements' ? data.visit : null
+        await this.world.mapVisits.enter(id, visit)
+        if (this.navigating) return
+        this.world.sharedCars.switchMap(id)
+        this.mapId = id
+        this.directory.button.textContent = id === 'default' ? '地图' : '地图 · ' + map.name
+        this.directory.button.title = this.entryMessage || (map?.name ?? '默认地图')
+        if (this.entryMessage) this.directory.open()
+    }
+    async refreshGuest() {
+        if (this.checking) return
+        this.checking = true
+        try {
+            const next = await requestMap('/' + (this.mapId || this.pendingMapId))
+            // Initial restoration already owns the asset queue. Check room access
+            // while it runs and reconcile placements once it has finished.
+            if (!this.mapId || this.navigating) return
+            await this.layout.loadItems(next.items)
+            this.map = next
+            this.directory.button.textContent = '地图 · ' + next.name
+        } catch (error) {
+            if ([403, 404].includes(error.status)) await this.navigate('default')
+        } finally { this.checking = false }
+    }
+    async navigate(id, edit = false) {
+        if (this.navigating) return
+        this.navigating = true
+        const url = new URL(location.href)
+        url.searchParams.set('map', id)
+        url.hash = edit ? 'build' : ''
+        await this.cloud?.flush()
+        await this.world.mapVisits.flush()
+        if (this.mapId !== id) this.world.sharedCars.switchMap(null)
+        if (url.pathname + url.search === location.pathname + location.search) {
+            history.replaceState(history.state, '', url)
+            location.reload()
+        } else location.assign(url.href)
     }
     makePanel() {
         this.button = document.createElement('button')
@@ -73,9 +189,18 @@ export default class MapBuildMode {
             <div class="build-edit" hidden><div class="build-grid"></div><div class="build-row"><label for="build-physics">碰撞</label>
             <select id="build-physics"><option value="fixed">固定</option><option value="dynamic">可推动</option></select></div>
             <div class="build-row"><button type="button" data-move>点选新位置</button><button type="button" data-delete>删除实例</button></div></div>
-            <p data-status role="status"></p><small>布局自动保存在当前浏览器</small></div>`
+            <p data-status role="status"></p><small data-sync role="status">布局自动同步至云端</small>
+            <div data-conflict class="build-row" hidden><button type="button" data-local>使用本机编辑</button><button type="button" data-cloud>使用云端编辑</button></div></div>`
         document.querySelector('main').append(this.panel)
         const get = selector => this.panel.querySelector(selector)
+        this.syncStatus = get('[data-sync]')
+        this.conflictActions = get('[data-conflict]')
+        for (const [selector, useLocal] of [['[data-local]', true], ['[data-cloud]', false]]) {
+            get(selector).onclick = async () => {
+                await this.cloud.resolve(this.conflicts, useLocal)
+                await this.navigate(this.mapId, true)
+            }
+        }
         this.catalog = get('#build-model')
         this.instances = get('#build-instance')
         this.status = get('[data-status]')
@@ -127,7 +252,21 @@ export default class MapBuildMode {
             this.panel.addEventListener(kind, event => event.stopPropagation())
     }
     async open() {
+        await this.restore
         if (!this.panel.hidden) return
+        if (!this.cloud) {
+            if (this.map?.owned && this.storageError) {
+                this.entryMessage = this.storageError
+                return this.directory.open()
+            }
+            try {
+                const mine = await requestMap('/mine', 'POST')
+                return this.navigate(mine.id, true)
+            } catch {
+                this.entryMessage = '无法打开我的地图，请检查网络后重试。'
+                return this.directory.open()
+            }
+        }
         this.panel.hidden = this.surface.hidden = false
         document.body.classList.add('is-building-map')
         this.button.setAttribute('aria-expanded', 'true')

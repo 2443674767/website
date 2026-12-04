@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { equal } from './map-cloud.js'
 import { buildBody, getCollisionHulls } from './colliders.js'
 import { disposeBuildVisual, loadBuildVisual } from './model.js'
 
@@ -8,8 +9,8 @@ function valid(item) {
     return typeof item?.id === 'string' && typeof item.modelId === 'string' && typeof item.fixed === 'boolean' &&
         [item.position, item.rotation, item.scale].every(triplet) && item.scale.every(n => n > 0)
 }
-async function fetchModel(id, signal) {
-    const response = await fetch(`/api/world/build-models/${encodeURIComponent(id)}`, {cache:'no-store', signal})
+export async function fetchModel(id, signal, mapId) {
+    const response = await fetch(`/api/world/build-models/${encodeURIComponent(id)}${mapId ? `?map_id=${encodeURIComponent(mapId)}` : ''}`, {cache:'no-store', signal})
     if (!response.ok) throw new Error('模型已移除或暂时无法访问')
     return response.json()
 }
@@ -26,6 +27,7 @@ export class BuildLayout {
     }
     get storage() { return this.providedStorage ?? window.localStorage }
     save(item) {
+        if (this.persist) return this.persist(this.items.get(item.id) || null, item)
         this.storage.setItem(storagePrefix + item.id, JSON.stringify(item))
     }
     async restore() {
@@ -37,6 +39,17 @@ export class BuildLayout {
             try { item = JSON.parse(storage.getItem(key)) } catch { continue }
             if (valid(item) && storagePrefix + item.id === key) this.items.set(item.id, item)
         }
+        await this.retry()
+    }
+    async loadItems(items) {
+        const next = new Map(items.filter(valid).map(item => [item.id, item]))
+        for (const [id, item] of this.items) {
+            if (!equal(item, next.get(id))) {
+                this.detach(id)
+                this.errors.delete(id)
+            }
+        }
+        this.items = next
         await this.retry()
     }
     retry() {
@@ -175,7 +188,8 @@ export class BuildLayout {
     remove(id) {
         const previous = this.items.get(id)
         if (!previous) return
-        this.storage.removeItem(storagePrefix + id)
+        if (this.persist) this.persist(previous, null)
+        else this.storage.removeItem(storagePrefix + id)
         this.items.delete(id)
         this.detach(id)
         this.errors.delete(id)

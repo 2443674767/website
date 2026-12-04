@@ -83,6 +83,8 @@ export default ({ command }) => ({
             ...(process.env.CHAT_FRONTEND_PROXY_TARGET && {
                 '/chat/': { target: process.env.CHAT_FRONTEND_PROXY_TARGET, ws: true }
             }),
+            '/api/world/maps': { target: process.env.WORLD_API_PROXY_TARGET || 'http://127.0.0.1:8080', changeOrigin: false },
+            '/api/world/map-visit': { target: process.env.WORLD_API_PROXY_TARGET || 'http://127.0.0.1:8080', changeOrigin: false },
             '/api/world/build-models': { target: process.env.WORLD_API_PROXY_TARGET || 'http://127.0.0.1:8080', changeOrigin: false },
             '/api/world': { target: process.env.WORLD_API_PROXY_TARGET || 'http://127.0.0.1:8080', changeOrigin: true },
             // Preserve the browser Host for the private AI controls' same-origin check.

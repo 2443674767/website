@@ -163,6 +163,15 @@ export default class MapVoice
         this.render()
     }
 
+    setPersonalMap(personal)
+    {
+        this.toggle.hidden = personal
+        if(personal) {
+            this.panel.hidden = true
+            this.clearAccepted()
+        }
+    }
+
     show(open)
     {
         this.panel.hidden = !open

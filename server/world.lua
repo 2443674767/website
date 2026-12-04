@@ -75,6 +75,7 @@ end
 
 local raw = redis.call('HGET', key, id)
 if not raw and redis.call('HLEN', key) >= capacity then return false end
+if not raw and ARGV[7] == 'checkpoint' then return {'checkpoint'} end
 local self = raw and cjson.decode(raw)
 local oldX = self and self.pose[1]
 local oldY = self and self.pose[2]
@@ -150,6 +151,14 @@ if spawned then
         end
         self = {id = id, name = name, body = bodies[tonumber(ARGV[4]) % #bodies + 1],
                 tire = tires[tonumber(ARGV[5]) % #tires + 1], cyberTruck = input.cyberTruck == true}
+    end
+    if not raw and ARGV[7] and ARGV[7] ~= '' then
+        local saved = cjson.decode(ARGV[7])
+        local clear = true
+        for _, peer in ipairs(candidates(saved, saved)) do
+            if contactTime(saved, saved, peer.pose) then clear = false; break end
+        end
+        if clear then pose = saved end
     end
     self.pose = pose
     self.steering = 0
