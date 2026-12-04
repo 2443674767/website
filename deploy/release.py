@@ -282,7 +282,7 @@ def stage(tmp, version):
     (tmp / "webmaster-inbox-enabled").touch()
     files = ["api", "content", "chat", "chat-web", "manifest.json", "blog-enabled",
              "blog-admin-enabled", "services-enabled", "world-enabled", "map-voice-enabled", "map-assistant-enabled", "world-ws-enabled",
-             "webmaster-inbox-enabled", "release-note.json", "requirement-history.sql", *configs, *scripts]
+             "account-maps-enabled", "webmaster-inbox-enabled", "release-note.json", "requirement-history.sql", *configs, *scripts]
     # Recheck reviewed files after compilation and before transferring the release.
     knowledge_release.archive(ROOT, knowledge_release.load_topics(), version, tmp / "knowledge-check.zip")
     if evidence.read_bytes() != (tmp / "knowledge-check.zip").read_bytes():
