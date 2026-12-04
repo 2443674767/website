@@ -108,6 +108,12 @@ PY_SOCKET
                 -H "Authorization: Bearer $token" "$world_url"
         fi
     fi
+    if python3 -c 'import json,sys; sys.exit(not any(a["path"] == "model-library/index.html" for a in json.load(open(sys.argv[1]))["assets"]))' "releases/$v/manifest.json"; then
+        curl -fsS --max-time 8 --resolve "zhangyuan.click:$port:127.0.0.1" -o "$response" "https://zhangyuan.click:$port/model-library/"
+        grep -Fq "releases/$v/" "$response"
+        curl -fsS --max-time 8 --resolve "zhangyuan.click:$port:127.0.0.1" -o "$response" "https://zhangyuan.click:$port/api/world/build-models"
+        python3 -c 'import json,sys; assert isinstance(json.load(open(sys.argv[1]))["models"], list)' "$response"
+    fi
     if [[ -f "releases/$v/blog-enabled" ]]; then
         curl -fsS --retry 6 --retry-all-errors --max-time 5 --resolve "zhangyuan.click:$port:127.0.0.1" -o "$response" "https://zhangyuan.click:$port/api/blog/posts"
         python3 -c 'import json,sys; assert isinstance(json.load(open(sys.argv[1]))["items"], list)' "$response"

@@ -83,6 +83,7 @@ export default ({ command }) => ({
             ...(process.env.CHAT_FRONTEND_PROXY_TARGET && {
                 '/chat/': { target: process.env.CHAT_FRONTEND_PROXY_TARGET, ws: true }
             }),
+            '/api/world/build-models': { target: process.env.WORLD_API_PROXY_TARGET || 'http://127.0.0.1:8080', changeOrigin: false },
             '/api/world': { target: process.env.WORLD_API_PROXY_TARGET || 'http://127.0.0.1:8080', changeOrigin: true },
             // Preserve the browser Host for the private AI controls' same-origin check.
             '/api/blog/admin/ai/': { target: process.env.BLOG_API_PROXY_TARGET || 'http://127.0.0.1:8081' },
@@ -93,7 +94,7 @@ export default ({ command }) => ({
     },
     build: {
         outDir: '../dist', emptyOutDir: true, copyPublicDir: false,
-        rollupOptions: { input: [resolve(projectRoot, 'src/index.html'), resolve(projectRoot, 'src/admin/index.html'), resolve(projectRoot, 'src/race/index.html'), resolve(projectRoot, 'src/games/index.html')] }
+        rollupOptions: { input: [resolve(projectRoot, 'src/index.html'), resolve(projectRoot, 'src/admin/index.html'), resolve(projectRoot, 'src/race/index.html'), resolve(projectRoot, 'src/games/index.html'), resolve(projectRoot, 'src/model-library/index.html')] }
     },
     plugins: [glsl(), runtimeAssets(), privateModels()]
 })

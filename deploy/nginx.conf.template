@@ -29,6 +29,11 @@ map "$request_method:$uri" $map_ai_key {
     "POST:/api/world/assistant" $binary_remote_addr;
     "POST:/api/world/arcade/advice" $binary_remote_addr;
 }
+map "$request_method:$uri" $model_upload_key {
+    default "";
+    "POST:/api/world/build-models" $binary_remote_addr;
+}
+limit_req_zone $model_upload_key zone=model_uploads:1m rate=12r/m;
 limit_req_zone $map_ai_key zone=map_ai:1m rate=12r/m;
 limit_req_zone $webmaster_submission_key zone=webmaster_submissions:1m rate=12r/m;
 limit_req_zone $blog_guest_submission_key zone=blog_guestbook:1m rate=6r/m;
@@ -70,6 +75,15 @@ server {
     gzip_types text/css application/javascript text/javascript application/json image/svg+xml;
     location = / {
         proxy_pass $store/website/releases/${SITE_VERSION}/index.html;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-cache" always;
+    }
+    location = /model-library {
+        absolute_redirect off;
+        return 308 /model-library/$is_args$args;
+    }
+    location = /model-library/ {
+        proxy_pass $store/website/releases/${SITE_VERSION}/model-library/index.html;
         proxy_hide_header Cache-Control;
         add_header Cache-Control "no-cache" always;
     }
@@ -118,6 +132,15 @@ server {
         add_header X-Content-Type-Options nosniff;
     }
     location /api/ {
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_pass $backend;
+    }
+    location ^~ /api/world/build-models {
+        # 8 MiB GLB plus the multipart form envelope.
+        client_max_body_size 9m;
+        limit_req zone=model_uploads burst=8 nodelay;
+        limit_req_status 429;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_pass $backend;
     }

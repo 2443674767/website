@@ -14,6 +14,7 @@ import MapVoice from './MapVoice.js'
 import MapChat from './MapChat.js'
 import MountainClub from './MountainClub.js'
 import MapOverview from './MapOverview.js'
+import MapBuildMode from '../../build/MapBuildMode.js'
 import { places } from './MapLayout.js'
 import '../../style/map-overview.css'
 import '../../style/map-chat.css'
@@ -106,6 +107,7 @@ export default class World
         this.setSections()
         this.mapOverview = new MapOverview(this, openMountainRace)
         this.mountainClub = new MountainClub(this)
+        this.buildMode = new MapBuildMode(this)
     }
 
     setReveal()
@@ -262,7 +264,7 @@ export default class World
             {
                 this.startingScreen.loadingLabel.visible = false
                 this.startingScreen.area.activate()
-                if(location.hash === '#requirements')
+                if(location.hash === '#requirements' || location.hash === '#build')
                 {
                     this.startingScreen.area.interact(false)
                     return

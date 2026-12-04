@@ -144,7 +144,7 @@
       "tcp_comm/internal/chat/requirements_test.go": "TestRequirementShelfAndApproval",
       "deploy/test_release_note.py": "test_public_note_is_keyed_by_release_and_plain_text_is_quoted"
     },
-    "reviewed": "a2add5367e5820484c073cc088dcb9280dca6bfa0e2fb0ac1fe15a8528ed1263"
+    "reviewed": "72971129357e57124e720f0fa4550fa534e24a054ab47131cd14378026195448"
   },
   "青湾环线": {
     "source": [
@@ -382,5 +382,22 @@
       "frontend/3d/test/room-social.browser.mjs": "seats can chat and start the next round together"
     },
     "reviewed": "24075dee4db50ecad932a97cc2fcb83aafeff6d1025486837e82ae5c17ffe70d"
+  },
+  "模型仓库与个人建造": {
+    "source": [
+      "server/build_models.go",
+      "frontend/3d/src/model-library/index.html",
+      "frontend/3d/src/build/model.js",
+      "frontend/3d/src/build/layout.js",
+      "server/build_model_glb.go",
+      "frontend/3d/src/build/colliders.js",
+      "frontend/3d/src/build/MapBuildMode.js",
+      "frontend/3d/src/model-library/library.js"
+    ],
+    "tests": {
+      "server/build_models_test.go": "TestBuildModelCatalogPrivacyAndPersistence",
+      "frontend/3d/test/map-build.test.js": "reload restores authored transforms and physical behavior after simulation, then deletion persists"
+    },
+    "reviewed": "c6ac92d50a2d645579a9ef9735cde9098013c739f2090601105e2631cccfda6c"
   }
 }

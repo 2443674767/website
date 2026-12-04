@@ -53,6 +53,9 @@ func importRelease(ctx context.Context, db *sql.DB, p profile, m manifest) error
 	)`); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, buildModelDDL); err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO personal_hub_releases (version, name, alias, handle, assets)
 		VALUES ($1, $2, $3, $4, $5::jsonb)
@@ -77,6 +80,10 @@ func mapRoom() string { return setting("WORLD_ROOM", "personal_hub:world:v1") }
 
 func routes(db *sql.DB, version string, models modelResolver, world *redis.Client) http.Handler {
 	mux := http.NewServeMux()
+	catalog := buildModelCatalog{db: db}
+	for _, route := range []string{"GET /api/world/build-models", "POST /api/world/build-models", "GET /api/world/build-models/{id}", "PATCH /api/world/build-models/{id}", "GET /api/world/build-models/{id}/file"} {
+		mux.Handle(route, catalog)
+	}
 	ranks := newArcadeRanks(db)
 	arcade := &arcadeService{rooms: make(map[string]*arcadeRoom), ranks: ranks}
 	mux.HandleFunc("GET /api/world/arcade/ranks", ranks.handler)
