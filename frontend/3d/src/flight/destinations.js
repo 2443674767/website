@@ -1,6 +1,5 @@
 import { Vector3 } from 'three'
 import { places } from '../javascript/World/MapLayout.js'
-import { mapChatURL } from '../javascript/World/MapNickname.js'
 
 const directions = ['前方', '右前方', '右方', '右后方', '后方', '左后方', '左方', '左前方']
 const entryRadius = 8
@@ -40,14 +39,7 @@ export function flightRoute(destinations, position, heading, selected) {
         nearby: closest <= entryRadius ** 2 ? nearest : null}
 }
 
-export function flightDestinationURL(id, nickname) {
-    if(id === 'arcade') return '/games/'
-    if(id === 'mountain') return '/?map=default&mountain=1'
-    if(id === 'chat') return mapChatURL(nickname)
-    return '/?map=default&landmark=' + encodeURIComponent(id)
-}
-
-export function createDestinationNavigation(root, destinations, motion, getNickname, clearFlightInput) {
+export function createDestinationNavigation(root, destinations, motion, openVisit, clearFlightInput) {
     const nav = root.querySelector('.flight-navigation')
     nav.hidden = !destinations.length
     const choose = nav.querySelector('[data-choose]')
@@ -75,6 +67,12 @@ export function createDestinationNavigation(root, destinations, motion, getNickn
         }
     }
 
+    function select(id) {
+        selected = id
+        for(const option of list.children) option.setAttribute('aria-pressed', String(option.dataset.destination === id))
+        display()
+    }
+
     for(const {id, label} of [{id:'', label:'最近的岛'}, ...destinations]) {
         const option = document.createElement('button')
         option.type = 'button'
@@ -82,12 +80,9 @@ export function createDestinationNavigation(root, destinations, motion, getNickn
         option.textContent = label
         option.setAttribute('aria-pressed', String(id === selected))
         option.onclick = () => {
-            list.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false')
-            selected = id
-            option.setAttribute('aria-pressed', 'true')
+            select(id)
             dialog.close()
             root.focus({preventScroll:true})
-            display()
         }
         list.append(option)
     }
@@ -99,8 +94,8 @@ export function createDestinationNavigation(root, destinations, motion, getNickn
     dialog.querySelector('[data-close]').onclick = () => dialog.close()
     enter.onclick = () => {
         const nearby = flightRoute(destinations, motion.position, motion.heading, selected)?.nearby
-        if(nearby && nearby.id === offered) location.assign(flightDestinationURL(nearby.id, getNickname()))
+        if(nearby && nearby.id === offered) openVisit(nearby)
         else display()
     }
-    return display
+    return {display, select}
 }

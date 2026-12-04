@@ -86,6 +86,18 @@ func TestPersonalWorldPresenceAndRevocation(t *testing.T) {
 		}
 		return w
 	}
+	flightQuery := "?map_id=" + skyFlightWorldID
+	call("PUT", "player"+flightQuery, "{}", 5, nil, 200)
+	flightLobby := call("POST", "mountain"+flightQuery, `{"action":"open"}`, 5, nil, 200)
+	var flightRace struct{ Room struct{ ID string } }
+	if err := json.Unmarshal(flightLobby.Body.Bytes(), &flightRace); err != nil || flightRace.Room.ID == "" {
+		t.Fatalf("flight mountain lobby missing: %s", flightLobby.Body.String())
+	}
+	call("PUT", "player", "{}", 5, nil, 200)
+	call("POST", "mountain", fmt.Sprintf(`{"action":"state","room":%q}`, flightRace.Room.ID), 5, nil, 404)
+	call("DELETE", "player", "", 5, nil, 204)
+	call("DELETE", "player"+flightQuery, "", 5, nil, 204)
+	call("POST", "mountain?map_id="+otherMapID, `{"action":"open"}`, 4, nil, 403)
 	query := "?map_id=" + mapID
 	call("PUT", "player"+query, "{}", 1, nil, 404)
 	call("PUT", "player", "{}", 2, nil, 200)

@@ -20,12 +20,15 @@
   },
   "云脊越野赛": {
     "source": [
-      "server/mountain.go"
+      "server/mountain.go",
+      "frontend/3d/src/race/flightMountain.js",
+      "frontend/3d/src/race/mountain.js"
     ],
     "tests": {
-      "server/mountain_test.go": "TestMountainJumpsAndDeadline"
+      "server/mountain_test.go": "TestMountainJumpsAndDeadline",
+      "frontend/3d/src/flight/activities.browser.mjs": "two pilots invite, join, drive the mountain course and return to their flight"
     },
-    "reviewed": "9d3d55da06f4380f585eb413e26b3d384e45c42c152fee8ebf0fdccc469ca66c"
+    "reviewed": "98bc1c574c995ffed2a3e0180d3549c77817879c0636ab064ba20c87384db428"
   },
   "保龄球和彩蛋": {
     "source": [
@@ -68,7 +71,7 @@
       "server/map_visit_test.go": "TestMapVisitOwnerLeaseAndPrivateFallback",
       "server/world_personal_test.go": "TestPersonalWorldPresenceAndRevocation"
     },
-    "reviewed": "91c1e327f61866d8e2bdb86365fe3ad205441e25cdbce787dda6b0b837cbc59b"
+    "reviewed": "2a2383b45ce9260f706e2aa2c95542402ef5658d62ceb0396ad537bc5f772894"
   },
   "地图聊天与小助理": {
     "source": [
@@ -153,7 +156,7 @@
       "tcp_comm/internal/chat/requirements_test.go": "TestRequirementShelfAndApproval",
       "deploy/test_release_note.py": "test_public_note_is_keyed_by_release_and_plain_text_is_quoted"
     },
-    "reviewed": "0b29102b4bbc55ba1099ec2178f5ee85490d58bffe3525c3cdef548719fb5a75"
+    "reviewed": "385f0dba749733c054dc76d523b44244baef8cd964dbbe0fd4e147f68bbf17e7"
   },
   "青湾环线": {
     "source": [
@@ -191,8 +194,15 @@
       "frontend/3d/src/flight/motion.js",
       "frontend/3d/resources/sky-islands/build.py",
       "frontend/3d/src/flight/destinations.js",
+      "frontend/3d/src/flight/islandVisit.js",
+      "frontend/3d/src/flight/activities.js",
+      "frontend/3d/src/flight/reading.js",
       "frontend/3d/src/flight/controls.js",
-      "frontend/3d/src/javascript/World/LandmarkArrival.js"
+      "frontend/3d/src/javascript/World/LandmarkArrival.js",
+      "frontend/3d/src/flight/islandStream.js",
+      "frontend/3d/src/flight/bowling.js",
+      "frontend/3d/src/flight/wigs.js",
+      "frontend/3d/src/flight/readingProjects.js"
     ],
     "tests": {
       "frontend/3d/test/section-stream.test.js": "prefetch begins near the section and its barrier stays in place until mounting is complete",
@@ -201,9 +211,12 @@
       "frontend/3d/test/flight-islands.test.js": "every driving landmark has a distinct modeled island and a reachable flight entrance",
       "frontend/3d/src/flight/destinations.test.js": "navigation follows the exported portal world positions and measures full 3D approach distance",
       "frontend/3d/test/map-build.browser.mjs": "a flight arrival loads the real bowling lane and replaces the saved parking spot",
-      "frontend/3d/test/landmark-arrival.test.js": "a moved bowling entrance waits for every barrier its chassis overlaps before parking"
+      "frontend/3d/test/landmark-arrival.test.js": "a moved bowling entrance waits for every barrier its chassis overlaps before parking",
+      "frontend/3d/test/flight-stream.test.js": "signed island chunks reconstruct the complete author model and the gate needs only two nearby chunks",
+      "frontend/3d/src/flight/activities.browser.mjs": "island visitors play bowling, wear a wig, and enter the lemon code with touch and keyboard",
+      "frontend/3d/src/flight/reading.browser.mjs": "island reading uses the public catalogs, visitor actions, original boards and contact targets"
     },
-    "reviewed": "0d2c6d943c1ee7503c162ba0f4ecda79763301c6b1507f703a99762f94060072"
+    "reviewed": "ea989b807a0c182d9850e026bf2cfd6488229e24445fb167dabc11e5326ebe6e"
   },
   "小游戏厅": {
     "source": [
@@ -404,7 +417,7 @@
       "frontend/3d/src/games/puzzle-progress.test.js": "advice shares only visible cell types",
       "frontend/3d/test/room-social.browser.mjs": "seats can chat and start the next round together"
     },
-    "reviewed": "24075dee4db50ecad932a97cc2fcb83aafeff6d1025486837e82ae5c17ffe70d"
+    "reviewed": "dca19b780d08efb8dd75966d4a38b4d3aa883de102c69a7d1a34318d3bc1791c"
   },
   "模型仓库与个人建造": {
     "source": [
@@ -439,6 +452,6 @@
       "server/default_map_test.go": "TestDefaultMapCopiesPublicSnapshotAndKeepsModelAccess",
       "frontend/3d/test/native-scenery.test.js": "a streamed compound model applies the saved position"
     },
-    "reviewed": "182f07f17d5ce315d1c385fde7194535c3afd6f57f81e76ca65f236a5adef014"
+    "reviewed": "ebfeac3b3f60abef0c72334f14d8f21fefd80c0b10a265d1c1b98e41f47b05c9"
   }
 }

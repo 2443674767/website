@@ -3,14 +3,14 @@ import {
     requirementChatURL, requirementRefreshMs, requirementStates, groupRequirements
 } from '../../blogClient.js'
 
-function chatLink(text, id, style)
+function chatLink(text, href, style)
 {
     const link = node('a', style, text)
-    link.href = requirementChatURL(id)
+    link.href = href
     return link
 }
 
-function entryRow(entry, expanded)
+function entryRow(entry, expanded, chatURL)
 {
     const row = node('article', 'requirement-entry')
     row.dataset.id = entry.id
@@ -23,7 +23,7 @@ function entryRow(entry, expanded)
         meta.append(status)
     }
     const heading = node('h5')
-    const title = chatLink(entry.title, entry.id, 'requirement-chat-link')
+    const title = chatLink(entry.title, chatURL(entry.id), 'requirement-chat-link')
     title.setAttribute('aria-label', entry.title + '，继续沟通')
     title.append(node('span', 'requirement-continue', '继续沟通 ↗'))
     heading.append(title)
@@ -45,14 +45,14 @@ function entryRow(entry, expanded)
     return row
 }
 
-export function createRequirementLedger(content, preferred, onPage)
+export function createRequirementLedger(content, preferred, onPage, chatURL = requirementChatURL)
 {
     const ledger = node('section', 'requirement-ledger')
     ledger.setAttribute('aria-labelledby', 'requirement-ledger-title')
     const header = node('header', 'requirement-ledger-header')
     const heading = node('h3', '', '需求与版本')
     heading.id = 'requirement-ledger-title'
-    header.append(heading, chatLink('＋ 提需求', null, 'requirement-submit'))
+    header.append(heading, chatLink('＋ 提需求', chatURL(), 'requirement-submit'))
 
     const filters = node('div', 'requirement-filters')
     filters.setAttribute('role', 'group')
@@ -138,7 +138,7 @@ export function createRequirementLedger(content, preferred, onPage)
                 const label = node('h4', '', group.label)
                 bar.append(label)
                 if(group.items[0].state === 'finished') bar.append(node('span', '', '已实现'))
-                section.append(bar, ...group.items.map(item => entryRow(item, expanded.has(String(item.id)))))
+                section.append(bar, ...group.items.map(item => entryRow(item, expanded.has(String(item.id)), chatURL)))
                 return section
             }))
             records.scrollTop = scroll
@@ -147,7 +147,7 @@ export function createRequirementLedger(content, preferred, onPage)
         }
         newer.hidden = !catalog.history.length
         older.hidden = !catalog.page.next
-        onPage(catalog)
+        onPage?.(catalog)
         message.textContent = items.length ? '' : (catalog.filters.version || catalog.filters.state ? '没有符合条件的需求。' : '书架上还没有公开需求。')
     }
 

@@ -6,6 +6,8 @@ import { runRequirementApproval } from './requirementAdmin.js'
 
 const props = defineProps({ user: Object, request: Function, assistantName: String, mode: String, entry: {type:String, default:null} })
 const emit = defineEmits(['session-changed'])
+const flight = parent !== window && location.pathname === '/chat/flight/'
+function openShelf() { parent.postMessage('flight-requirements', location.origin) }
 const base = '/api/webmaster/ai/conversations'
 const headers = { 'X-Expected-Session': props.user.id }
 const lifetime = new AbortController()
@@ -157,7 +159,7 @@ async function send() {
 <template>
   <div class="ai-dialogue">
     <div class="dialogue-scroll">
-      <p v-if="development" class="intro">在这里讨论网站改进。发送「/chatdev 需求描述」或「提交需求 公开摘要」，即可把这段文字放上需求书架并获得编号。只发送「提交需求」会公开当前窗口最近一条需求描述的原文。<a href="/#requirements" target="_blank" rel="noopener">查看需求书架</a></p>
+      <p v-if="development" class="intro">在这里讨论网站改进。发送「/chatdev 需求描述」或「提交需求 公开摘要」，即可把这段文字放上需求书架并获得编号。只发送「提交需求」会公开当前窗口最近一条需求描述的原文。<button v-if="flight" type="button" class="text-button" @click="openShelf">查看需求书架</button><a v-else href="/#requirements" target="_blank" rel="noopener">查看需求书架</a></p>
       <p v-else class="intro">和小助理聊日常话题或问问地图玩法。</p>
       <details v-if="development" class="commands"><summary>查询进度与站长操作</summary>
         <p>发送「需求清单」查看最近公开的需求，{{ entry ? '「查询进度 #' + entry + '」查看本条需求的进度。单发「查询进度」也会查询这个编号。' : '「查询进度」查看自己的需求，或用「查询进度 #编号」查询指定需求。' }}<a href="/admin/" target="_blank" rel="noopener">站长登录</a>后可发送「开始开发 #编号」。</p>

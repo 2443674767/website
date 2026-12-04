@@ -3,8 +3,9 @@ document.querySelector('[data-garage]').onclick=openGarage
 const embedded = window.parent !== window
 const rc = new URLSearchParams(location.search).get('mode') === 'rc'
 if (embedded) {
-    document.querySelector('[data-return]').textContent = '← 返回驾驶'
-    document.querySelector('[data-chooser]').hidden = false
+    const flight = new URLSearchParams(location.search).get('embed') === 'flight'
+    document.querySelector('[data-return]').textContent = flight ? '← 返回飞行' : '← 返回驾驶'
+    document.querySelector('[data-chooser]').hidden = flight
     function returnToMap() { parent.postMessage('return-to-world', location.origin) }
     document.querySelector('[data-return]').onclick = event => {
         event.preventDefault()
@@ -17,7 +18,12 @@ if (embedded) {
     // switching games or starting another multiplayer room inside the frame.
     document.addEventListener('click', event => {
         const link = event.target.closest('[data-mode], #again')
-        if (link) { event.preventDefault(); location.replace(link.href) }
+        if (link) {
+            event.preventDefault()
+            const next = new URL(link.href)
+            if(flight) next.searchParams.set('embed','flight')
+            location.replace(next)
+        }
     })
 }
 async function loadGame() {

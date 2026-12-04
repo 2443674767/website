@@ -166,7 +166,7 @@ func (world worldHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch {
-		case isDirectory, query.Has("trail_room"), r.URL.Path == "/api/world/mountain", r.URL.Path == "/api/world/assistant":
+		case isDirectory, r.URL.Path == "/api/world/assistant", mapID != skyFlightWorldID && (query.Has("trail_room") || r.URL.Path == "/api/world/mountain"):
 			http.Error(w, "此功能仅在默认地图开放", http.StatusForbidden)
 			return
 		}

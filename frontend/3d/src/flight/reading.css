@@ -1,0 +1,87 @@
+.flight-reading {
+    --ui-label:#193747; --ui-secondary:#475e6a; --ui-blue:#126258; --ui-blue-tint:#d9eee7;
+    --ui-border:#c2d2d0; --ui-panel:#fffef8; --ui-inset:#e6eeea;
+    min-width:0; color:#193747; background:#f7f7ef; border-radius:12px;
+    padding:clamp(10px,2.2vw,22px); font:normal 1rem/1.55 var(--ui-font,system-ui,sans-serif);
+    text-align:left; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text;
+}
+.flight-reading [hidden] { display:none !important; }
+.flight-reading *, .flight-reading *::before, .flight-reading *::after { box-sizing:border-box; }
+.flight-reading button, .flight-reading input, .flight-reading select, .flight-reading textarea { font:inherit; }
+.flight-reading button, .flight-board-tools a { cursor:pointer; }
+.flight-reading :focus-visible { outline:3px solid #1b8270; outline-offset:2px; }
+.flight-reading :is(.flight-book,.flight-ledger) {
+    display:block; position:static; inset:auto; width:auto; height:auto; padding:0; margin:0;
+    overflow:visible; color:inherit; background:transparent;
+}
+.flight-reading .blog-header, .flight-reading .book-rail, .flight-reading .requirement-ledger {
+    box-shadow:none; backdrop-filter:none;
+}
+.flight-reading .blog-header { display:block; border:0; background:transparent; padding:0; width:auto; }
+.flight-reading .blog-header h2 { display:none; }
+.flight-reading .blog-nav, .flight-project-tabs {
+    display:flex; flex-wrap:wrap; width:fit-content; max-width:100%; margin:0 0 12px; padding:3px;
+    gap:3px; border-radius:11px; background:#e1eae4;
+}
+.flight-reading .blog-nav button, .flight-project-tabs button { min-height:38px; padding:5px 12px; }
+.flight-reading .blog-content {
+    display:grid; grid-template-columns:minmax(145px, .7fr) minmax(0,2fr); grid-template-rows:auto auto;
+    align-items:start; width:100%; height:auto; gap:12px; padding:0;
+}
+.flight-reading .book-rail { display:block; position:static; width:auto; max-height:none; padding:10px 12px; border-radius:12px; background:#fffef9; }
+.flight-reading .book-index { grid-row:span 2; }
+.flight-reading .rail-header { padding:0 0 6px; }
+.flight-reading .book-index .rail-scroll { max-height:35dvh; }
+.flight-reading .book-margin { grid-column:2; }
+.flight-reading .rail-tab, .flight-reading .rail-close, .flight-reading .rail-backdrop { display:none !important; }
+.flight-reading .magic-stage { min-width:0; background:#fffef9; border:1px solid #bdcecb; border-radius:12px; }
+.flight-reading .magic-pages {
+    display:block; position:static; width:100%; height:auto; transform:none; padding:14px clamp(12px,2vw,24px);
+    visibility:visible; animation:none;
+}
+.flight-reading .magic-page { display:block; padding:0; text-align:left; overflow:visible; }
+.flight-reading .magic-page-title h3 { margin:4px 0; font-size:clamp(20px,2.7vw,30px); }
+.flight-reading .magic-page-title p { margin:0; }
+.flight-reading .magic-page-copy { margin-top:12px; font-size:1rem; line-height:1.7; }
+.flight-reading .magic-page-copy p, .flight-reading .notice-paper h4, .flight-reading .notice-motto { margin:0; }
+.flight-reading .requirement-ledger, .flight-reading .requirement-records { max-height:none; overflow:visible; }
+.flight-reading .requirement-ledger { background:#fffef9; border:1px solid #c2d2d0; border-radius:14px; overflow:hidden; }
+.flight-reading .requirement-records { background:#e9efea; }
+.flight-reading .requirement-submit { color:#fff; }
+.flight-reading .blog-discussion-bar { margin-bottom:3px; }
+.flight-contact-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr)); gap:8px; }
+.flight-contact {
+    display:grid; align-content:center; gap:3px; min-height:76px; padding:12px 15px; border-radius:12px;
+    border:1px solid #bdcecb; background:#fffef9; color:#164f48; text-decoration:none;
+}
+.flight-contact span { font-size:.86rem; color:#496169; }
+.flight-contact:hover strong { text-decoration:underline; }
+.flight-wechat, .flight-board-tools, .flight-board-slides {
+    display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+}
+.flight-wechat { margin-top:15px; align-items:flex-end; }
+.flight-wechat label { display:grid; gap:4px; font-weight:650; }
+.flight-wechat input { min-width:0; max-width:100%; padding:7px 10px; border:1px solid #bdcecb; border-radius:7px; background:#fffef9; color:inherit; }
+.flight-wechat button, .flight-board-tools :is(button,a), .flight-project-tabs button, .flight-board-slides button, .flight-reading-status button {
+    border:1px solid #bdcecb; border-radius:8px; padding:6px 12px; min-height:38px; color:#17544d;
+    background:#fffef9; text-decoration:none; font-size:.92rem;
+}
+.flight-project-tabs button { border-color:transparent; background:transparent; }
+.flight-project-tabs button[aria-pressed='true'], .flight-board-slides button[aria-pressed='true'] { background:#174b45; color:#fff; }
+.flight-board-tools { margin:12px 0; }
+.flight-board-viewport {
+    max-height:52dvh; width:100%; overflow:auto; overscroll-behavior:contain; background:#e1e6e1; border-radius:9px;
+}
+.flight-board-viewport img { display:block; width:100%; height:auto; margin:0 auto; }
+.flight-native-image img { width:auto; max-width:none; }
+.flight-lab-map { height:clamp(190px,45dvh,540px); width:100%; background:#20282f; border-radius:9px; overflow:hidden; }
+.flight-lab-map:fullscreen { height:100%; }
+.flight-lab-map canvas { display:block; width:100%; height:100%; touch-action:none; }
+.flight-reading-status { color:#435b64; margin:8px 0; }
+.flight-reading-status:empty { display:none; }
+@media(max-width:650px) {
+    .flight-reading .blog-content { grid-template-columns:minmax(0,1fr); }
+    .flight-reading .book-index, .flight-reading .book-margin { grid-column:1; grid-row:auto; }
+    .flight-reading .book-index .rail-scroll { max-height:8rem; }
+    .flight-reading .blog-nav button, .flight-project-tabs button { font-size:.88rem; }
+}

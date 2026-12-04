@@ -1,9 +1,11 @@
 import { createDestinationNavigation } from './destinations.js'
 
+import { createIslandVisit } from './islandVisit.js'
+
 const flightKeys = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyR'])
 const bearings = ['北', '东北', '东', '东南', '南', '西南', '西', '西北']
 
-export function createFlightControls({map, reset, destinations, motion, getNickname}) {
+export function createFlightControls({map, reset, destinations, motion, getNickname, getRoom, aircraft}) {
     const root = document.createElement('section')
     root.className = 'flight-hud'
     root.tabIndex = -1
@@ -103,9 +105,21 @@ export function createFlightControls({map, reset, destinations, motion, getNickn
         helpButton.setAttribute('aria-expanded', 'false')
     }
     root.querySelector('[data-home]').onclick = () => { location.href = '/' }
-    const displayRoute = createDestinationNavigation(root, destinations, motion, getNickname, clear)
+    const visit = createIslandVisit(root, {
+        reset, destinations, motion, aircraft,
+        get room() { return getRoom?.() },
+        get nickname() { return getNickname?.() },
+        navigate(id) { navigation.select(id) }
+    })
+    const navigation = createDestinationNavigation(root, destinations, motion, destination => {
+        clear()
+        motion.velocity.set(0,0,0)
+        motion.yawSpeed = 0
+        visit.open(destination)
+    }, clear)
     document.body.append(root)
     return {
+        isVisiting: () => visit.dialog.open,
         voiceHost: root.querySelector('.flight-voice'),
         read() {
             const clamp = value => Math.min(1, Math.max(-1, value))
@@ -117,13 +131,13 @@ export function createFlightControls({map, reset, destinations, motion, getNickn
             return vector
         },
         display() {
-            displayRoute()
+            navigation.display()
             const degrees = (Math.round(-motion.heading * 180 / Math.PI) % 360 + 360) % 360
             compass.style.setProperty('--heading', `${-degrees}deg`)
             bearing.textContent = `${bearings[Math.round(degrees / 45) % 8]} · ${String(degrees).padStart(3, '0')}°`
             altitude.textContent = String(Math.round(motion.position.y))
             speed.textContent = motion.velocity.length().toFixed(1)
         },
-        dispose() { signal.abort(); root.remove() }
+        dispose() { visit.dispose(); signal.abort(); root.remove() }
     }
 }

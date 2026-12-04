@@ -49,6 +49,29 @@ function preview(id) {
 
 const multiplayer = ['connect4', 'reversi', 'dice', ...Object.keys(partyGames)]
 const app = document.querySelector('#app')
+const inFlight = parent !== window && new URLSearchParams(location.search).get('embed') === 'flight'
+if(inFlight) {
+    const header = document.querySelector('.mast')
+    header.querySelector('.brand').removeAttribute('href')
+    const back = header.querySelector('.map-link')
+    back.href = '#'
+    back.textContent = '返回飞行'
+    back.onclick = event => {
+        event.preventDefault()
+        parent.postMessage('return-to-world', location.origin)
+    }
+    window.addEventListener('keydown', event => {
+        if(event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]'))
+            parent.postMessage('return-to-world', location.origin)
+    })
+    app.addEventListener('click', event => {
+        const link = event.target.closest('a[href^="#"]')
+        if(!link) return
+        event.preventDefault()
+        history.replaceState(null, '', link.href)
+        render()
+    })
+}
 let cleanup = () => {}
 
 function cards(ids) {
@@ -133,7 +156,8 @@ function showLobby() {
             const url = new URL(location.href)
             url.searchParams.set('room', room)
             url.hash = result.game
-            history.pushState(null, '', url)
+            if(inFlight) history.replaceState(null, '', url)
+            else history.pushState(null, '', url)
             render(room)
         } catch (error) {
             if (!controller.signal.aborted) message.textContent = error instanceof TypeError || error.name === 'TimeoutError'

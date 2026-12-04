@@ -363,7 +363,7 @@ test('home and refresh wait for a visitor choice, load only that world, then off
         await island.click()
         const fly = page.getByRole('button',{name:'开始飞行',exact:true})
         await fly.waitFor()
-        assert.deepEqual([...new Set(downloads)].sort(),['skyDrone','skyIslands'])
+        assert.deepEqual([...new Set(downloads)].sort(),['skyChunkIntro','skyChunkLaunchCay','skyDrone','skyFlightOverview'])
         assert.equal(await page.evaluate(()=>Boolean(window.application)),false)
         await fly.click()
         await page.waitForFunction(()=>document.body.classList.contains('flying-world'))

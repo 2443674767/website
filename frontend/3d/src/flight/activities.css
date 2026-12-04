@@ -1,0 +1,31 @@
+.island-activity {
+    width: min(100%, 660px); box-sizing: border-box; margin: auto; padding: clamp(13px, 3vw, 26px);
+    color: #234642; font-family: var(--ui-font,system-ui,sans-serif); background: #f6f3e9;
+    border-radius: 15px; text-align: start;
+}
+.island-activity h3 { margin: 0 0 14px; font-size:clamp(19px,3vw,26px); line-height:1.2; font-weight:700; }
+.island-activity p { margin: 14px 0 0; font-size:14px; line-height:1.5; }
+.island-game-heading,.island-game-actions,.island-aim { display:flex; align-items:center; gap:10px; }
+.island-game-heading { justify-content:space-between; margin-bottom:12px; }
+.island-game-heading h3 { margin:0; }
+.island-game-heading span { color:#47645e; font-size:13px; }
+.island-game-heading b { font-size:20px; }
+.island-activity button { min-height:44px; padding:8px 18px; border:1px solid #9baea2; border-radius:9px; background:#e6eade; color:#204840; cursor:pointer; font:inherit; }
+.island-game-actions button:first-child,.lemon-pad button:active { color:#fffbe8; background:#276054; }
+.island-activity button:disabled { opacity:.55; cursor:default; }
+.island-activity canvas { position:static; display:block; width:100%; height:auto; border:0; border-radius:9px; }
+.island-activity .wig-mirror { aspect-ratio:2; background: radial-gradient(ellipse at center,#fff9d8,#b1d9d4 78%); }
+.island-activity .bowling-lane { aspect-ratio: 32 / 19; }
+.island-aim { margin:12px 0; font-size:14px; }
+.island-aim input { flex:1; min-width:70px; height:44px; accent-color:#276054; }
+[data-wig-name] { padding:0 0 12px; }
+.lemon-screen { isolation:isolate; position:relative; overflow:hidden; touch-action:none; padding:clamp(18px,6vw,45px) 10px; text-align:center; color:#fffae8; border-radius:12px; background:linear-gradient(155deg,#203e44,#347368); }
+.lemon-sequence,.lemon-pad { display:flex; flex-wrap:wrap; justify-content:center; gap:5px; }
+.lemon-sequence span { display:grid; place-items:center; width:clamp(18px,5vw,37px); height:34px; border-bottom:2px solid #a7cabb; font:bold 17px/1 system-ui; }
+.lemon-sequence [data-active] { color:#fbd961; border-color:currentColor; }
+.lemon-pad { margin-top:14px; }
+.lemon-pad button { min-width:44px; padding:8px 9px; }
+.lemon-shower { position:absolute; inset:0; z-index:-1; pointer-events:none; }
+.lemon-shower i { position:absolute; top:-30px; width:22px; height:16px; border-radius:65% 20%; background:#f6d549; box-shadow:inset -3px -2px #d3a737; animation:island-lemon-rain 1.6s ease-in both; }
+@keyframes island-lemon-rain { to { top:105%; transform:rotate(230deg); } }
+@media(prefers-reduced-motion:reduce) { .lemon-shower i { animation:none; top:72%; } }

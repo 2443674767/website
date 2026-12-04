@@ -19,7 +19,8 @@ main.innerHTML=`
 <div class="rc-touch"><div><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div><div><button data-key="ArrowDown">刹车</button><button data-key="ArrowUp">油门</button><button id="rescue">救援</button></div></div>`
 const $=selector=>main.querySelector(selector)
 const keys=new Set(), invited=new Map()
-let club,packet,scene,room='',closed=false,queue=Promise.resolve()
+let club,packet,scene,room='',closed=false,queue=Promise.resolve(),stopInvites
+const flight=parent!==window && new URLSearchParams(location.search).get('embed')==='flight'
 let link,received=0,nextDrive=0,nextUI=0,last=0,previousX=false
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 async function setup(){
@@ -29,29 +30,46 @@ async function setup(){
         const enter=document.createElement('a');enter.href='/?mountain=1';enter.textContent='进入地图发车区';$('#notice').replaceChildren(enter);return
     }
     try{
-        // The shortcut is also available before the visitor has clicked the world's start pad.
-        const until=performance.now()+60000
-        while(!closed && !parent.application?.world?.sharedCars?.profile){
-            const world=parent.application?.world
-            if(!world?.sharedCars && world?.startingScreen?.area.active)world.startingScreen.area.interact()
-            if(performance.now()>until)throw Error('地图频道连接超时，请重试')
-            await delay(150)
+        if(flight) {
+            const race=window.frameElement?.flightRace
+            if(!race?.ready)throw Error('正在连接飞行频道，请稍后重试')
+            const {flightMountainClub}=await import('./flightMountain.js')
+            club=flightMountainClub(race)
+            $('#guide').textContent='邀请同一飞行场的好友进入山地越野岛，在发车区接受邀请后一起冲向山顶。'
+        } else {
+            // The shortcut is also available before the visitor has clicked the world's start pad.
+            const until=performance.now()+60000
+            while(!closed && !parent.application?.world?.sharedCars?.profile){
+                const world=parent.application?.world
+                if(!world?.sharedCars && world?.startingScreen?.area.active)world.startingScreen.area.interact()
+                if(performance.now()>until)throw Error('地图频道连接超时，请重试')
+                await delay(150)
+            }
+            if(closed)return
+            club=parent.application.world.mountainClub
         }
-        if(closed)return
-        club=parent.application.world.mountainClub
         const data=club.ticket || await club.request('open')
         club.ticket=null;room=data.room.ID
         if(closed){await club.request('leave',{room},true);return}
         scene=await club.createScene($('canvas'),data.route,data.gaps)
         if(closed){scene.dispose();return}
-        update(data)
-        link=new TrailLink(club.cars,room,frame=>{
-            update(frame)
-            if(frame.notice)$('#notice').textContent=frame.notice
-        },message=>{if(message || $('#notice').textContent.startsWith('比赛连接中断'))$('#notice').textContent=message})
+        connectRace(data)
+        if(flight) {
+            const {watchRaceInvites}=await import('./flightMountain.js')
+            stopInvites=watchRaceInvites($('#lobby'),club,()=>club.waitingAlone,connectRace)
+        }
         $('#notice').textContent=''
         requestAnimationFrame(frame)
     }catch(e){$('#phase').textContent='发车区暂不可用';$('#notice').textContent=e.message;$('#retry').hidden=false}
+}
+function connectRace(data){
+    link?.stop()
+    room=data.room.ID;packet=null;invited.clear()
+    update(data)
+    link=new TrailLink(club.cars,room,frame=>{
+        update(frame)
+        if(frame.notice)$('#notice').textContent=frame.notice
+    },message=>{if(message || $('#notice').textContent.startsWith('比赛连接中断'))$('#notice').textContent=message})
 }
 $('#retry').onclick=setup
 function update(data){
@@ -213,7 +231,7 @@ function frame(t){
     requestAnimationFrame(frame)
 }
 window.addEventListener('pagehide',()=>{
-    closed=true;link?.stop();scene?.dispose()
+    closed=true;stopInvites?.();link?.stop();scene?.dispose()
     if(club){club.waitingAlone=false;club.engine=null}
     if(club && room)club.request('leave',{room},true).catch(()=>{})
 })

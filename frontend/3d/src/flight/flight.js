@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
-import { Octree } from 'three/addons/math/Octree.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { createChunkLoader, createIslandStream, disposeObjects } from './islandStream.js'
 import groups from '../javascript/resourceGroups.js'
 import createModelResolver from '../javascript/modelUrls.js'
 import { createFlightRoom } from './flight-room.js'
@@ -12,27 +12,28 @@ import { createSky } from './sky.js'
 import { flightStartingScreen } from './startingScreen.js'
 import './flight.css'
 
-async function loadAircraftAndIslands(onProgress) {
+async function loadOverviewAndAircraft(resolve, loader, onProgress) {
     const names = groups.flight.map(asset => asset.name)
-    const resolver = createModelResolver(__MODEL_RELEASE_VERSION__, fetch, import.meta.env.DEV || location.hostname === 'www.zhangyuan.click')
-    const urls = await resolver(names)
-    const draco = new DRACOLoader().setDecoderPath('/draco/gltf/').setWorkerLimit(2)
-    const loader = new GLTFLoader().setDRACOLoader(draco)
-    const progress = [0, 0]
-    const report = () => onProgress(.05 + progress[0] * .61 + progress[1] * .17)
-    try {
-        report()
-        return await Promise.all(names.map(async (name, index) => {
-            const gltf = await loader.loadAsync(urls[name], event => {
-                if(!event.lengthComputable || event.total <= 0) return
-                progress[index] = Math.min(.96, event.loaded / event.total)
-                report()
-            })
-            progress[index] = 1
+    const urls = await resolve(names)
+    const progress = names.map(() => 0)
+    const report = () => onProgress(.05 + (progress[0] + progress[1]) * .24)
+    report()
+    const assets = await Promise.allSettled(names.map(async (name, i) => {
+        const gltf = await loader.loadAsync(urls[name], event => {
+            if(!event.lengthComputable || !event.total) return
+            progress[i] = Math.min(.96, event.loaded / event.total)
             report()
-            return gltf.scene
-        }))
-    } finally { draco.dispose() }
+        })
+        progress[i] = 1
+        report()
+        return gltf.scene
+    }))
+    const failure = assets.find(asset => asset.status === 'rejected')
+    if(failure) {
+        for(const asset of assets) if(asset.status === 'fulfilled') disposeObjects(asset.value)
+        throw failure.reason
+    }
+    return assets.map(asset => asset.value)
 }
 
 export async function loadFlight({ canvas, map, onProgress = () => {}, onLoadingScreen = () => {} }) {
@@ -40,26 +41,35 @@ export async function loadFlight({ canvas, map, onProgress = () => {}, onLoading
     renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer:coarse)').matches ? 1.5 : 1.8))
     const gate = flightStartingScreen(renderer)
     onLoadingScreen()
-    let models
+    const resolver = createModelResolver(__MODEL_RELEASE_VERSION__, fetch, import.meta.env.DEV || location.hostname === 'www.zhangyuan.click')
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    const scene = new T.Scene()
+    let template, obstacles, motion, destinations
     try {
-        models = await loadAircraftAndIslands(value => {
+        const [islands, drone] = await loadOverviewAndAircraft(resolver, loader, value => {
             gate.progress(value)
             onProgress(value)
         })
-    } catch (error) {
+        template = drone
+        scene.add(islands)
+        destinations = flightDestinations(islands)
+        const spawn = islands.getObjectByName('Spawn_Player').getWorldPosition(new T.Vector3())
+        motion = new FlightMotion(spawn)
+        const saved = map.account && map.visit?.mapId === map.id && map.visit.position
+        if(Array.isArray(saved) && saved.length === 3 && saved.every(Number.isFinite)) {
+            motion.reset(new T.Vector3(saved[0], saved[2], saved[1]))
+        }
+        obstacles = createIslandStream(islands, createChunkLoader(resolver, loader))
+        await obstacles.prepare(motion.position)
+    } catch(error) {
+        obstacles?.dispose()
+        disposeObjects(scene)
+        if(template) disposeObjects(template)
         gate.dispose()
         renderer.dispose()
         throw error
     }
-    const [islands, template] = models
-    const scene = new T.Scene()
-    scene.add(islands)
     const backdrop = createSky(scene)
-    const obstacles = new Octree().fromGraphNode(islands)
-    const destinations = flightDestinations(islands)
-    const spawn = new T.Vector3(0, 5, 20)
-    islands.getObjectByName('Spawn_Player')?.getWorldPosition(spawn)
-    const motion = new FlightMotion(spawn)
 
     const aircraft = new Set()
     function createDrone() {
@@ -107,7 +117,7 @@ export async function loadFlight({ canvas, map, onProgress = () => {}, onLoading
         eye.lerpVectors(camera.position, eye, follow)
         ray.origin.copy(origin)
         ray.direction.subVectors(eye, origin).normalize()
-        const barrier = obstacles.rayIntersect(ray)
+        const barrier = obstacles.rayIntersect(ray, origin.distanceTo(eye) + .25)
         if(barrier && barrier.distance < origin.distanceTo(eye) + .25) {
             ray.at(Math.max(.18, barrier.distance - .25), eye)
         }
@@ -120,13 +130,16 @@ export async function loadFlight({ canvas, map, onProgress = () => {}, onLoading
     }
     function reset() {
         motion.reset()
+        obstacles.update(motion.position)
         freshView = true
         ascent = 0
     }
     function restorePose(pose) {
-        if(!pose?.position?.every(Number.isFinite) || !pose?.quaternion?.every(Number.isFinite)) return
+        if(pose?.position?.length !== 3 || !pose.position.every(Number.isFinite) ||
+            pose?.quaternion?.length !== 4 || !pose.quaternion.every(Number.isFinite)) return
         const heading = restoredHeading.setFromQuaternion(new T.Quaternion().fromArray(pose.quaternion)).y
         motion.reset(new T.Vector3().fromArray(pose.position), heading)
+        obstacles.update(motion.position)
         local.position.copy(motion.position)
         local.rotation.set(0, motion.heading, 0)
         ascent = 0
@@ -136,14 +149,17 @@ export async function loadFlight({ canvas, map, onProgress = () => {}, onLoading
         const dt = Math.min(.06, (time - lastTime) / 1000)
         lastTime = time
         const input = controls.read()
-        if(ascent > 0) {
+        obstacles.update(motion.position)
+        const canMove = !controls.isVisiting() && obstacles.readyAt(motion.position, motion.body.radius - .001)
+        if(canMove && ascent > 0) {
             if(input.lift !== 0) ascent = 0
             else {
                 input.lift = Math.min(1, ascent * 2.4) * .55
                 ascent -= dt
             }
         }
-        motion.update(input, dt, obstacles)
+        if(canMove) motion.update(input, dt, obstacles)
+        else motion.velocity.set(0, 0, 0)
         draw(dt)
         room?.update(dt)
         if(time - lastHud >= 100) {
@@ -159,18 +175,8 @@ export async function loadFlight({ canvas, map, onProgress = () => {}, onLoading
         window.removeEventListener('pagehide', onHide)
         room?.dispose()
         controls?.dispose()
-        const materials = new Set(), geometries = new Set(), textures = new Set()
-        scene.traverse(object => {
-            if(object.geometry) geometries.add(object.geometry)
-            if(object.material) for(const mat of [].concat(object.material)) materials.add(mat)
-        })
-        for(const mat of materials) {
-            for(const value of Object.values(mat)) if(value?.isTexture) textures.add(value)
-            mat.dispose()
-        }
-        for(const geometry of geometries) geometry.dispose()
-        for(const texture of textures) texture.dispose()
-        obstacles.clear()
+        obstacles.dispose()
+        disposeObjects(scene)
         aircraft.clear()
         renderer.dispose()
     }
@@ -187,7 +193,7 @@ export async function loadFlight({ canvas, map, onProgress = () => {}, onLoading
             gate.dispose()
             draw(0)
             ascent = .85
-            controls = createFlightControls({map, reset, destinations, motion, getNickname: () => room?.nickname})
+            controls = createFlightControls({map, reset, destinations, motion, getRoom: () => room, aircraft: local, getNickname: () => room?.nickname})
             controls.display()
             room = createFlightRoom({ map, scene, createDrone, getPose: () => local, restorePose,
                 account: map.account, visit: map.visit, voiceHost: controls.voiceHost,

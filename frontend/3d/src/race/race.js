@@ -52,7 +52,9 @@ async function send(action,lane){
         }
         state=await res.json();received=performance.now();room=state.id;token=state.token
         if(action==='create'||action==='join'){
-            history.replaceState(null,'','/race/?room='+room)
+            const next=new URL(location.href)
+            next.searchParams.set('room',room)
+            history.replaceState(null,'',next)
             try{sessionStorage.setItem('race:'+room,token)}catch{}
         }
         $('#message').textContent=''

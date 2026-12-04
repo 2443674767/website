@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createRequire } from 'node:module'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
 const base = process.env.FLIGHT_TEST_URL
@@ -15,7 +15,7 @@ test('signed flight assets, launch gate, keyboard, touch, cockpit and exit', {sk
     try {
         for(const mobile of [false, true]) {
             const page = await browser.newPage({viewport:mobile ? {width:390,height:780} : {width:1040,height:660}, hasTouch:mobile, isMobile:mobile})
-            const errors = [], requested = []
+            const errors = [], requested = [], transferred = []
             page.on('pageerror', error => errors.push(error.message))
             await page.route('**/flight-fixture', route => route.fulfill({contentType:'text/html', body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>*{box-sizing:border-box}body{margin:0}canvas{width:100vw;height:100dvh;display:block}</style><canvas></canvas>`}))
             await page.route('**/api/assets', route => route.fulfill({json:{version:'fixture'}}))
@@ -25,6 +25,7 @@ test('signed flight assets, launch gate, keyboard, touch, cockpit and exit', {sk
             })
             await page.route('**/website/fixture/*', route => {
                 const name = new URL(route.request().url()).pathname.split('/').pop()
+                transferred.push(name)
                 return route.fulfill({path:fileURLToPath(new URL('../../static/' + models[name], import.meta.url))})
             })
             await page.routeWebSocket('**/api/world/ws?*', ws => ws.close())
@@ -37,7 +38,11 @@ test('signed flight assets, launch gate, keyboard, touch, cockpit and exit', {sk
                 window.flightTest = await loadFlight({canvas:document.querySelector('canvas'),map:{id:'b'.repeat(32), name:'群岛飞行场', account:null},onProgress:value => levels.push(value)})
                 return levels
             })
-            assert.deepEqual(requested, ['skyIslands','skyDrone'])
+            const launch = ['skyDrone','skyFlightOverview','skyChunkLaunchCay','skyChunkIntro'].sort()
+            assert.deepEqual([...requested].sort(), launch)
+            assert.deepEqual([...transferred].sort(), launch)
+            const sizes = await Promise.all(transferred.map(name => stat(new URL('../../static/' + models[name], import.meta.url))))
+            assert.ok(sizes.reduce((sum,file) => sum + file.size, 0) < 500_000)
             assert.equal(progress.at(-1), 1)
             assert.equal(await page.locator('.flight-hud').count(), 0)
             await page.evaluate(() => window.flightTest.start())
@@ -45,6 +50,7 @@ test('signed flight assets, launch gate, keyboard, touch, cockpit and exit', {sk
             await hud.waitFor()
             await page.waitForFunction(() => Number(document.querySelector('[data-alt]').textContent) >= 6)
             assert.equal(await page.getByRole('region',{name:'地图频道与语音'}).isVisible(),false)
+            assert.deepEqual([...transferred].sort(), launch, 'hovering does not fetch distant sectors')
             const choose = hud.getByRole('button', {name:/选择飞行目的地/})
             assert.equal(await choose.count(), 1, 'pilots can discover the available destinations')
             assert.equal(await hud.getByRole('button', {name:/^进入/}).count(), 0)
@@ -89,14 +95,14 @@ test('signed flight assets, launch gate, keyboard, touch, cockpit and exit', {sk
                 await enter.waitFor({timeout:10000})
                 await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
                 assert.equal(new URL(page.url()).pathname, '/flight-fixture')
-                await Promise.all([
-                    page.waitForURL(url => url.pathname === '/' && url.searchParams.get('landmark') === 'intro', {timeout:5000}),
-                    enter.tap()
-                ])
-                assert.equal(new URL(page.url()).search, '?map=default&landmark=intro')
-            } else {
-                await hud.getByRole('button',{name:'返回选图'}).click()
+                await enter.tap()
+                const visit = page.getByRole('dialog', {name:'起点广场'})
+                await visit.getByText('飞行手册', {exact:true}).waitFor()
+                assert.equal(new URL(page.url()).pathname, '/flight-fixture')
+                await visit.getByRole('button', {name:'继续飞行',exact:true}).tap()
+                await enter.waitFor()
             }
+            await hud.getByRole('button',{name:'返回选图'}).click()
             assert.equal(new URL(page.url()).pathname, '/')
             assert.deepEqual(errors,[])
             await page.close()
@@ -110,7 +116,7 @@ test('keyboard entry rechecks live proximity and carries the pilot nickname', {s
     try {
         const page = await browser.newPage()
         await page.route('**/flight-controls', route => route.fulfill({contentType:'text/html', body:'<!doctype html><body></body>'}))
-        await page.route('**/chat/', route => route.fulfill({contentType:'text/html', body:'聊天室'}))
+        await page.route('**/chat/flight/**', route => route.fulfill({contentType:'text/html', body:'聊天室'}))
         await page.goto(new URL('flight-controls',base).href)
         await page.evaluate(async () => {
             const {createFlightControls} = await import('/flight/controls.js')
@@ -138,8 +144,47 @@ test('keyboard entry rechecks live proximity and carries the pilot nickname', {s
         assert.equal(await page.evaluate(() => window.readFlightInput().lift), 1)
         await page.keyboard.up('Space')
         await enter.press('Enter')
-        const url = new URL(page.url())
-        assert.equal(url.pathname, '/chat/')
+        const frame = page.getByRole('dialog', {name:'聊天室'}).locator('iframe')
+        await frame.waitFor()
+        const url = new URL(await frame.getAttribute('src'),page.url())
+        assert.equal(new URL(page.url()).pathname,'/flight-controls')
+        assert.equal(url.pathname, '/chat/flight/')
         assert.equal(new URLSearchParams(url.hash.slice(1)).get('map_nickname'), '试飞员')
+    } finally { await browser.close() }
+})
+
+test('the plaza sets a flight route and embedded annual exhibits return to their own panel', {skip:!base}, async () => {
+    const {chromium} = require('playwright')
+    const browser = await chromium.launch({channel:'chrome'})
+    try {
+        const page = await browser.newPage()
+        page.setDefaultTimeout(10000)
+        await page.route('**/square-fixture',route => route.fulfill({contentType:'text/html',body:'<!doctype html><body></body>'}))
+        await page.route('**/work/2026work.html',route => route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><a href="https://zhangyuan.click/">前往 3D 展区</a><a href="#timeline">年度目录</a>'}))
+        await page.goto(new URL('/square-fixture',base).href)
+        await page.evaluate(async () => {
+            const {createFlightControls} = await import('/flight/controls.js')
+            const {FlightMotion} = await import('/flight/motion.js')
+            const {Vector3} = await import('/@id/three')
+            const motion = new FlightMotion(new Vector3())
+            const destinations = [{id:'crossroads',label:'中央广场',position:new Vector3()}, {id:'projects',label:'项目画板',position:new Vector3(40,0,0)}]
+            const hud = createFlightControls({map:{}, motion, destinations})
+            hud.display()
+            window.arrive = () => { motion.position.copy(destinations[1].position); hud.display() }
+        })
+        await page.getByRole('button',{name:'进入中央广场'}).click()
+        await page.getByRole('button',{name:'导航至项目画板'}).click()
+        assert.match(await page.locator('[data-choose]').innerText(), /目的地 · 项目画板/)
+        await page.evaluate(() => window.arrive())
+        await page.getByRole('button',{name:'进入项目画板'}).click()
+        await page.getByRole('button',{name:'2026 技术回顾',exact:true}).click()
+        await page.getByRole('button',{name:'打开年度总结'}).click()
+        const frame = page.frameLocator('.flight-visit iframe')
+        await frame.getByText('年度目录').click()
+        await frame.getByText('返回项目画板').click()
+        assert.equal(await page.locator('.flight-visit iframe').count(),0)
+        await page.getByRole('button',{name:'继续飞行'}).click()
+        assert.equal(new URL(page.url()).pathname,'/square-fixture')
+        assert.equal(await page.getByRole('button',{name:'进入项目画板'}).isVisible(),true)
     } finally { await browser.close() }
 })

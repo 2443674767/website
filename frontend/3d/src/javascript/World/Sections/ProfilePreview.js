@@ -2,7 +2,7 @@ import '../../../style/boardPreview.css'
 
 export default class ProfilePreview
 {
-    constructor(dialog, viewport)
+    constructor(dialog, viewport, signal)
     {
         this.viewport = viewport
         this.play = dialog.querySelector('.board-preview-play')
@@ -16,14 +16,15 @@ export default class ProfilePreview
 
         for(const event of ['wheel', 'pointerdown', 'keydown'])
             viewport.addEventListener(event, () => this.pause(), { passive: true })
+        signal?.addEventListener('abort', () => this.pause(), {once: true})
         document.addEventListener('visibilitychange', () =>
         {
             if(document.hidden) this.pause()
-        })
+        }, {signal})
         window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', event =>
         {
             if(event.matches) this.pause()
-        })
+        }, {signal})
     }
 
     reset(enabled)

@@ -2,6 +2,8 @@
 
 Run Blender in background mode with --python build.py. Add -- --preview to
 render the home-page card into src/images/sky-islands.webp. Scene units are metres.
+After export, run node resources/sky-islands/export-chunks.mjs from frontend/3d
+to refresh the signed flight sectors and the overview used by the browser.
 """
 import math
 import random

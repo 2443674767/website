@@ -3,7 +3,7 @@ import {models,observeCar} from './store.js'
 import {panels} from './shape.js'
 
 // Bake a little directional shading so the same paint works on the unlit map.
-function shell(car){
+export function carBody(car){
     const group=new T.Group(), positions=[], colors=[]
     const sun=new T.Vector3(.4,-.5,1).normalize()
     for(const {points,color} of panels(car)){
@@ -51,7 +51,7 @@ export function bindBody(parent,originals,place){
         clear()
         originals.forEach((part,i)=>{part.visible=!car && visibility[i]})
         if(car){
-            custom=shell(car);place(custom);parent.add(custom)
+            custom=carBody(car);place(custom);parent.add(custom)
         }
     })
     return ()=>{stop();clear();originals.forEach((part,i)=>{part.visible=visibility[i]})}

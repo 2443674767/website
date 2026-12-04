@@ -9,6 +9,7 @@
     "prebuild": "node scripts/build-puzzles.mjs"
   },
   "devDependencies": {
+    "meshoptimizer": "0.20.0",
     "vite": "^5.2.11",
     "vite-plugin-glsl": "^1.3.0"
   },

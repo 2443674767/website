@@ -10,11 +10,16 @@ const views = {
 
 export function createBlogPanel(tabs, reader, releaseDriving, onNotices, shelf)
 {
-    const dialog = node('dialog', 'blog')
-    dialog.setAttribute('aria-labelledby', 'blog-title')
+    return createBookReader(tabs, {reader, releaseDriving, onNotices, shelf})
+}
+
+export function createBookReader(tabs, { host, signal, nickname, reader, releaseDriving, onNotices, shelf, linkURL = websiteUrl })
+{
+    const dialog = node(host ? 'section' : 'dialog', host ? 'blog flight-book' : 'blog')
     const header = node('header', 'blog-header')
     const title = node('h2', '', '博客书屋')
-    title.id = 'blog-title'
+    title.id = host ? 'flight-blog-title' : 'blog-title'
+    dialog.setAttribute('aria-labelledby', title.id)
     const close = button('返回场景', () => dialog.close(), 'blog-close')
     close.autofocus = true
     const navigation = node('nav', 'blog-nav')
@@ -25,16 +30,19 @@ export function createBlogPanel(tabs, reader, releaseDriving, onNotices, shelf)
         navigation.append(tab)
         return [id, tab]
     }))
-    header.append(title, navigation, close)
+    header.append(title, navigation)
+    if(!host) header.append(close)
     const content = node('section', 'blog-content')
     const status = node('p', 'blog-status')
     status.setAttribute('role', 'status')
     dialog.append(header, content)
-    document.querySelector('main').append(dialog)
+    const parent = host || document.querySelector('main')
+    parent.append(dialog)
 
     const stage = node('div', 'magic-stage')
     const pageText = node('div', 'magic-pages')
     stage.append(pageText)
+    if(host) stage.dataset.phase = 'open'
     let current = 0
     let sending = false
     let activeSection = null
@@ -64,9 +72,9 @@ export function createBlogPanel(tabs, reader, releaseDriving, onNotices, shelf)
         if(name) content.querySelector('#book-' + name + ' .rail-close')?.focus()
         else if(previous && compact.matches) railButtons[previous]?.focus()
     }
-    compact.addEventListener('change', () => toggleRail(''))
+    if(!host) compact.addEventListener('change', () => toggleRail(''))
 
-    for(const eventName of ['keydown', 'keyup', 'mousewheel'])
+    if(!host) for(const eventName of ['keydown', 'keyup', 'mousewheel'])
         dialog.addEventListener(eventName, event => event.stopPropagation(), { passive: eventName === 'mousewheel' })
     dialog.addEventListener('cancel', event =>
     {
@@ -77,21 +85,22 @@ export function createBlogPanel(tabs, reader, releaseDriving, onNotices, shelf)
             toggleRail('')
         }
     })
-    dialog.addEventListener('close', () =>
+    function endReading()
     {
-        if(dialog.open) return
         current++
         activeSection = null
         changePage = null
-        reader.stop()
-        shelf.close()
-    })
+        reader?.stop()
+        shelf?.close()
+    }
+    dialog.addEventListener('close', () => { if(!dialog.open) endReading() })
+    signal?.addEventListener('abort', endReading, { once: true })
 
     function openPages(id, entry)
     {
         if(id === 'friends')
         {
-            const notice = entry ? renderNotice(entry) : node('p', 'notice-empty', views.friends.empty)
+            const notice = entry ? renderNotice(entry, linkURL) : node('p', 'notice-empty', views.friends.empty)
             pageText.replaceChildren(notice)
             return
         }
@@ -111,7 +120,7 @@ export function createBlogPanel(tabs, reader, releaseDriving, onNotices, shelf)
         {
             for(const part of text.split(/(https?:\/\/[^\s<>]+)/gu))
             {
-                if(!websiteUrl(part)) { copy.append(part); continue }
+                if(!linkURL(part)) { copy.append(part); continue }
                 const link = node('a', 'magic-source-link', part)
                 link.href = part
                 link.target = '_blank'
@@ -127,9 +136,9 @@ export function createBlogPanel(tabs, reader, releaseDriving, onNotices, shelf)
 
     function show(id, preferred, notice = '')
     {
-        if(sending) return
+        if(signal?.aborted || sending) return
         const reuseBook = ['posts', 'guestbook'].includes(activeSection) && ['posts', 'guestbook'].includes(id)
-        shelf.close()
+        shelf?.close()
         activeSection = id
         title.textContent = id === 'requirements' ? '起点广场' : '博客书屋'
         const revision = ++current
@@ -193,8 +202,8 @@ export function createBlogPanel(tabs, reader, releaseDriving, onNotices, shelf)
         margin.scroll.append(status)
         pageText.replaceChildren()
         content.append(index.panel, stage, margin.panel, index.tab, margin.tab, backdrop)
-        if(!reuseBook) reader.summon(stage, id)
-        else reader.measure()
+        if(!reuseBook) reader?.summon(stage, id)
+        else reader?.measure()
 
         async function fetchPage(after = '')
         {
@@ -204,7 +213,7 @@ export function createBlogPanel(tabs, reader, releaseDriving, onNotices, shelf)
             {
                 const query = new URLSearchParams()
                 if(after) query.set('before', after)
-                const page = await blogRequest(id + (after ? '?' + query : ''))
+                const page = await blogRequest(id + (after ? '?' + query : ''), { signal })
                 if(current !== revision) return
                 const seen = new Set(items.map(entry => entry.id))
                 const fresh = page.items.filter(entry => !seen.has(entry.id))
@@ -228,7 +237,7 @@ export function createBlogPanel(tabs, reader, releaseDriving, onNotices, shelf)
                 if(!items.length && !selectedID)
                 {
                     openPages(id)
-                    if(reuseBook) reader.turnPage()
+                    if(reuseBook) reader?.turnPage()
                 }
             }
             catch(error)
@@ -248,18 +257,20 @@ export function createBlogPanel(tabs, reader, releaseDriving, onNotices, shelf)
 
         function select(entry, animate = true)
         {
-            if(animate && compact.matches) toggleRail('')
+            if(!host && animate && compact.matches) toggleRail('')
             if(selectedID === entry.id) return
             const direction = items.findIndex(item => item.id === entry.id) < items.findIndex(item => item.id === selectedID) ? -1 : 1
             selectedID = entry.id
             for(const card of list.children) card.setAttribute('aria-pressed', String(card.dataset.id === selectedID))
             openPages(id, entry)
-            activity.replaceChildren(discussion(id, entry))
+            const thread = discussion(id, entry)
+            if(nickname) thread.querySelector('[autocomplete="nickname"]').value = nickname
+            activity.replaceChildren(thread)
             if(id === 'friends')
             {
-                if(animate) reader.summon(stage, id)
+                if(animate) reader?.summon(stage, id)
             }
-            else if(animate || reuseBook) reader.turnPage(direction)
+            else if(animate || reuseBook) reader?.turnPage(direction)
         }
 
         fetchPage()
@@ -290,6 +301,7 @@ export function createBlogPanel(tabs, reader, releaseDriving, onNotices, shelf)
             field.name = name
             field.maxLength = max
             field.required = name !== 'avatar'
+            if(!friend && name === 'title' && nickname) field.value = nickname
             row.append(field)
             form.append(row)
         }
@@ -350,16 +362,16 @@ export function createBlogPanel(tabs, reader, releaseDriving, onNotices, shelf)
     return {
         open(id, preferred)
         {
-            if(sending || dialog.open) return
-            releaseDriving()
+            if(sending || signal?.aborted || dialog.open) return
+            releaseDriving?.()
             activeSection = null
-            dialog.showModal()
+            if(!host) dialog.showModal()
             show(id, preferred)
         }
     }
 }
 
-function renderNotice(entry)
+function renderNotice(entry, linkURL)
 {
     const paper = node('article', 'notice-paper')
     const identity = node('div', 'notice-identity')
@@ -380,7 +392,7 @@ function renderNotice(entry)
     identity.append(node('h4', '', entry.title))
     paper.append(identity)
     if(entry.body) paper.append(node('p', 'notice-motto', entry.body))
-    const href = websiteUrl(entry.url)
+    const href = linkURL(entry.url)
     if(href)
     {
         const link = node('a', 'notice-link', '访问博客')

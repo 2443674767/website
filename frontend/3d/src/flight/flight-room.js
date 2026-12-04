@@ -154,5 +154,21 @@ export function createFlightRoom({map, scene, createDrone, getPose, voiceHost, a
         next = socketRetry = 0
         visits.resume()
     }, {signal:lifecycle.signal})
-    return {update, dispose, get nickname() { return sharedCars.profile?.name } }
+    const race = {
+        token,
+        get ready() { return !disposed && !suspended && Boolean(sharedCars.profile) },
+        get players() { return Array.from(pilots, ([id, pilot]) => ({id, name:pilot.drone.name})) },
+        channelURL(path, params = {}) {
+            return path + '?' + new URLSearchParams({...params, map_id:map.id})
+        },
+        async request(action, fields = {}, keepalive = false) {
+            if(!this.ready) throw Error('飞行频道尚未连接，请稍后重试')
+            const response = await fetch(this.channelURL('/api/world/mountain'), {
+                method:'POST', headers, body:JSON.stringify({action,...fields}), keepalive, signal:AbortSignal.timeout(4500)
+            })
+            if(!response.ok) throw Error((await response.text()).trim())
+            return response.json()
+        }
+    }
+    return {update, dispose, race, get nickname() { return sharedCars.profile?.name } }
 }

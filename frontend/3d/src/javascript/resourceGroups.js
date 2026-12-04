@@ -1,7 +1,11 @@
 export const tidecapeModel = 'tidecapeAlpine'
 
 export default {
-    flight: [{name:'skyIslands'}, {name:'skyDrone'}],
+    flight: [{name:'skyFlightOverview'}, {name:'skyDrone'}],
+    flightChunks: ('Arcade AtlasObservatory BeaconHead Blog CedarShelf Chat CopperArch Crossroads FarRidge ' +
+        'FernSkerry Information Intro Konami LaunchCay LeewardSkerry LowSkerry MeridianViaduct MillHill ' +
+        'Mountain NorthPines PendantReef Playground Projects Requirements SundialSpire TwinSummit Wigs')
+        .split(' ').map(id => ({name:'skyChunk' + id})),
     tidecape: [{ name: tidecapeModel }],
     core: [
         { name: 'matcapBeige', type: 'texture' },

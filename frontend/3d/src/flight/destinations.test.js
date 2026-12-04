@@ -31,9 +31,9 @@ test('navigation follows the exported portal world positions and measures full 3
     assert.equal(route.distance, 0)
 })
 
-test('destination entry preserves map nickname and existing game, trail and exhibit routes', () => {
-    assert.equal(navigation.flightDestinationURL('arcade'), '/games/')
-    assert.equal(navigation.flightDestinationURL('mountain'), '/?map=default&mountain=1')
-    assert.equal(navigation.flightDestinationURL('chat', '云 + 海'), '/chat/#map_nickname=%E4%BA%91+%2B+%E6%B5%B7')
-    assert.equal(navigation.flightDestinationURL('information'), '/?map=default&landmark=information')
+test('every map destination has a flight-local visitor panel', async () => {
+    const { places } = await import('../javascript/World/MapLayout.js')
+    const { islandPanelType } = await import('./islandVisit.js')
+    for(const id of Object.keys(places)) assert.ok(islandPanelType(id), id)
+    assert.equal(islandPanelType('unlisted'), undefined)
 })
