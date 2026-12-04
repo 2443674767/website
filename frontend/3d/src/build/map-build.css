@@ -1,4 +1,4 @@
-.build-surface { position: fixed; inset: 0; cursor: pointer; touch-action: manipulation; }
+.build-surface { position: fixed; inset: 0; cursor: grab; touch-action: none; }
 .build-surface.is-placing { cursor: crosshair; }
 .build-open { border: 0; font-family: inherit; cursor: pointer; }
 .map-build-panel { position: fixed; z-index: 4; right: max(18px,env(safe-area-inset-right)); top: 126px; display: flex; flex-direction: column; width: 305px; max-height: calc(100dvh - 142px); overflow: hidden; color: var(--ui-label); background: var(--ui-panel); border: 1px solid var(--ui-border); border-radius: 16px; box-shadow: var(--ui-shadow); font: 14px/1.4 var(--ui-font); }
@@ -32,3 +32,10 @@
 @media (min-width: 661px) and (max-height: 520px) {
     .map-build-panel { top: 8px; left: auto; width: 290px; max-height: calc(100dvh - 16px); }
 }
+.build-surface:active { cursor: grabbing; }
+.build-content .build-touch-hint { display: none; }
+@media (pointer: coarse) {
+    .build-content .build-desktop-hint { display: none; }
+    .build-content .build-touch-hint { display: block; }
+}
+.is-building-map :is(div:has(> .drive-thumb), div:has(> .drive-pedal-surface)) { visibility: hidden; }

@@ -4,7 +4,7 @@ import { fetchBuildCatalog } from './catalog.js'
 import './map-build.css'
 
 const fields = { position:'位置', rotation:'旋转', scale:'缩放' }
-const ground = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)
+const horizontal = new THREE.Vector3(0, 0, 1)
 
 export default class MapBuildMode {
     constructor(world) {
@@ -12,6 +12,9 @@ export default class MapBuildMode {
         this.models = new Map()
         this.generation = 0
         this.ray = new THREE.Raycaster()
+        this.plane = new THREE.Plane(horizontal, 0)
+        this.mouse = new THREE.Vector2()
+        this.ghostMaterial = new THREE.MeshBasicMaterial({color:0x53bbef, transparent:true, opacity:.48, depthWrite:false, side:THREE.DoubleSide})
         this.container = new THREE.Group()
         world.container.add(this.container)
         const light = new THREE.HemisphereLight(0xffffff, 0x9ba7ac, 1.7)
@@ -43,7 +46,18 @@ export default class MapBuildMode {
         this.surface.className = 'build-surface'
         this.surface.hidden = true
         this.surface.setAttribute('aria-hidden', 'true')
-        this.surface.onclick = event => this.clickMap(event)
+        this.surface.addEventListener('pointerdown', event => this.pointerDown(event))
+        this.surface.addEventListener('pointermove', event => this.pointerMove(event))
+        this.surface.addEventListener('pointerup', event => this.pointerUp(event))
+        this.surface.addEventListener('pointercancel', () => this.interruptGesture())
+        window.addEventListener('blur', () => this.interruptGesture())
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || this.panel.hidden) return
+            event.preventDefault()
+            event.stopPropagation()
+            if (this.action) { this.press = null; this.setAction('') }
+            else this.close()
+        }, true)
         this.world.renderer.domElement.after(this.surface)
         this.panel = document.createElement('section')
         this.panel.className = 'map-build-panel'
@@ -53,6 +67,8 @@ export default class MapBuildMode {
         this.panel.innerHTML = `<header><h2 id="build-title">建造模式</h2><button type="button" data-close>完成搭建</button></header>
             <div class="build-content"><div class="build-label-row"><label for="build-model">仓库模型</label><a href="/model-library/">管理模型仓库 ↗</a></div>
             <div class="build-row"><select id="build-model"></select><button type="button" data-place>放置模型</button></div>
+            <small class="build-desktop-hint">拖空地旋转视角，右键拖动平移，滚轮缩放。放置时按住 Alt 拖动也可旋转视角。</small>
+            <small class="build-touch-hint">单指拖空地旋转视角，双指平移或缩放。</small>
             <label for="build-instance">已放置模型</label><select id="build-instance"></select>
             <div class="build-edit" hidden><div class="build-grid"></div><div class="build-row"><label for="build-physics">碰撞</label>
             <select id="build-physics"><option value="fixed">固定</option><option value="dynamic">可推动</option></select></div>
@@ -97,7 +113,7 @@ export default class MapBuildMode {
         this.instances.onchange = () => this.select(this.instances.value)
         this.placeButton.onclick = () => this.setAction(this.action === 'add' ? '' : 'add')
         get('[data-move]').onclick = () => this.setAction(this.action === 'move' ? '' : 'move')
-        this.catalog.onchange = () => this.setAction('')
+        this.catalog.onchange = () => this.setAction('add')
         get('[data-delete]').onclick = () => {
             try { this.layout.remove(this.selected); this.select(''); this.status.textContent = '已删除实例。' }
             catch (error) { this.status.textContent = error.message }
@@ -105,7 +121,6 @@ export default class MapBuildMode {
         get('[data-close]').onclick = () => this.close()
         this.panel.onkeydown = event => {
             event.stopPropagation()
-            if (event.key === 'Escape') this.close()
         }
         this.panel.addEventListener('focusin', () => this.world.controls.releaseActions())
         for (const kind of ['keyup','mousedown','wheel','mousewheel','touchstart','touchmove'])
@@ -117,6 +132,9 @@ export default class MapBuildMode {
         document.body.classList.add('is-building-map')
         this.button.setAttribute('aria-expanded', 'true')
         this.world.controls.releaseActions()
+        this.world.camera.enterBuildView(this.surface)
+        this.world.camera.buildOrbit.addEventListener('change', () => this.updateGhost())
+        this.pointer = {clientX:innerWidth * .42, clientY:innerHeight * .48}
         this.panel.querySelector('[data-close]').focus({preventScroll:true})
         this.setAction('')
         this.select(this.selected)
@@ -145,7 +163,9 @@ export default class MapBuildMode {
     }
     close() {
         this.generation++
+        this.press = null
         this.setAction('')
+        this.world.camera.leaveBuildView()
         this.panel.hidden = this.surface.hidden = true
         this.highlight()
         this.button.setAttribute('aria-expanded', 'false')
@@ -202,38 +222,167 @@ export default class MapBuildMode {
         }
     }
     setAction(action) {
+        this.placement?.abort()
+        this.placement = null
+        this.ghost?.removeFromParent()
+        this.ghost = null
+        if (this.previewAsset) this.layout.release(this.previewAsset)
+        this.previewAsset = null
+        if (this.movingVisual) this.movingVisual.visible = true
+        this.movingVisual = null
+        if (this.outline) this.outline.visible = true
+        this.dragOffset = null
+        this.committing = false
         this.action = action
         this.placeButton.textContent = action === 'add' ? '取消放置' : '放置模型'
+        this.panel.querySelector('[data-move]').textContent = action === 'move' ? '取消移动' : '点选新位置'
         this.surface.classList.toggle('is-placing', Boolean(action))
-        this.status.textContent = action ? '点按地图地面，确定放置位置。' : '点按已放置的模型可选中编辑。'
-    }
-    async clickMap(event) {
-        if (this.busy) return
-        const bounds = this.surface.getBoundingClientRect()
-        const mouse = new THREE.Vector2((event.clientX - bounds.left) * 2 / bounds.width - 1, 1 - (event.clientY - bounds.top) * 2 / bounds.height)
-        this.ray.setFromCamera(mouse, this.world.camera.instance)
-        if (!this.action) {
-            const visuals = Array.from(this.layout.objects.values(), entry => entry.visual)
-            let node = this.ray.intersectObjects(visuals, true)[0]?.object
-            while (node && !node.userData.buildId) node = node.parent
-            this.select(node?.userData.buildId)
+        this.status.textContent = action ? '移动虚影选择落点，点按或拖到目标后松手。' : '拖动已放置的模型可平移，点按可编辑。'
+        if (!action) return
+        this.placement = new AbortController()
+        if (action === 'move') {
+            const entry = this.layout.objects.get(this.selected)
+            this.movingVisual = entry.visual
+            this.elevation = entry.visual.position.z
+            this.showGhost(entry.visual)
+            entry.visual.visible = false
+            if (this.outline) this.outline.visible = false
             return
         }
-        const point = this.ray.ray.intersectPlane(ground, new THREE.Vector3())
+        this.elevation = 0
+        const model = this.models.get(this.catalog.value)
+        const asset = this.layout.retain(model)
+        this.previewAsset = asset
+        const {signal} = this.placement
+        this.status.textContent = '正在载入模型虚影…'
+        asset.ready.then(() => {
+            if (signal.aborted) return
+            this.showGhost(asset.visual)
+            this.status.textContent = '移动虚影选择落点，点按或拖到目标后松手。'
+        }).catch(error => {
+            if (signal.aborted) return
+            this.setAction('')
+            this.status.textContent = error.message
+        })
+    }
+    showGhost(source) {
+        this.ghost = source.clone(true)
+        if (this.action === 'move') {
+            const rotation = this.layout.items.get(this.selected).rotation
+            this.ghost.rotation.set(...rotation.map(THREE.MathUtils.degToRad))
+        }
+        this.ghost.traverse(part => {
+            if (part.isMesh) {
+                part.material = this.ghostMaterial
+                part.castShadow = part.receiveShadow = false
+            }
+        })
+        this.container.add(this.ghost)
+        this.updateGhost()
+    }
+    setRay(point) {
+        const bounds = this.surface.getBoundingClientRect()
+        this.mouse.set((point.clientX - bounds.left) * 2 / bounds.width - 1, 1 - (point.clientY - bounds.top) * 2 / bounds.height)
+        const camera = this.world.camera.instance
+        camera.updateMatrixWorld()
+        this.ray.setFromCamera(this.mouse, camera)
+    }
+    planePoint(point, elevation) {
+        this.setRay(point)
+        this.plane.constant = -elevation
+        return this.ray.ray.intersectPlane(this.plane, new THREE.Vector3())
+    }
+    destination() {
+        const point = this.planePoint(this.pointer, this.elevation)
+        if (point && this.dragOffset) point.add(this.dragOffset)
+        return point
+    }
+    updateGhost() {
+        if (!this.ghost) return
+        const point = this.destination()
+        this.ghost.visible = Boolean(point)
+        if (point) this.ghost.position.copy(point)
+    }
+    hit(point) {
+        this.setRay(point)
+        const visuals = Array.from(this.layout.objects.values(), entry => entry.visual)
+        let node = this.ray.intersectObjects(visuals, true)[0]?.object
+        while (node && !node.userData.buildId) node = node.parent
+        return node?.userData.buildId
+    }
+    interruptGesture() {
+        if (this.press?.dragging) this.setAction('')
+        this.press = null
+    }
+    pointerDown(event) {
+        const orbit = this.world.camera.buildOrbit
+        if (!orbit) return
+        if (!event.isPrimary || event.button !== 0) {
+            this.interruptGesture()
+            return
+        }
+        this.pointer = {clientX:event.clientX, clientY:event.clientY}
+        const cameraOnly = event.altKey || event.shiftKey || event.ctrlKey || event.metaKey
+        const hit = !cameraOnly && !this.action && this.hit(event)
+        const editing = !cameraOnly && (this.action || hit)
+        orbit.mouseButtons.LEFT = editing ? null : THREE.MOUSE.ROTATE
+        orbit.touches.ONE = editing ? null : THREE.TOUCH.ROTATE
+        this.press = cameraOnly ? null : {id:event.pointerId, start:this.pointer, hit, moved:false}
+        this.updateGhost()
+    }
+    pointerMove(event) {
+        if (!event.isPrimary || this.committing) return
+        this.pointer = {clientX:event.clientX, clientY:event.clientY}
+        const press = this.press
+        if (press?.id === event.pointerId && !press.moved &&
+            Math.hypot(event.clientX - press.start.clientX, event.clientY - press.start.clientY) >= 5) {
+            press.moved = true
+            if (press.hit) {
+                this.select(press.hit)
+                this.setAction('move')
+                const anchor = this.planePoint(press.start, this.elevation)
+                if (anchor) this.dragOffset = this.movingVisual.position.clone().sub(anchor)
+                press.dragging = true
+            }
+        }
+        this.updateGhost()
+    }
+    pointerUp(event) {
+        const press = this.press
+        if (!press || press.id !== event.pointerId || event.button !== 0) return
+        if (document.elementFromPoint(event.clientX,event.clientY) !== this.surface) {
+            this.interruptGesture()
+            return
+        }
+        this.pointerMove(event)
+        this.press = null
+        if (this.action) this.place()
+        else if (!press.moved) this.select(press.hit)
+    }
+    async place() {
+        if (this.committing) return
+        const point = this.destination()
         if (!point) { this.status.textContent = '请点按地图中可见的地面。'; return }
         const position = point.toArray().map(v => Math.round(v * 100) / 100)
         if (this.action === 'move') {
-            position[2] = this.layout.items.get(this.selected).position[2]
             this.edit({position})
             return
         }
-        this.busy = true
+        const {signal} = this.placement
+        this.committing = true
         this.status.textContent = '正在放置…'
         try {
-            const item = await this.layout.add(this.models.get(this.catalog.value), position)
+            await this.previewAsset.ready
+            signal.throwIfAborted()
+            const item = await this.layout.add(this.models.get(this.catalog.value), position, signal)
+            if (signal.aborted) return
             this.select(item.id)
-            this.status.textContent = '已放置，可以调整实例或完成搭建后试驾。'
-        } catch (error) { this.status.textContent = error.message }
-        finally { this.busy = false }
+            this.status.textContent = '已保存。可直接拖动模型调整位置。'
+        } catch (error) {
+            if (!signal.aborted) {
+                this.setAction('')
+                this.status.textContent = error.message
+            }
+        }
     }
 }

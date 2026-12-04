@@ -59,6 +59,30 @@ export default class Camera
         if(mode === 'chase') this.chaseHeading = this.carHeading
     }
 
+    enterBuildView(surface)
+    {
+        this.drivingEye = this.instance.position.clone()
+        this.drivingOrientation = this.instance.quaternion.clone()
+        const target = this.mode === 'free' ? this.orbitControls.target.clone() : this.focus.clone()
+        const orbit = new OrbitControls(this.instance, surface)
+        orbit.target.copy(target)
+        orbit.minDistance = 2
+        orbit.maxDistance = 65
+        orbit.maxPolarAngle = Math.PI * .48
+        orbit.screenSpacePanning = false
+        orbit.update()
+        this.buildOrbit = orbit
+    }
+
+    leaveBuildView()
+    {
+        this.buildOrbit.dispose()
+        this.buildOrbit = null
+        this.instance.position.copy(this.drivingEye)
+        this.instance.quaternion.copy(this.drivingOrientation)
+        this.instance.updateMatrixWorld()
+    }
+
     setAngle()
     {
         // Set up
@@ -120,6 +144,7 @@ export default class Camera
         // Time tick
         this.time.on('tick', () =>
         {
+            if(this.buildOrbit) return
             // Reading a book temporarily frames its stage, including in free view.
             if(this.mode === 'free')
             {

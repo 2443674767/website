@@ -7,11 +7,8 @@ import test from 'node:test'
 
 const url = process.env.BUILD_MAP_URL
 const model = {id:'fixture-ramp', name:'练车坡', kind:'ramp', width:4, length:8, height:2, public:true}
-test('map entry, touch placement, independent axis editing, restoration and deletion', {skip:!url}, async () => {
-    const require = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
-    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
-    try {
-        const page = await browser.newPage({viewport:{width:320,height:700},hasTouch:true})
+async function openBuilder(page) {
+    if (new URL(url).hostname === '127.0.0.1' || new URL(url).hostname === 'localhost') {
         const files = JSON.parse(await readFile(new URL('../model-files.json',import.meta.url)))
         await page.route('**/api/assets', route => route.fulfill({json:{version:'fixture'}}))
         await page.route('**/api/releases/*/models?*', async route => {
@@ -22,9 +19,18 @@ test('map entry, touch placement, independent axis editing, restoration and dele
             const name = new URL(route.request().url()).pathname.split('/').pop()
             return route.fulfill({path:fileURLToPath(new URL('../static/' + files[name], import.meta.url))})
         })
-        await page.route('**/api/world/build-models', route => route.fulfill({json:{models:[model]}}))
-        await page.route('**/api/world/build-models/fixture-ramp', route => route.fulfill({json:model}))
-        await page.goto(url + '#build')
+    }
+    await page.route('**/api/world/build-models', route => route.fulfill({json:{models:[model]}}))
+    await page.route('**/api/world/build-models/fixture-ramp', route => route.fulfill({json:model}))
+    await page.goto(url + '#build')
+}
+
+test('map entry, touch placement, independent axis editing, restoration and deletion', {skip:!url}, async () => {
+    const require = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
+    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+    try {
+        const page = await browser.newPage({viewport:{width:320,height:700},hasTouch:true})
+        await openBuilder(page)
         const panel = page.getByRole('region',{name:'建造模式'})
         await panel.waitFor({timeout:15000})
         await panel.getByRole('button',{name:'放置模型'}).click()
@@ -47,5 +53,110 @@ test('map entry, touch placement, independent axis editing, restoration and dele
         assert.equal(await size.inputValue(), '1.5')
         await panel.getByRole('button',{name:'删除实例'}).click()
         assert.equal(await page.evaluate(() => window.application.world.buildMode.layout.objects.size),0)
+    } finally { await browser.close() }
+})
+
+test('build camera orbits and pans, previews and drags a model before saving', {skip:!url}, async () => {
+    const require = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
+    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+    try {
+        const page = await browser.newPage({viewport:{width:1280,height:800}})
+        await openBuilder(page)
+        const panel = page.getByRole('region',{name:'建造模式'})
+        const place = panel.locator('[data-place]')
+        await place.waitFor({timeout:30000})
+        const pose = () => page.evaluate(() => window.application.camera.instance.position.toArray())
+        const stored = () => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('personal-hub-build-instance-v1:')).map(key => JSON.parse(localStorage[key])))
+        const drag = async (x,y,dx,dy,button='left') => {
+            await page.mouse.move(x,y)
+            await page.mouse.down({button})
+            await page.mouse.move(x+dx,y+dy,{steps:5})
+            await page.mouse.up({button})
+        }
+        for (const button of ['left','right']) {
+            const before = await pose()
+            await drag(540,330,65,18,button)
+            const after = await pose()
+            assert.ok(Math.hypot(...after.map((v,i) => v-before[i])) > .25, button+' drag moves the camera')
+        }
+        await page.mouse.move(520,360)
+        await place.click()
+        await page.mouse.move(520,360)
+        const ghostPosition = () => page.evaluate(() => window.application.world.buildMode.ghost?.position.toArray())
+        await page.waitForFunction(() => window.application.world.buildMode.ghost?.visible)
+        const first = await ghostPosition()
+        await page.mouse.move(560,405)
+        const second = await ghostPosition()
+        assert.notDeepEqual(second,first)
+        assert.equal((await stored()).length,0)
+        await page.mouse.click(560,405)
+        await panel.getByLabel('位置 X',{exact:true}).waitFor()
+        const [item] = await stored()
+        assert.ok(Math.hypot(...item.position.map((n,i) => n-second[i])) < .03)
+        const pick = await page.evaluate(id => {
+            const visual=window.application.world.buildMode.layout.objects.get(id).visual
+            const pos=visual.position.clone()
+            pos.z += .8
+            pos.project(window.application.camera.instance)
+            return [(pos.x+1)*innerWidth/2,(1-pos.y)*innerHeight/2]
+        },item.id)
+        await page.mouse.move(...pick)
+        await page.mouse.down()
+        await page.mouse.move(pick[0]+95,pick[1]-30,{steps:5})
+        assert.ok(await ghostPosition())
+        assert.deepEqual((await stored())[0],item)
+        await page.mouse.up()
+        const [moved] = await stored()
+        assert.equal(moved.id,item.id)
+        assert.notDeepEqual(moved.position,item.position)
+        assert.deepEqual(moved.rotation,item.rotation)
+        await place.click()
+        await page.keyboard.press('Escape')
+        assert.equal(await panel.isVisible(),true)
+        assert.equal(await ghostPosition(),undefined)
+        assert.deepEqual(await stored(),[moved])
+        await panel.getByRole('button',{name:'完成搭建'}).click()
+        assert.equal(await panel.isVisible(),false)
+    } finally { await browser.close() }
+})
+
+test('cancelling a pending placement leaves no instance and touch camera gestures never place one', {skip:!url}, async () => {
+    const require = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
+    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+    try {
+        const page = await browser.newPage({viewport:{width:800,height:650},hasTouch:true})
+        await openBuilder(page)
+        const place = page.locator('[data-place]')
+        await place.click()
+        await page.waitForFunction(() => window.application.world.buildMode.ghost?.visible)
+        const cdp = await page.context().newCDPSession(page)
+        const touch = (type,touchPoints) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints})
+        const distance = () => page.evaluate(() => window.application.camera.buildOrbit.getDistance())
+        const before = await distance()
+        await touch('touchStart',[{x:180,y:270,id:1},{x:280,y:270,id:2}])
+        await touch('touchMove',[{x:150,y:290,id:1},{x:310,y:290,id:2}])
+        await touch('touchEnd',[])
+        assert.ok(Math.abs(await distance()-before) > 1)
+        assert.equal(await page.evaluate(() => window.application.world.buildMode.layout.items.size),0)
+        let notify, resume
+        const requested = new Promise(resolve => { notify = resolve })
+        const gate = new Promise(resolve => { resume = resolve })
+        await page.route('**/api/world/build-models/fixture-ramp', async route => {
+            notify()
+            await gate
+            await route.fulfill({json:model}).catch(() => {})
+        })
+        await page.touchscreen.tap(220,300)
+        await requested
+        await page.getByRole('button',{name:'完成搭建'}).click()
+        resume()
+        await page.getByRole('button',{name:'建造模式',exact:true}).click()
+        await page.getByRole('button',{name:'放置模型'}).click()
+        await page.waitForFunction(() => window.application.world.buildMode.ghost?.visible)
+        const state = await page.evaluate(() => {
+            const layout = window.application.world.buildMode.layout
+            return [layout.items.size, layout.objects.size, [...layout.assets.values()][0].refs]
+        })
+        assert.deepEqual(state,[0,0,1])
     } finally { await browser.close() }
 })

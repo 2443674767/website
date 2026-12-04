@@ -34,7 +34,7 @@ export default class SectionStream
     update(now)
     {
         const car = this.physics.car.chassis.body.position
-        const focus = this.camera?.mode === 'free' ? this.camera.orbitControls.target : car
+        const focus = this.camera?.buildOrbit?.target ?? (this.camera?.mode === 'free' ? this.camera.orbitControls.target : car)
         let nearest = Infinity
         let message = ''
         for(const region of this.regions)

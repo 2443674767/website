@@ -88,12 +88,12 @@ async function meshHull(visitVertices) {
     return { vertices, faces, center }
 }
 
-export async function getCollisionHulls(visual) {
+export async function getCollisionHulls(visual, signal) {
     const hulls = []
     await visitBuildMeshes(visual, async visitVertices => {
         const hull = await meshHull(visitVertices)
         if (hull) hulls.push(hull)
-    })
+    }, signal)
     if (!hulls.length) throw new Error('模型没有可碰撞的表面')
     return hulls
 }

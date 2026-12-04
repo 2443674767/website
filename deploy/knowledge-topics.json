@@ -180,7 +180,7 @@
       "frontend/3d/test/section-stream.test.js": "prefetch begins near the section and its barrier stays in place until mounting is complete",
       "frontend/3d/test/garage.test.js": "车型配色可独立收藏，重新进入后恢复当前车辆"
     },
-    "reviewed": "48f5127f99a925d4c34200a8e12ea8ea85f55e1e2b4b3333209fe64a7f71fecc"
+    "reviewed": "1525f8e4234ec6bb2925d9aa228886c5a1536beacaf0008441b021d076b8e35e"
   },
   "小游戏厅": {
     "source": [
@@ -392,14 +392,16 @@
       "server/build_model_glb.go",
       "frontend/3d/src/build/colliders.js",
       "frontend/3d/src/build/MapBuildMode.js",
+      "frontend/3d/src/javascript/Camera.js",
       "frontend/3d/src/model-library/library.js"
     ],
     "tests": {
       "server/build_models_test.go": "TestBuildModelCatalogPrivacyAndPersistence",
       "frontend/3d/test/map-build.test.js": "reload restores authored transforms and physical behavior after simulation, then deletion persists",
       "server/build_model_glb_large_test.go": "TestBuildGLBSeparateSceneDrawCounts",
-      "server/build_model_storage_test.go": "TestBuildModelLargeFileRoundTrip"
+      "server/build_model_storage_test.go": "TestBuildModelLargeFileRoundTrip",
+      "frontend/3d/test/map-build.browser.mjs": "build camera orbits and pans, previews and drags a model before saving"
     },
-    "reviewed": "02fc69c1978bcb85fbe38b3b677961aaf5e461b508643ecfe0831b0be9d4d27d"
+    "reviewed": "9556c2ee85141ea49fe80000091fb70d7c8cddb09807e4da89ffbab9694bfb59"
   }
 }

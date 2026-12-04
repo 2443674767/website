@@ -47,6 +47,7 @@ export default class Controls extends EventEmitter
 
         this.keyboard.events.keyDown = (_event) =>
         {
+            if(this.camera.buildOrbit) return
             switch(_event.code)
             {
                 case 'ArrowUp':
@@ -90,6 +91,7 @@ export default class Controls extends EventEmitter
 
         this.keyboard.events.keyUp = (_event) =>
         {
+            if(this.camera.buildOrbit) return
             switch(_event.code)
             {
                 case 'ArrowUp':

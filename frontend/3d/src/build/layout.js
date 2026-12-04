@@ -8,8 +8,8 @@ function valid(item) {
     return typeof item?.id === 'string' && typeof item.modelId === 'string' && typeof item.fixed === 'boolean' &&
         [item.position, item.rotation, item.scale].every(triplet) && item.scale.every(n => n > 0)
 }
-async function fetchModel(id) {
-    const response = await fetch(`/api/world/build-models/${encodeURIComponent(id)}`, {cache:'no-store'})
+async function fetchModel(id, signal) {
+    const response = await fetch(`/api/world/build-models/${encodeURIComponent(id)}`, {cache:'no-store', signal})
     if (!response.ok) throw new Error('模型已移除或暂时无法访问')
     return response.json()
 }
@@ -71,22 +71,32 @@ export class BuildLayout {
         }
         await Promise.all([worker(), worker()])
     }
-    async acquire(model) {
+    retain(model) {
         let asset = this.assets.get(model.id)
         if (!asset) {
-            asset = {id:model.id, refs:0}
+            asset = {id:model.id, refs:0, controller:new AbortController()}
             this.assets.set(model.id, asset)
-            asset.ready = this.loadVisual(model).then(async visual => {
+            const {signal} = asset.controller
+            asset.ready = this.loadVisual(model, signal).then(async visual => {
+                if (signal.aborted) {
+                    disposeBuildVisual(visual)
+                    signal.throwIfAborted()
+                }
                 asset.visual = visual
-                asset.hulls = await getCollisionHulls(visual)
+                asset.hulls = await getCollisionHulls(visual, signal)
             })
         }
         asset.refs++
+        return asset
+    }
+    async acquire(model) {
+        const asset = this.retain(model)
         try { await asset.ready; return asset }
         catch (error) { this.release(asset); throw error }
     }
     release(asset) {
         if (--asset.refs === 0) {
+            asset.controller.abort()
             this.assets.delete(asset.id)
             if (asset.visual) disposeBuildVisual(asset.visual)
         }
@@ -121,11 +131,17 @@ export class BuildLayout {
         this.physics.broadphase.dirty = true
         visual.updateMatrixWorld(true)
     }
-    async add(model, position) {
-        const current = await this.fetchModel(model.id)
+    async add(model, position, signal) {
+        const current = await this.fetchModel(model.id, signal)
+        signal?.throwIfAborted()
         const item = { id:crypto.randomUUID(), modelId:current.id, name:current.name, position, rotation:[0,0,0], scale:[1,1,1], fixed:true }
         if (!valid(item)) throw new Error('模型位置无效')
-        this.mount(item, await this.acquire(current))
+        const asset = await this.acquire(current)
+        if (signal?.aborted) {
+            this.release(asset)
+            signal.throwIfAborted()
+        }
+        this.mount(item, asset)
         try { this.save(item) } catch (error) { this.detach(item.id); throw error }
         this.items.set(item.id, item)
         return item
