@@ -1,7 +1,10 @@
 import shaderFragment from '../../shaders/glows/fragment.glsl'
 import shaderVertex from '../../shaders/glows/vertex.glsl'
 
-export default {
+import { Color, Vector2 } from 'three'
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
+
+const shader = {
     uniforms:
     {
         tDiffuse: { type: 't', value: null },
@@ -12,4 +15,15 @@ export default {
     },
     vertexShader: shaderVertex,
     fragmentShader: shaderFragment
+}
+
+export function createGlowsPass() {
+    const pass = new ShaderPass(shader)
+    pass.color = '#e9f3ff'
+    const uniforms = pass.material.uniforms
+    uniforms.uPosition.value = new Vector2(0, 0.25)
+    uniforms.uRadius.value = 0.7
+    uniforms.uColor.value = new Color(pass.color)
+    uniforms.uAlpha.value = 0.14
+    return pass
 }

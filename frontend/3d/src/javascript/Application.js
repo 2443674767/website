@@ -12,7 +12,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import BlurPass from './Passes/Blur.js'
-import GlowsPass from './Passes/Glows.js'
+import { createGlowsPass } from './Passes/Glows.js'
 
 export default class Application
 {
@@ -162,12 +162,7 @@ export default class Application
             folder.add(this.passes.verticalBlurPass.material.uniforms.uStrength.value, 'y').step(0.001).min(0).max(10)
         }
 
-        this.passes.glowsPass = new ShaderPass(GlowsPass)
-        this.passes.glowsPass.color = '#e9f3ff'
-        this.passes.glowsPass.material.uniforms.uPosition.value = new THREE.Vector2(0, 0.25)
-        this.passes.glowsPass.material.uniforms.uRadius.value = 0.7
-        this.passes.glowsPass.material.uniforms.uColor.value = new THREE.Color(this.passes.glowsPass.color)
-        this.passes.glowsPass.material.uniforms.uAlpha.value = 0.14
+        this.passes.glowsPass = createGlowsPass()
 
         // Debug
         if(this.debug)

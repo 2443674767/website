@@ -3,6 +3,8 @@ document.querySelector('[data-garage]').onclick=openGarage
 const embedded = window.parent !== window
 const rc = new URLSearchParams(location.search).get('mode') === 'rc'
 if (embedded) {
+    document.querySelector('[data-return]').textContent = '← 返回驾驶'
+    document.querySelector('[data-chooser]').hidden = false
     function returnToMap() { parent.postMessage('return-to-world', location.origin) }
     document.querySelector('[data-return]').onclick = event => {
         event.preventDefault()

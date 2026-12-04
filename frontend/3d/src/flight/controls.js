@@ -7,7 +7,7 @@ export function createFlightControls(map, reset) {
     root.setAttribute('aria-label', '飞行控制台')
     root.innerHTML = `
         <div class="flight-heading"><i class="flight-compass" aria-hidden="true"></i><div><strong data-title></strong><span data-bearing></span></div></div>
-        <div class="flight-actions"><button type="button" data-help aria-expanded="false" aria-controls="flight-help">操控</button><button type="button" data-home>选地图 ↗</button></div>
+        <div class="flight-actions"><button type="button" data-help aria-expanded="false" aria-controls="flight-help">操控</button><button type="button" data-home>返回选图</button></div>
         <div id="flight-help" class="flight-help" hidden><b>飞行操控</b><p><kbd>W</kbd> <kbd>S</kbd> 前进 / 后退<br><kbd>A</kbd> <kbd>D</kbd> 向左 / 向右转<br><kbd>空格</kbd> / <kbd>Shift</kbd> 上升 / 下降<br><kbd>R</kbd> 回到起飞点</p><p class="flight-touch-help">拖动左摇杆前进、后退和转向。按住右侧箭头升降，松开后悬停。</p><button type="button" data-reset>回到起飞点</button></div>
         <div class="flight-voice"></div>
         <div class="flight-instruments"><div><span>高度</span><b data-alt>0</b><small>m</small></div><div><span>航速</span><b data-speed>0</b><small>m/s</small></div></div>

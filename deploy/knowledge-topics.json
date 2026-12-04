@@ -91,7 +91,7 @@
     "tests": {
       "deploy/test_knowledge_release.py": "test_public_work_boards_and_contact_destinations"
     },
-    "reviewed": "ea80f8b0f7d71fef172fd3dcaff32cd73fb8dcb79d56546fb6e40640fa5938ae"
+    "reviewed": "ef2a8cb7062f0b6caf51301d5a8c55d2409279cf21c022047d3964d336e9446c"
   },
   "给站长留言": {
     "source": [
@@ -127,7 +127,7 @@
       "frontend/3d/test/contact-courtyard.test.js": "the exhibit row fits between the walls and the road runs under both gatehouses",
       "deploy/test_knowledge_release.py": "test_public_work_boards_and_contact_destinations"
     },
-    "reviewed": "31fd2e29a0552bdd21a237f41be78f7e6eb3361af7db881cb0282ae550c93adf"
+    "reviewed": "6ea3ef43eb2d9cff4e62dc0914d18e92e5e49412883ef94c3e7b6792c8304f01"
   },
   "雷速登遥控赛车": {
     "source": [
@@ -186,6 +186,8 @@
       "frontend/3d/src/garage/preview.js",
       "frontend/3d/src/launch.js",
       "frontend/3d/src/flight/flight.js",
+      "frontend/3d/src/flight/startingScreen.js",
+      "frontend/3d/src/javascript/World/startingLabels.js",
       "frontend/3d/src/flight/motion.js",
       "frontend/3d/resources/sky-islands/build.py"
     ],
@@ -194,7 +196,7 @@
       "frontend/3d/test/garage.test.js": "车型配色可独立收藏，重新进入后恢复当前车辆",
       "frontend/3d/src/flight/flight.browser.mjs": "signed flight assets, launch gate, keyboard, touch, cockpit and exit"
     },
-    "reviewed": "7b51e222d8c3dac7c987e5f72efe205a400a588d4b8df3926f0a435ebeb05694"
+    "reviewed": "7d45327acde46d7c7824b1c87903265662b55a6af935f6fc798b00a33a5d3fb1"
   },
   "小游戏厅": {
     "source": [
@@ -430,6 +432,6 @@
       "server/default_map_test.go": "TestDefaultMapCopiesPublicSnapshotAndKeepsModelAccess",
       "frontend/3d/test/native-scenery.test.js": "a streamed compound model applies the saved position"
     },
-    "reviewed": "8b06bed9fb571e9eddf13bea82b596584867f4598483432168ac07b329bf408c"
+    "reviewed": "ed31ef9c3e9eb2ed59dedb40a1726e88a40e5143e1f687402f5c7a5ad0953e8e"
   }
 }

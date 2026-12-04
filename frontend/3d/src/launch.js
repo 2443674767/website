@@ -11,12 +11,11 @@ export function openWorldLauncher() {
     window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
     const panel = document.querySelector('#world-launcher')
     const find = selector => panel.querySelector(selector)
-    const list = find('[data-map-list]')
-    const loading = find('[data-map-loading]')
+    const loading = document.querySelector('[data-map-loading]')
+    const label = loading.querySelector('[data-loading-label]')
     const status = find('[data-directory-status]')
-    const start = find('[data-start-world]')
+    const start = loading.querySelector('[data-start-world]')
     const retry = find('[data-retry-world]')
-    const progress = find('progress')
     const canvas = document.querySelector('.js-canvas')
     const destination = new URL(location.href)
     const mountain = destination.searchParams.has('mountain')
@@ -33,26 +32,34 @@ export function openWorldLauncher() {
         panel.hidden = true
         document.body.classList.remove('choosing-world')
     }
-    find('[data-back-world]').onclick = () => location.assign('/')
+    document.querySelector('[data-back-world]').onclick = async event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        const world = window.application?.world
+        if (!world?.buildMode) return
+        event.preventDefault()
+        // Edits already have local drafts and the visit write uses keepalive.
+        // A stalled connection must still let the visitor leave the map.
+        await Promise.race([
+            Promise.allSettled([world.buildMode.cloud?.flush(), world.mapVisits.flush()]),
+            new Promise(resolve => setTimeout(resolve, 1500))
+        ])
+        location.assign('/')
+    }
     async function land(manualStart) {
         const {default:Application} = await import('./javascript/Application.js')
         const app = new Application({$canvas:canvas, useComposer:true, manualStart})
         window.application = app
-        app.resources.on('progress.launcher', value => { progress.value = value })
-        await app.world.startingScreen.ready
-        return {start:() => app.world.startingScreen.area.interact(false)}
+        const screen = app.world.startingScreen
+        screen.area.on('interact.launcher', () => { loading.hidden = true })
+        label.hidden = true
+        await screen.ready
+        return {start:() => screen.area.interact(false)}
     }
     async function choose(map) {
         if (busy) return
         busy = true
-        list.hidden = retry.hidden = start.hidden = true
+        dismiss()
         loading.hidden = false
-        status.textContent = ''
-        find('[data-loading-title]').textContent = map.name
-        const label = find('[data-loading-label]')
-        label.textContent = '正在加载地图…'
-        progress.hidden = false
-        progress.removeAttribute('value')
         const url = new URL(location.href)
         url.searchParams.set('map',map.id)
         if (url.hash === '#enter' || (map.sceneKind === 'flight' && url.hash === '#drive')) url.hash = ''
@@ -64,24 +71,22 @@ export function openWorldLauncher() {
             if (flying) {
                 const {loadFlight} = await import('./flight/flight.js')
                 scene = await loadFlight({canvas, map:{...map, account:directory?.account, visit:directory?.visit, legacy:directory?.legacy},
-                    onProgress:value => {progress.value = value}})
+                    onLoadingScreen:() => { label.hidden = true }})
             } else {
                 scene = await land(true)
             }
-            progress.hidden = true
-            label.textContent = '地图已就绪'
             start.textContent = flying ? '开始飞行' : '开始驾驶'
             start.hidden = false
             start.onclick = () => {
                 start.disabled = true
                 document.body.classList.toggle('flying-world',flying)
-                dismiss()
+                loading.hidden = true
                 scene.start()
             }
-            start.focus({preventScroll:true})
+            if (document.activeElement === document.body) start.focus({preventScroll:true})
         } catch {
-            progress.hidden = true
-            label.textContent = '地图加载失败，或已取消公开。请重新选图。'
+            label.hidden = false
+            label.textContent = '地图加载失败，或已取消公开。请点击「返回选图」。'
         }
     }
     function card(map) {

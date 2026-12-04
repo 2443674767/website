@@ -26,6 +26,22 @@ function interactionLabel(text, keycap = false)
     return texture
 }
 
+export function createFloorBorder(halfExtents)
+{
+    const border = {}
+
+    border.geometry = new AreaFloorBorderGeometry(halfExtents.x * 2, halfExtents.y * 2, 0.25)
+    border.material = new AreaFloorBordereMaterial()
+    border.material.uniforms.uColor.value = new THREE.Color(finish.blue)
+    border.material.uniforms.uAlpha.value = 0.5
+    border.material.uniforms.uLoadProgress.value = 1
+    border.material.uniforms.uProgress.value = 1
+    border.mesh = new THREE.Mesh(border.geometry, border.material)
+    border.mesh.matrixAutoUpdate = false
+
+    return border
+}
+
 export default class Area extends EventEmitter
 {
     constructor(_options)
@@ -87,17 +103,7 @@ export default class Area extends EventEmitter
 
     setFloorBorder()
     {
-        this.floorBorder = {}
-
-        this.floorBorder.geometry = new AreaFloorBorderGeometry(this.halfExtents.x * 2, this.halfExtents.y * 2, 0.25)
-        this.floorBorder.material = new AreaFloorBordereMaterial()
-        this.floorBorder.material.uniforms.uColor.value = new THREE.Color(finish.blue)
-        this.floorBorder.material.uniforms.uAlpha.value = 0.5
-        this.floorBorder.material.uniforms.uLoadProgress.value = 1
-        this.floorBorder.material.uniforms.uProgress.value = 1
-        this.floorBorder.mesh = new THREE.Mesh(this.floorBorder.geometry, this.floorBorder.material)
-        this.floorBorder.mesh.matrixAutoUpdate = false
-
+        this.floorBorder = createFloorBorder(this.halfExtents)
         this.container.add(this.floorBorder.mesh)
     }
 

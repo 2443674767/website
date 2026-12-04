@@ -67,7 +67,7 @@ test('signed flight assets, launch gate, keyboard, touch, cockpit and exit', {sk
             await hud.getByRole('button',{name:'回到起飞点'}).click()
             await page.waitForFunction(() => Number(document.querySelector('[data-alt]').textContent) === 5)
             await page.route(url => url.pathname === '/', route => route.fulfill({contentType:'text/html',body:'选地图'}))
-            await hud.getByRole('button',{name:'选地图'}).click()
+            await hud.getByRole('button',{name:'返回选图'}).click()
             assert.equal(new URL(page.url()).pathname, '/')
             assert.deepEqual(errors,[])
             await page.close()

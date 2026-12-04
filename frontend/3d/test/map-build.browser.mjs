@@ -76,6 +76,9 @@ test('map entry, touch placement, independent axis editing, restoration and dele
         assert.equal(await size.inputValue(), '1.5')
         await panel.getByRole('button',{name:'删除实例'}).click()
         assert.equal(await page.evaluate(() => window.application.world.buildMode.layout.objects.size),0)
+        await panel.getByRole('button',{name:'完成搭建'}).click()
+        await page.getByRole('link',{name:'返回选图',exact:true}).click()
+        await page.getByRole('heading',{name:'选择地图'}).waitFor()
     } finally { await browser.close() }
 })
 
@@ -365,6 +368,9 @@ test('home and refresh wait for a visitor choice, load only that world, then off
         await fly.click()
         await page.waitForFunction(()=>document.body.classList.contains('flying-world'))
         const before=downloads.length
+        await page.getByRole('button',{name:'返回选图',exact:true}).click()
+        await island.waitFor()
+        assert.equal(new URL(page.url()).search,'')
         await page.reload()
         await island.waitFor()
         assert.equal(downloads.length,before)
@@ -373,5 +379,34 @@ test('home and refresh wait for a visitor choice, load only that world, then off
         await page.waitForFunction(()=>window.application?.world?.buildMode?.mapId==='default')
         assert.ok(downloads.slice(before).length>0)
         assert.ok(!downloads.slice(before).includes('skyDrone'))
+        await page.getByRole('link',{name:'返回选图',exact:true}).click()
+        await island.waitFor()
+        assert.equal(await page.evaluate(()=>Boolean(window.application)),false)
+    } finally {await browser.close()}
+})
+
+test('the original in-scene loading screen can be left before the models finish', {skip:!url}, async () => {
+    const require = createRequire(new URL('../../../tcp_comm/package.json',import.meta.url))
+    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+    try {
+        const page = await browser.newPage()
+        await openBuilder(page,false)
+        const sky = {id:'f'.repeat(32),name:'测试群岛',sceneKind:'flight',public:true}
+        await page.route('**/api/world/maps', r=>r.fulfill({json:{account:null, ownedMaps:[], maps:[], siteMaps:[sky]}}))
+        await page.route('**/api/world/maps/'+sky.id, r=>r.fulfill({json:sky}))
+        // Stall signed model resolution so the real WebGL loading frame stays visible.
+        await page.route('**/api/releases/*/models?*', () => {})
+        await page.goto(url)
+        for (const name of [/测试群岛/, /小站驾驶地图/]) {
+            const card = page.getByRole('button',{name})
+            await Promise.all([page.waitForRequest('**/api/releases/*/models?*'), card.click()])
+            await page.waitForFunction(()=>document.querySelector('[data-loading-label]').hidden)
+            assert.equal(await page.locator('progress').count(),0)
+            assert.equal(await page.locator('[data-start-world]').isVisible(),false)
+            assert.equal(await page.locator('#world-launcher').isVisible(),false)
+            await page.getByRole('link',{name:'返回选图',exact:true}).click()
+            await card.waitFor()
+            assert.equal(new URL(page.url()).search,'')
+        }
     } finally {await browser.close()}
 })

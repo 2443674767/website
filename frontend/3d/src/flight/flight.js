@@ -8,6 +8,7 @@ import { createFlightRoom } from './flight-room.js'
 import { createFlightControls } from './controls.js'
 import { FlightMotion } from './motion.js'
 import { createSky } from './sky.js'
+import { flightStartingScreen } from './startingScreen.js'
 import './flight.css'
 
 async function loadAircraftAndIslands(onProgress) {
@@ -33,8 +34,23 @@ async function loadAircraftAndIslands(onProgress) {
     } finally { draco.dispose() }
 }
 
-export async function loadFlight({ canvas, map, onProgress = () => {} }) {
-    const [islands, template] = await loadAircraftAndIslands(onProgress)
+export async function loadFlight({ canvas, map, onProgress = () => {}, onLoadingScreen = () => {} }) {
+    const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+    renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer:coarse)').matches ? 1.5 : 1.8))
+    const gate = flightStartingScreen(renderer)
+    onLoadingScreen()
+    let models
+    try {
+        models = await loadAircraftAndIslands(value => {
+            gate.progress(value)
+            onProgress(value)
+        })
+    } catch (error) {
+        gate.dispose()
+        renderer.dispose()
+        throw error
+    }
+    const [islands, template] = models
     const scene = new T.Scene()
     scene.add(islands)
     const backdrop = createSky(scene)
@@ -54,8 +70,6 @@ export async function loadFlight({ canvas, map, onProgress = () => {} }) {
     }
     const local = createDrone()
     scene.add(local)
-    const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-    renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer:coarse)').matches ? 1.5 : 1.8))
     const camera = new T.PerspectiveCamera(55, 1, .10, 560)
     const up = new T.Vector3(0, 1, 0)
     const eye = new T.Vector3(), look = new T.Vector3(), origin = new T.Vector3(), ray = new T.Ray()
@@ -138,6 +152,7 @@ export async function loadFlight({ canvas, map, onProgress = () => {} }) {
     function dispose() {
         if(disposed) return
         disposed = true
+        if (!started) gate.dispose()
         renderer.setAnimationLoop(null)
         window.removeEventListener('pagehide', onHide)
         room?.dispose()
@@ -160,13 +175,15 @@ export async function loadFlight({ canvas, map, onProgress = () => {} }) {
     function onHide(event) { if(!event.persisted) dispose() }
     window.addEventListener('pagehide', onHide)
     try {
-        draw(0)
+        gate.ready()
         onProgress(1)
     } catch(error) { dispose(); throw error }
     return {
         start() {
             if(started || disposed) return
             started = true
+            gate.dispose()
+            draw(0)
             ascent = .85
             controls = createFlightControls(map, reset)
             controls.display(motion)
