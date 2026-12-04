@@ -8,6 +8,7 @@ import { createFlightRoom } from './flight-room.js'
 import { createFlightControls } from './controls.js'
 import { flightDestinations } from './destinations.js'
 import { FlightMotion } from './motion.js'
+import { createFlightCamera } from './camera.js'
 import { createSky } from './sky.js'
 import { flightStartingScreen } from './startingScreen.js'
 import './flight.css'
@@ -84,9 +85,9 @@ export async function loadFlight({ canvas, map, onProgress = () => {}, onLoading
     scene.add(local)
     const camera = new T.PerspectiveCamera(55, 1, .10, 560)
     const up = new T.Vector3(0, 1, 0)
-    const eye = new T.Vector3(), look = new T.Vector3(), origin = new T.Vector3(), ray = new T.Ray()
+    const view = createFlightCamera(camera, obstacles)
     const spin = new T.Quaternion(), restoredHeading = new T.Euler(0, 0, 0, 'YXZ')
-    let viewWidth = 0, viewHeight = 0, viewHeading = 0, freshView = true
+    let viewWidth = 0, viewHeight = 0
     let controls, room, lastTime = 0, rotorAngle = 0, lastHud = -Infinity, started = false, disposed = false
     let ascent = 0
 
@@ -109,29 +110,16 @@ export async function loadFlight({ canvas, map, onProgress = () => {}, onLoading
                 if(rotor) rotor.quaternion.copy(rest[i]).multiply(spin.setFromAxisAngle(up, (i === 0 || i === 3) ? rotorAngle : -rotorAngle))
             })
         }
-        const follow = freshView ? 1 : 1 - Math.exp(-8 * dt)
-        viewHeading += Math.atan2(Math.sin(motion.heading-viewHeading), Math.cos(motion.heading-viewHeading)) * follow
-        origin.copy(local.position).y += .2
-        const distance = Math.max(5.7, 4 / camera.aspect)
-        eye.set(0, 2.45, distance).applyAxisAngle(up, viewHeading).add(origin)
-        eye.lerpVectors(camera.position, eye, follow)
-        ray.origin.copy(origin)
-        ray.direction.subVectors(eye, origin).normalize()
-        const barrier = obstacles.rayIntersect(ray, origin.distanceTo(eye) + .25)
-        if(barrier && barrier.distance < origin.distanceTo(eye) + .25) {
-            ray.at(Math.max(.18, barrier.distance - .25), eye)
-        }
-        camera.position.copy(eye)
-        look.set(0, .68, -3.7).applyAxisAngle(up, viewHeading).add(origin)
-        camera.lookAt(look)
+        view.update(local.position, motion.heading, dt)
         backdrop.position.copy(camera.position)
+        local.visible = view.showAircraft
         renderer.render(scene, camera)
-        freshView = false
+        local.visible = true
     }
     function reset() {
         motion.reset()
         obstacles.update(motion.position)
-        freshView = true
+        view.reset()
         ascent = 0
     }
     function restorePose(pose) {
@@ -143,7 +131,7 @@ export async function loadFlight({ canvas, map, onProgress = () => {}, onLoading
         local.position.copy(motion.position)
         local.rotation.set(0, motion.heading, 0)
         ascent = 0
-        freshView = true
+        view.reset()
     }
     function frame(time) {
         const dt = Math.min(.06, (time - lastTime) / 1000)
@@ -193,7 +181,7 @@ export async function loadFlight({ canvas, map, onProgress = () => {}, onLoading
             gate.dispose()
             draw(0)
             ascent = .85
-            controls = createFlightControls({map, reset, destinations, motion, getRoom: () => room, aircraft: local, getNickname: () => room?.nickname})
+            controls = createFlightControls({map, reset, view, destinations, motion, getRoom: () => room, aircraft: local, getNickname: () => room?.nickname})
             controls.display()
             room = createFlightRoom({ map, scene, createDrone, getPose: () => local, restorePose,
                 account: map.account, visit: map.visit, voiceHost: controls.voiceHost,

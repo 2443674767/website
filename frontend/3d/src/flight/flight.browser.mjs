@@ -54,6 +54,13 @@ test('signed flight assets, launch gate, keyboard, touch, cockpit and exit', {sk
             const choose = hud.getByRole('button', {name:/选择飞行目的地/})
             assert.equal(await choose.count(), 1, 'pilots can discover the available destinations')
             assert.equal(await hud.getByRole('button', {name:/^进入/}).count(), 0)
+            const view = hud.getByRole('button', {name:/切换视角/})
+            for(const mode of ['第一人称', '俯视', '跟随']) {
+                if(mobile) await view.tap()
+                else await page.keyboard.press('v')
+                assert.match(await view.innerText(),new RegExp(mode))
+            }
+            assert.deepEqual([...transferred].sort(),launch)
             await choose.click()
             const routes = page.getByRole('dialog', {name:'选择飞行目的地'})
             assert.equal(await routes.locator('[data-destination]').count(), 13)
@@ -98,6 +105,8 @@ test('signed flight assets, launch gate, keyboard, touch, cockpit and exit', {sk
                 await enter.tap()
                 const visit = page.getByRole('dialog', {name:'起点广场'})
                 await visit.getByText('飞行手册', {exact:true}).waitFor()
+                await page.keyboard.press('v')
+                assert.match(await hud.locator('[data-view]').textContent(),/跟随/)
                 assert.equal(new URL(page.url()).pathname, '/flight-fixture')
                 await visit.getByRole('button', {name:'继续飞行',exact:true}).tap()
                 await enter.waitFor()

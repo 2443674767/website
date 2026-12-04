@@ -53,6 +53,7 @@
     display: flex; align-items: center; gap: 13px; bottom: var(--edge-bottom);
     left: var(--edge-x); padding: 8px 13px; font-variant-numeric: tabular-nums;
 }
+.flight-instruments [data-view] { min-height: 42px; padding: 0 8px; border: 1px solid #c0dacc55; border-radius: 8px; color: #e5f1df; background: #ffffff10; font: inherit; font-size: 13px; white-space: nowrap; pointer-events: auto; cursor: pointer; }
 .flight-instruments > div { display: flex; align-items: baseline; gap: 3px; }
 .flight-instruments > div + div { border-left: 1px solid #ffffff38; padding-left: 13px; }
 .flight-instruments span { color: #bbd9d3; font-size: 11px; margin-right: 3px; }

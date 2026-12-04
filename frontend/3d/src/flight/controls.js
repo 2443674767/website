@@ -2,10 +2,10 @@ import { createDestinationNavigation } from './destinations.js'
 
 import { createIslandVisit } from './islandVisit.js'
 
-const flightKeys = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyR'])
+const flightKeys = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyR', 'KeyV'])
 const bearings = ['北', '东北', '东', '东南', '南', '西南', '西', '西北']
 
-export function createFlightControls({map, reset, destinations, motion, getNickname, getRoom, aircraft}) {
+export function createFlightControls({map, reset, view, destinations, motion, getNickname, getRoom, aircraft}) {
     const root = document.createElement('section')
     root.className = 'flight-hud'
     root.tabIndex = -1
@@ -13,7 +13,7 @@ export function createFlightControls({map, reset, destinations, motion, getNickn
     root.innerHTML = `
         <div class="flight-heading"><i class="flight-compass" aria-hidden="true"></i><div><strong data-title></strong><span data-bearing></span></div></div>
         <div class="flight-actions"><button type="button" data-help aria-expanded="false" aria-controls="flight-help">操控</button><button type="button" data-home>返回选图</button></div>
-        <div id="flight-help" class="flight-help" hidden><b>飞行操控</b><p><kbd>W</kbd> <kbd>S</kbd> 前进 / 后退<br><kbd>A</kbd> <kbd>D</kbd> 向左 / 向右转<br><kbd>空格</kbd> / <kbd>Shift</kbd> 上升 / 下降<br><kbd>R</kbd> 回到起飞点</p><p class="flight-touch-help">拖动左摇杆前进、后退和转向。按住右侧箭头升降，松开后悬停。</p><button type="button" data-reset>回到起飞点</button></div>
+        <div id="flight-help" class="flight-help" hidden><b>飞行操控</b><p><kbd>W</kbd> <kbd>S</kbd> 前进 / 后退<br><kbd>A</kbd> <kbd>D</kbd> 向左 / 向右转<br><kbd>空格</kbd> / <kbd>Shift</kbd> 上升 / 下降<br><kbd>V</kbd> 切换视角<br><kbd>R</kbd> 回到起飞点</p><p class="flight-touch-help">拖动左摇杆前进、后退和转向。按住右侧箭头升降，松开后悬停。点仪表旁的视角按钮切换镜头。</p><button type="button" data-reset>回到起飞点</button></div>
         <section class="flight-navigation" aria-label="飞行导航">
             <button type="button" data-choose aria-haspopup="dialog" aria-controls="flight-destinations">选择飞行目的地</button>
             <span data-route></span>
@@ -24,7 +24,7 @@ export function createFlightControls({map, reset, destinations, motion, getNickn
             <div class="flight-destination-list"></div>
         </dialog>
         <div class="flight-voice"></div>
-        <div class="flight-instruments"><div><span>高度</span><b data-alt>0</b><small>m</small></div><div><span>航速</span><b data-speed>0</b><small>m/s</small></div></div>
+        <div class="flight-instruments"><div><span>高度</span><b data-alt>0</b><small>m</small></div><div><span>航速</span><b data-speed>0</b><small>m/s</small></div><button type="button" data-view title="切换视角（V）"></button></div>
         <div class="flight-stick" aria-label="飞行摇杆"><span aria-hidden="true">↑</span><i></i></div>
         <div class="flight-lift"><button type="button" aria-label="上升" data-lift="1">↑</button><button type="button" aria-label="下降" data-lift="-1">↓</button></div>`
     const title = root.querySelector('[data-title]')
@@ -52,6 +52,20 @@ export function createFlightControls({map, reset, destinations, motion, getNickn
         releaseStick()
         root.querySelectorAll('[data-active]').forEach(button => button.removeAttribute('data-active'))
     }
+    const viewButton = root.querySelector('[data-view]')
+    viewButton.hidden = !view
+    function showView(label) {
+        viewButton.textContent = '视角 · ' + label
+        viewButton.setAttribute('aria-label', '切换视角，当前' + label)
+    }
+    function nextView() {
+        if(view) showView(view.next())
+    }
+    if(view) showView(view.label)
+    viewButton.onclick = () => {
+        nextView()
+        root.focus({preventScroll:true})
+    }
     window.addEventListener('blur', clear, options)
     document.addEventListener('visibilitychange', clear, options)
     window.addEventListener('keydown', event => {
@@ -59,6 +73,7 @@ export function createFlightControls({map, reset, destinations, motion, getNickn
         if(event.target.closest?.('input,textarea,select,[contenteditable="true"],dialog[open]')) return
         if(event.code === 'Space' && event.target.closest?.('button,a,summary')) return
         event.preventDefault()
+        if(event.code === 'KeyV') { if(!event.repeat) nextView(); return }
         if(event.code === 'KeyR' && !event.repeat) { clear(); reset(); return }
         keys.add(event.code)
     }, options)

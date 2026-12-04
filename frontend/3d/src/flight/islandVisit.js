@@ -10,6 +10,7 @@ function mountSquare(id, host, context) {
         host.innerHTML = `<article class="flight-guide"><h3>飞行手册</h3>
             <dl><dt>前进与转向</dt><dd>用 W、S 前进或后退，A、D 转向。触屏拖动左摇杆。</dd>
             <dt>升降与悬停</dt><dd>空格上升，Shift 下降。触屏按住右侧升降按钮，松开即可悬停。</dd>
+            <dt>切换视角</dt><dd>按 V 或点仪表旁的视角按钮，在跟随、第一人称和俯视间切换。</dd>
             <dt>探访空岛</dt><dd>在右上角选择目的地，按方位和高度靠近岛前，再点「进入」。</dd></dl>
             <button type="button">返回起飞点</button></article>`
         host.querySelector('button').onclick = () => { context.reset(); context.close() }

@@ -202,7 +202,8 @@
       "frontend/3d/src/flight/islandStream.js",
       "frontend/3d/src/flight/bowling.js",
       "frontend/3d/src/flight/wigs.js",
-      "frontend/3d/src/flight/readingProjects.js"
+      "frontend/3d/src/flight/readingProjects.js",
+      "frontend/3d/src/flight/camera.js"
     ],
     "tests": {
       "frontend/3d/test/section-stream.test.js": "prefetch begins near the section and its barrier stays in place until mounting is complete",
@@ -214,9 +215,10 @@
       "frontend/3d/test/landmark-arrival.test.js": "a moved bowling entrance waits for every barrier its chassis overlaps before parking",
       "frontend/3d/test/flight-stream.test.js": "signed island chunks reconstruct the complete author model and the gate needs only two nearby chunks",
       "frontend/3d/src/flight/activities.browser.mjs": "island visitors play bowling, wear a wig, and enter the lemon code with touch and keyboard",
-      "frontend/3d/src/flight/reading.browser.mjs": "island reading uses the public catalogs, visitor actions, original boards and contact targets"
+      "frontend/3d/src/flight/reading.browser.mjs": "island reading uses the public catalogs, visitor actions, original boards and contact targets",
+      "frontend/3d/src/flight/camera.test.js": "each flight camera switches in place, follows the heading and avoids scenery"
     },
-    "reviewed": "ea989b807a0c182d9850e026bf2cfd6488229e24445fb167dabc11e5326ebe6e"
+    "reviewed": "f283b25ec6d4287b9842fffb5ab99f1c2a75bbe5e251b07c0f333ef2fab84214"
   },
   "小游戏厅": {
     "source": [
