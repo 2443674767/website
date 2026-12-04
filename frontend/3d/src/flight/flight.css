@@ -45,9 +45,12 @@
 .flight-help {
     z-index: 3; top: calc(var(--edge-y) + 51px); right: var(--edge-right); padding: 15px;
     width: min(235px, 75vw); pointer-events: auto; line-height: 1.65; font-size: 13px;
+    max-height: calc(100dvh - var(--edge-y) - var(--edge-bottom) - 51px); box-sizing: border-box; overflow-y: auto;
 }
 .flight-help[hidden] { display: none; }
 .flight-help p { margin: 8px 0 12px; line-height: 2; color: #d2e6de; }
+.flight-help .flight-music-credit { margin: 12px 0 0; border-top: 1px solid #fffae532; padding-top: 9px; line-height: 1.6; }
+.flight-music-credit a { color: #bfe7dc; text-decoration: underline; }
 .flight-help kbd { display: inline-block; font: 11px ui-monospace, monospace; color: #fff9e9; border: 1px solid #ffffff40; border-radius: 4px; padding: 2px 4px; }
 .flight-voice {
     position: absolute; left: var(--edge-x); top: calc(var(--edge-y) + 68px);

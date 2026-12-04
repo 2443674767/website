@@ -14,8 +14,10 @@ export function createFlightControls({map, reset, view, destinations, motion, ge
     root.innerHTML = `
         <div class="flight-heading"><i class="flight-compass" aria-hidden="true"></i><div><strong data-title></strong><span data-bearing></span></div></div>
         <audio loop preload="none"></audio>
-        <div class="flight-actions"><button type="button" data-music aria-label="飞行配乐《云岫》" aria-pressed="false">音乐</button><button type="button" data-help aria-expanded="false" aria-controls="flight-help">操控</button><button type="button" data-home>返回选图</button></div>
-        <div id="flight-help" class="flight-help" hidden><b>飞行操控</b><p><kbd>W</kbd> <kbd>S</kbd> 前进 / 后退<br><kbd>A</kbd> <kbd>D</kbd> 向左 / 向右转<br><kbd>空格</kbd> / <kbd>Shift</kbd> 上升 / 下降<br><kbd>V</kbd> 切换视角<br><kbd>R</kbd> 回到起飞点</p><p class="flight-touch-help">拖动左摇杆前进、后退和转向。按住右侧箭头升降，松开后悬停。点仪表旁的视角按钮切换镜头。</p><button type="button" data-reset>回到起飞点</button></div>
+        <div class="flight-actions"><button type="button" data-music aria-label="飞行配乐《流水》" aria-pressed="false">音乐</button><button type="button" data-help aria-expanded="false" aria-controls="flight-help">操控</button><button type="button" data-home>返回选图</button></div>
+        <div id="flight-help" class="flight-help" hidden><b>飞行操控</b><p><kbd>W</kbd> <kbd>S</kbd> 前进 / 后退<br><kbd>A</kbd> <kbd>D</kbd> 向左 / 向右转<br><kbd>空格</kbd> / <kbd>Shift</kbd> 上升 / 下降<br><kbd>V</kbd> 切换视角<br><kbd>R</kbd> 回到起飞点</p><p class="flight-touch-help">拖动左摇杆前进、后退和转向。按住右侧箭头升降，松开后悬停。点仪表旁的视角按钮切换镜头。</p><button type="button" data-reset>回到起飞点</button>
+            <p class="flight-music-credit">配乐《流水》由 Charlie Huang 于 2006 年以古琴演奏。本站节选<a href="https://commons.wikimedia.org/wiki/File:Liu_Shui.ogg" target="_blank" rel="noopener noreferrer">原录音</a>，调整音量与低频，并剪辑为循环。原录音与剪辑均依 <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a> 授权。</p>
+        </div>
         <section class="flight-navigation" aria-label="飞行导航">
             <button type="button" data-choose aria-haspopup="dialog" aria-controls="flight-destinations">选择飞行目的地</button>
             <span data-route></span>

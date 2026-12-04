@@ -16,6 +16,9 @@ const parse = async bytes => (await loader.parseAsync(bytes.buffer.slice(bytes.b
 
 test('signed island chunks reconstruct the complete author model and the gate needs only two nearby chunks', async () => {
     const original = await read('models/sky-islands/islands.glb')
+    assert.equal(createHash('sha256').update(original).digest('hex'), library['models/sky-islands/islands.glb'])
+    const blend = await readFile(new URL('../resources/sky-islands/Meridian_Archipelago.blend', import.meta.url))
+    assert.equal(createHash('sha256').update(blend).digest('hex'), library['sky-islands/Meridian_Archipelago.blend'])
     const authored = await parse(original)
     const downloaded = new Map()
     const decoded = async name => {
@@ -50,8 +53,15 @@ test('signed island chunks reconstruct the complete author model and the gate ne
     assert.deepEqual(visible,['skyChunkIntro','skyChunkLaunchCay'])
     for(let i=0; i<120; i++) stream.update(spawn)
     assert.equal(downloaded.size, 3)
-    const droneBytes = (await read(files.skyDrone)).length
+    const drone = await read(files.skyDrone)
+    assert.equal(createHash('sha256').update(drone).digest('hex'), library[files.skyDrone])
+    const aircraft = await parse(drone)
+    assert.ok(aircraft.getObjectByName('Petrel_Airframe')?.isMesh)
+    for(const rotor of ['FL','FR','RL','RR']) assert.ok(aircraft.getObjectByName('Rotor_' + rotor)?.isMesh)
+    disposeObjects(aircraft)
+    const droneBytes = drone.length
     const transferred = () => [...downloaded.values()].reduce((sum, bytes) => sum + bytes, droneBytes)
+    assert.ok(transferred() < 500_000)
     assert.ok(transferred() < (original.length + droneBytes) * .1)
     // An independently restored pilot at each island prepares that local sector.
     for(const proxy of proxies) {

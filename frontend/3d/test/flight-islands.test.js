@@ -13,6 +13,17 @@ test('every driving landmark has a distinct modeled island and a reachable fligh
     const tree = new Octree().fromGraphNode(scene)
     const spawn = scene.getObjectByName('Spawn_Player').getWorldPosition(new Vector3())
     const motion = new FlightMotion(spawn)
+    // Traverse the new raised mountain gate with a full rotor-clearance sphere.
+    // Then nudge into each front column to verify that the carved opening is real.
+    const gate = scene.getObjectByName('Landmark_intro').position
+    for(let along = 6; along >= -4; along -= .25) {
+        motion.reset(new Vector3(gate.x, gate.y + 3.4, gate.z + along))
+        assert.equal(tree.sphereIntersect(motion.body), false, 'mountain gate flight path at ' + along)
+    }
+    for(const side of [-1, 1]) {
+        motion.reset(new Vector3(gate.x + side * 2.15, gate.y + 3.4, gate.z + .72))
+        assert.ok(tree.sphereIntersect(motion.body), 'missing mountain gate column on side ' + side)
+    }
     const centers = []
     for (const id of Object.keys(places)) {
         const terrain = scene.getObjectByName('Realm_' + id)

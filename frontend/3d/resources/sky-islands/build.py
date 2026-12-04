@@ -204,34 +204,38 @@ def path(m,waypoints,h):
             box(m,(*pt,h+.115),(.51,.71,.085),rng.choice(['c5b191','d5c29c']),angle+rng.uniform(-.13,.13))
 
 
-def lighthouse(m,x,y,h):
-    frustum(m,x,y,h,2.45,2.45,.52,'b8a48a',16)
-    for i,colour in enumerate([chalk,red,chalk,red,chalk]):
-        frustum(m,x,y,h+.50+i*1.32,1.73-i*.14,1.73-(i+1)*.14,1.32,colour,16)
-    for z,r,hh,c in [(7.08,1.55,.28,metal),(7.38,1.05,1.36,'ffca72'),(8.71,1.49,.20,metal)]:
-        frustum(m,x,y,h+z,r,r,hh,c,16)
-    for i in range(12):
-        a=TAU*i/12
-        frustum(m,x+cos(a),y+sin(a),h+7.39,.045,.045,1.35,metal,6)
-        xx,yy=x+1.45*cos(a),y+1.45*sin(a)
-        end=(x+1.45*cos(a+TAU/12),y+1.45*sin(a+TAU/12),h+7.95)
-        bar(m,(xx,yy,h+7.40),(xx,yy,h+7.95),.042,metal,5)
-        bar(m,(xx,yy,h+7.95),end,.055,metal,5)
-    frustum(m,x,y,h+8.90,1.55,.15,.96,red,16)
-    frustum(m,x,y,h+9.86,.08,.025,.61,metal,8)
-    for z in [1.1,4.35,6]:
-        box(m,(x,y-(1.7-z*.1),h+z),(.42,.22,.7),metal)
+def beacon_tower(m,x,y,h):
+    """Octagonal lantern room above a two-storey watch hall."""
+    steps(m,x,y-4.1,h,2.45,2.35,.95,5)
+    box(m,(x,y,h+.48),(4.8,3.7,.96),'b8bcad')
+    chamber(m,x,y,h+.95,4.7,3.5,2.75)
+    # An enclosed upper structure grows through the lower roof.
+    box(m,(x,y,h+4.64),(2.89,2.57,2.86),plaster)
+    hall(m,x,y,h+5.60,3.64,3.05,2.38)
+    for i in range(8):
+        a=TAU*i/8
+        xx,yy=x+cos(a)*1.06,y+sin(a)*1.06
+        bar(m,(xx,yy,h+6.0),(xx,yy,h+7.91),.09,timber,6)
+    profile(m,x,y,h+6.08,[(0,.63),(.30,.96),(1.4,.96),(1.7,.56)],
+            ['dcb16c','f7ce85','c38a52'],8)
 
 
-def hut(m,x,y,h):
-    box(m,(x,y,h+.93),(3.4,2.5,1.86),chalk)
-    # Roof ridge and bargeboards run east-west, giving a recognisable gable at either end.
-    verts = [(x+dx,y+dy,h+dz) for dx in [-1.92,1.92] for dy,dz in [(-1.52,1.78),(1.52,1.78),(0,2.9)]]
-    m.add(verts,[(2,1,0),(3,4,5),(0,1,4,3),(1,2,5,4),(2,0,3,5)],'b96145')
-    for dx in [-1.1,.9]:
-        box(m,(x+dx,y-1.26,h+1),(.63,.08,.69),metal)
-    box(m,(x,y-1.265,h+.67),(.62,.08,1.34),'657d76')
-    box(m,(x+1.1,y+.19,h+2.76),(.40,.42,1.12),sandstone[0])
+def windmill(m,x,y,h):
+    chamber(m,x,y+.50,h,4.8,3.6,3.56)
+    # The cloth-sailed windwheel still identifies this ridge on a distant approach.
+    hub=Vector((x,y-1.92,h+3.25))
+    bar(m,(x,y-.25,h+3.25),hub,.22,timber,8)
+    for i in range(4):
+        a=.40+i*pi/2
+        along=Vector((cos(a),0,sin(a)))
+        across=Vector((-sin(a),0,cos(a)))
+        bar(m,hub,hub+along*2.93,.075,timber,6)
+        for k in range(3):
+            inner=hub+along*(.73+k*.70)
+            outer=inner+along*.62
+            pts=[inner,outer,outer+across*.63,inner+across*.47]
+            m.add(pts,[(0,1,2,3),(3,2,1,0)],'d7bb85')
+    frustum(m,x,y+.4,h+5.61,.18,.05,.64,'a4a998',6)
 
 
 def arch(m, start, end, low, rise, band, thickness):
@@ -267,89 +271,13 @@ def bridge(m):
             box(m,(*p,(z+underside)/2),(.43,1.85,z-underside),sandstone[0],angle)
 
 
-def windmill(m,x,y,h):
-    frustum(m,x,y,h,2,1.12,4.9,chalk,10)
-    frustum(m,x,y,h+4.9,1.56,.13,1.18,'416773',10)
-    hub=Vector((x,y-1.28,h+4.65))
-    for i in range(4):
-        t=.38+i*pi/2; along=Vector((cos(t),0,sin(t))); wide=Vector((-sin(t),0,cos(t)))
-        bar(m,hub,hub+along*3.95,.085,wood,6)
-        for r in [1.25,1.73,2.21,2.69,3.17,3.65]:
-            p=hub+along*r; w=.23+.12*r
-            m.add([p,p+along*.39,p+along*.39+wide*w,p+wide*w],[(0,1,2,3),(3,2,1,0)],'f2dba9')
-    bar(m,(x,y-1.46,h+4.65),(x,y-1.21,h+4.65),.28,red)
-
-
 def observatory(m,x,y,h):
-    frustum(m,x,y,h,2.9,2.7,1.35,'e3ccab',16)
-    for i in range(5):
-        a=i*pi/10;b=(i+1)*pi/10
-        frustum(m,x,y,h+1.35+2.75*sin(a),2.75*cos(a),max(.02,2.75*cos(b)),2.75*(sin(b)-sin(a)),'569394' if i%2 else '5fa1a0',16)
-    for i in range(8):
-        t=i*TAU/8
-        box(m,(x+2.74*cos(t),y+2.74*sin(t),h+.8),(.08,.58,.52),metal,t)
-    bar(m,(x,y,h+4.1),(x+.6,y+.22,h+5.5),.15,metal)
-
-# Blender +Y maps to glTF -Z. Keep the nearest cove open towards the beacon.
-layout = [
-    ('Launch_Cay',0,-28,.5,8,8,9), ('Beacon_Head',-10,10,4,12,9,16),
-    ('Mill_Hill',18,24,6,10,8,20), ('Atlas_Observatory',-32,46,14,12,10,21),
-    ('Copper_Arch',36,54,11,12,8,14), ('Cedar_Shelf',-42,1,0,10,8,15),
-    ('Pendant_Reef',26,-10,-3.5,5.8,6.2,11), ('North_Pines',1,75,19,11,10,24),
-    ('Sundial_Spire',-58,76,10,8,8,18), ('Twin_Summit',56,87,22,13,10,25),
-    ('Far_Ridge',-26,103,15,12,8,24), ('Leeward_Skerry',-23,-23,-4,4.5,5,12),
-    ('Fern_Skerry',4,41,-7,4.5,4.4,9), ('Low_Skerry',55,20,-5,6.3,5,14),
-]
-for name,x,y,h,rx,ry,depth in layout:
-    island(name,x,y,h,rx,ry,depth)
-    detail = Mesh()
-    if name == 'Launch_Cay':
-        frustum(detail,x,y,h+.09,3.2,3.2,.22,'63787b',20)
-        # A broken landing circle and the H are legible during descent.
-        for i in range(20):
-            a=i*TAU/20
-            box(detail,(x+2.61*cos(a),y+2.61*sin(a),h+.328),(.15,.53,.012),'f2ddac',a)
-        for dx in [-.59,.59]:
-            box(detail,(x+dx,y,h+.33),(.23,2.12,.018),'f9ecc6')
-        box(detail,(x,y,h+.33),(1.1,.23,.018),'f9ecc6')
-    elif name == 'Beacon_Head':
-        lighthouse(detail,x-1,y+1,h+.09)
-        hut(detail,x+3.45,y-1.6,h+.09)
-        path(detail,[(x-1,y-1),(x+1,y-3.5),(x+4.8,y-3.5),(x+7,y+3.3)],h)
-    elif name == 'Mill_Hill':
-        windmill(detail,x+.5,y+.4,h+.09)
-    elif name == 'Atlas_Observatory':
-        observatory(detail,x,y,h+.09)
-    elif name == 'Copper_Arch':
-        arch(detail,(x-5.6,y),(x+5.6,y),h,7.1,1.37,2.35)
-    elif name in ['Twin_Summit','Far_Ridge']:
-        for dx,dy,r,hh in [(-2.8,1.2,4.5,9.5),(2.1,-.3,3.8,7.2),(4,1.5,2.4,5.5)]:
-            frustum(detail,x+dx,y+dy,h,r,r*.39,hh*.63,'697a86',7,.32)
-            frustum(detail,x+dx,y+dy,h+hh*.63,r*.39,.05,hh*.37,'e1e9dc',7,.32)
-    elif name == 'Sundial_Spire':
-        frustum(detail,x,y,h,1.45,.68,7.5,'bcc6ab',6)
-        frustum(detail,x,y,h+7.5,.68,.02,1.85,'f4cd89',6)
-    for i in range(max(3,int(rx*1.3))):
-        a=rng.uniform(0,TAU); r=rng.uniform(.53,.80)
-        xx,yy=x+cos(a)*rx*r,y+sin(a)*ry*r
-        if name in ['Mill_Hill','Beacon_Head'] and xx>x and yy<y:
-            continue
-        if i%3==0:
-            boulder=rng.uniform(.35,.85)
-            frustum(detail,xx,yy,h-.02,boulder,boulder*.63,boulder*.65,'839488',6,a,.7)
-        else:
-            tree=broadleaf if name in ['Beacon_Head','Copper_Arch','Leeward_Skerry'] and i%4<2 else pine
-            tree(detail,xx,yy,h+.04,rng.uniform(1.5,3.6))
-    meadow(detail,x,y,h,rx,ry)
-    detail.finish(name+'_Landmarks',islands)
-viaduct=Mesh()
-bridge(viaduct)
-viaduct.finish('Meridian_Viaduct',islands)
-spawn = bpy.data.objects.new('Spawn_Player',None)
-islands.objects.link(spawn)
-spawn.location = (0,-20,5)
-spawn.empty_display_type = 'ARROWS'
-spawn['forward'] = 'glTF -Z'
+    # An open star observatory over an eight-sided terrace.
+    frustum(m,x,y,h,3.78,3.65,1.24,'b5bfba',8,pi/8)
+    frustum(m,x,y,h+1.24,3.86,3.86,.29,'d6d4be',8,pi/8)
+    hall(m,x,y,h+1.50,5.38,4.42,3.33)
+    hoop(m,(x,y,h+3.23),1.03,.12,'a98852',.35,-.48,16)
+    hoop(m,(x,y,h+3.23),.99,.09,'76928a',-.62,.82,16)
 
 
 # These landmarks are drawn in their own island-local coordinate system. The front
@@ -391,74 +319,159 @@ def jewel(m,x,y,z,r,height,tones,lean=.12):
     loft(m,rings,[tones[0]] + [tones[(i+k)%len(tones)] for k in range(3) for i in range(facets)] + [tones[-1]])
 
 
-def pavilion_roof(m,x,y,z,width,depth,height,tiles):
-    """A hipped roof with swept corners, a raised ridge and gilded hip rafters."""
-    outer = [(-1,-1),(0,-1),(1,-1),(1,0),(1,1),(0,1),(-1,1),(-1,0)]
-    rings = []
-    for sx,sy,level,corner in [(1,1,0,.18),(.97,.97,.095,.18),(.72,.66,.22,.07),(.46,.02,1,0)]:
-        rings.append([(x+u*width*.5*sx,y+v*depth*.5*sy,z+height*(level+corner*abs(u*v)))
-                      for u,v in outer])
-    loft(m,rings,[tiles[0]]+[gold]*8+[tiles[0]]*8+[tiles[1]]*8+[tiles[1]])
-    for index in [0,2,4,6]:
-        for a,b in zip(rings[1:],rings[2:]):
-            bar(m,a[index],b[index],.075,gold,5)
-        a = rings[1][index]
-        u,v = outer[index]
-        bar(m,a,(a[0]+.26*u,a[1]+.26*v,a[2]+.32),.09,gold,5,.025)
-    bar(m,(x-width*.24,y,z+height+.05),(x+width*.24,y,z+height+.05),.12,gold,7)
+# Design reference: Sword and Fairy 7, developer screenshots of Mingshu and Tianshi.
+# https://store.steampowered.com/news/app/1543030/view/4018887653982994875
+# Small courtyards use low enclosing halls; on the high islands a long stair,
+# gate and raised main hall form a continuous axis visible from the flight path.
+ink_tile, tile_glaze = '304c58', '44666d'
+timber, cinnabar, plaster = '653e35', '9b443b', 'e9dec2'
 
 
-def hall(m,x,y,z,width,depth,height,tiles=(jade,'356c72'),columns=vermilion):
-    box(m,(x,y,z+.18),(width,depth,.36),ivory)
-    for u in [-.39,0,.39]:
-        for v in [-.34,.34]:
-            xx, yy = x+u*width,y+v*depth
-            frustum(m,xx,yy,z+.36,.23,.19,height-.36,columns,8)
-            frustum(m,xx,yy,z+height-.42,.32,.38,.26,gold,8)
-    box(m,(x,y,z+height-.1),(width,depth,.34),columns)
-    pavilion_roof(m,x,y,z+height,width*1.33,depth*1.38,height*.7,tiles)
-
-
-def crystal_gate(m):
-    for height,r,tone in [(0,4.3,'b8cec7'),(.3,3.8,'d5dcd0'),(.55,3.35,ivory)]:
-        frustum(m,0,1,height,r,r,.28,tone,12,pi/12)
+def pavilion_roof(m,x,y,z,width,depth,height,tiles=(ink_tile,tile_glaze)):
+    """Four swept tile planes meet at a short ridge. Model the eave soffit and hips."""
+    # Section from eave to ridge. A shallow first pitch kicks upwards at the
+    # outer corners, then a steeper inner plane rises to the ridge.
+    stations = [(0,1,1,.44),(.10,.89,.79,.21),(.32,.77,.52,.08),(.62,.66,.26,.025),(1,.57,0,0)]
+    def surface(t,u,v):
+        level,wx,dy,lift=stations[t]
+        return (x+wx*width*.5*u,y+dy*depth*.5*v,
+                z+height*(level+lift*(abs(u)*abs(v))**3))
+    # Each long slope has a small number of tile courses. Strips follow the
+    # real curve into the corner so their rhythm reads from an oblique view.
+    cuts=[-1,-.83,-.62,-.36,0,.36,.62,.83,1]
+    for sy in [-1,1]:
+        for i,(u,v) in enumerate(zip(cuts,cuts[1:])):
+            for k in range(4):
+                face=[surface(k,u,sy),surface(k,v,sy),
+                      surface(k+1,v,sy),surface(k+1,u,sy)]
+                if sy>0: face.reverse()
+                m.add(face,[(0,1,2,3)],tiles[1] if (i in (1,5) and k>0) else tiles[0])
+        if width>=4:
+            rolls=int(width/.55)
+            for i in range(1,rolls):
+                u=2*i/rolls-1
+                for k in range(3):
+                    if height<1.6 and k==2:
+                        continue
+                    a=surface(k,u,sy); b=surface(k+1,u,sy)
+                    w=.045
+                    points=[(a[0]-w,a[1],a[2]+.02),(a[0],a[1],a[2]+.078),
+                            (a[0]+w,a[1],a[2]+.02),(b[0]+w,b[1],b[2]+.02),
+                            (b[0],b[1],b[2]+.078),(b[0]-w,b[1],b[2]+.02)]
+                    faces=[(0,1,4,5),(1,2,3,4)]
+                    if sy>0: faces=[tuple(reversed(f)) for f in faces]
+                    m.add(points,faces,tiles[1])
+        for sx in [-1,1]:
+            hip=[surface(k,sx,sy) for k in range(5)]
+            for a,b in zip(hip,hip[1:]):
+                bar(m,a,b,width*.011,'688082',5)
+            x0,y0,z0=hip[0]
+            bar(m,hip[0],(x0+sx*width*.034,y0+sy*depth*.03,z0+height*.14),
+                width*.015,'667c7a',5,width*.005)
+    for sx in [-1,1]:
+        for k in range(4):
+            for v1,v2 in [(-1,0),(0,1)]:
+                face=[surface(k,sx,v1),surface(k,sx,v2),
+                      surface(k+1,sx,v2),surface(k+1,sx,v1)]
+                if sx<0: face.reverse()
+                if k==3: face=face[:3]
+                m.add(face,[tuple(range(len(face)))],tiles[1])
+    outline=[(u,-1) for u in cuts]+[(1,0)]+[(u,1) for u in reversed(cuts)]+[(-1,0)]
+    outer=[surface(0,u,v) for u,v in outline]
+    lower=[(xx,yy,zz-height*.10) for xx,yy,zz in outer]
+    m.add(lower,[tuple(reversed(range(len(lower))))],timber)
+    for i,a in enumerate(outer):
+        j=(i+1)%len(outer)
+        m.add([a,lower[i],lower[j],outer[j]],[(0,1,2,3)],'a38359')
+    ridge=width*.285
+    bar(m,(x-ridge,y,z+height),(x+ridge,y,z+height),width*.021,'7c8c84',6)
     for side in [-1,1]:
-        profile(m,side*3.45,1,.5,[(0,.92),(.5,.72),(1.8,.50),(2.0,.78)], [ink,jade,gold],8)
-        for dx,dy,height,r in [(0,.2,5.2,.68),(.84,.55,3.6,.53),(.77,-.44,2.8,.38)]:
-            jewel(m,side*(3.28+dx),1+dy,1,r,height,['64c9bd','348993','a2efdd'],side*.24)
-    hoop(m,(0,1.15,5.65),3.58,.32,'3d777d',sides=32)
-    hoop(m,(0,.94,5.65),3.6,.105,gold,sides=32)
-    for j in range(9):
-        a=(j+1)*pi/10
-        xx,zz=3.64*cos(a),5.65+3.64*sin(a)
-        bar(m,(xx,1.12,zz),(xx+.59*cos(a),1.12,zz+.59*sin(a)),.14,gold,5,.02)
-    jewel(m,0,1.14,9.17,.48,1.65,['6cd4ca','4296a5','cdf8e0'],0)
+        foot=(x+ridge*side,y,z+height)
+        turn=(x+ridge*side*1.10,y,z+height*1.09)
+        bar(m,foot,turn,width*.022,'82918a',6,width*.028)
+        bar(m,turn,(turn[0]-side*.04*width,y,z+height*1.26),width*.029,'89978a',6,width*.007)
 
 
-def lancet(m,x,y,z,w,h):
-    outline=[(-.5,0),(.5,0),(.5,.62),(.35,.84),(0,1),(-.35,.84),(-.5,.62)]
-    points=[(x+u*w,y,z+v*h) for u,v in outline]
-    m.add(points,[tuple(range(len(points)))],'486882')
-    for a,b in zip(points,points[1:]+points[:1]):
-        bar(m,a,b,.063,gold,5)
-    bar(m,(x,y-.02,z+.12),(x,y-.02,z+h*.85),.045,'a5d8d7',5)
-    bar(m,(x-w*.45,y-.02,z+h*.55),(x+w*.45,y-.02,z+h*.55),.045,'a5d8d7',5)
+def hall(m,x,y,z,width,depth,height,tiles=(ink_tile,tile_glaze),columns=cinnabar):
+    """Raised pillar hall with a continuous front gallery beneath the eaves."""
+    box(m,(x,y,z+.18),(width,depth,.36),'cfcdba')
+    for u in [-.4,.4]:
+        for v in [-.33,.33]:
+            xx,yy=x+u*width,y+v*depth
+            frustum(m,xx,yy,z+.36,width*.044,width*.031,height-.36,columns,8)
+            box(m,(xx,yy,z+height-.3),(width*.113,depth*.17,.21),timber)
+            box(m,(xx,yy,z+height-.16),(width*.165,depth*.22,.18),'b39668')
+    box(m,(x,y,z+height-.10),(width*.94,depth*.89,.28),timber)
+    pavilion_roof(m,x,y,z+height,width*1.32,depth*1.42,height*.69,tiles)
+
+
+def chamber(m,x,y,z,width,depth,height,tones=(ink_tile,tile_glaze)):
+    """Recessed plaster room, timber posts and lattice panels inside a roofed gallery."""
+    hall(m,x,y,z,width,depth,height,tones)
+    box(m,(x,y+depth*.12,z+height*.51),(width*.77,depth*.54,height*.92),plaster)
+    face=y-depth*.16
+    for side in [-1,1]:
+        box(m,(x+side*width*.245,face,z+height*.54),(width*.17,.10,height*.48),'698484')
+        for t in [-.30,.30]:
+            box(m,(x+side*width*.245+width*.17*t,face-.06,z+height*.54),
+                (.065,.05,height*.50),timber)
+        box(m,(x+side*width*.245,face-.06,z+height*.56),(width*.18,.05,.07),timber)
+    box(m,(x,face,z+height*.46),(width*.19,.13,height*.71),timber)
+    box(m,(x,face-.10,z+height*.89),(width*.33,.12,height*.15),'365957')
+
+
+def steps(m,x,front,z,width,run,rise,count):
+    for i in range(count):
+        h=rise*(i+1)/count
+        box(m,(x,front+run*(i+.5)/count,z+h/2),(width,run/count+.01,h),
+            'd7d2bd' if i%2 else 'ede4c9')
+
+
+def mountain_gate(m):
+    # A three-bay mountain gate. The threshold stays entirely open below the
+    # suspended name board, including the old ring's approach and centreline.
+    steps(m,0,-4.2,0,8.6,2.5,1.0,6)
+    box(m,(0,.5,.5),(10.9,4.5,1),'c6c7ae')
+    box(m,(0,.5,1.02),(11.2,4.65,.14),'e3ddc4')
+    for side in [-1,1]:
+        xx=side*3.05
+        for yy in [-.72,1.6]:
+            box(m,(xx,yy,1.30),(.83,.82,.46),'bfbbab')
+            frustum(m,xx,yy,1.50,.34,.29,4.88,cinnabar,8,pi/8)
+            for k in range(3):
+                box(m,(xx,yy,5.64+k*.28),(.78+k*.31,.70+k*.28,.25),
+                    (timber,'a4774e',timber)[k])
+        # Low side passages frame the tall central bay and shelter a lantern.
+        ex=side*5.16
+        for yy in [-.60,1.5]:
+            frustum(m,ex,yy,1.05,.21,.18,2.82,cinnabar,8)
+        box(m,(side*4.28,.43,3.95),(2.77,2.30,.32),timber)
+        pavilion_roof(m,side*4.71,.56,4.05,2.82,3.38,1.04)
+        lantern(m,side*4.66,.30,2.1,.8)
+    box(m,(0,.43,6.51),(7.2,3.00,.48),timber)
+    box(m,(0,-1.11,6.30),(4.20,.23,.31),'a17a4e')
+    box(m,(0,-1.26,6.0),(2.66,.18,.80),'b79d63')
+    box(m,(0,-1.37,6.0),(2.47,.09,.62),'315552')
+    # A single gilt mountain seal is legible on the approach. Its lower
+    # shoulders repeat the split silhouette of the flanking passage roofs.
+    peaks=[(-.96,-.14),(-.62,.10),(-.40,-.07),(0,.22),(.38,-.09),(.60,.08),(.94,-.14)]
+    for (ax,az),(bx,bz) in zip(peaks,peaks[1:]):
+        bar(m,(ax,-1.43,6+az),(bx,-1.43,6+bz),.046,'e5c687',6)
+    pavilion_roof(m,0,.43,6.71,9.65,4.85,2.19)
+    for side in [-1,1]:
+        lantern(m,side*2.32,-.73,4.64,.86)
 
 
 def archive(m):
-    # Two reading galleries and a turret frame the recessed, vaulted entrance.
-    for z,w,d,height in [(0,8,4.7,3.3),(3.3,7,4.1,2.9)]:
-        box(m,(0,1.5,z+height*.5),(w,d,height),'d6c3ae')
-        box(m,(0,1.5,z+height-.1),(w+.4,d+.4,.28),ivory)
-        for dx in [-.32,0,.32]:
-            lancet(m,dx*w,1.5-d/2-.03,z+.35,1.35,height-.6)
-    for x in [-4,4]:
-        profile(m,x,.15,0,[(0,1.37),(.4,1.23),(5.2,1.1),(5.4,1.45),(5.7,1.45)],
-                [ivory,'c4b6b0',gold,ivory],8)
-        frustum(m,x,.15,5.7,1.65,.03,3.55,slate,8)
-        jewel(m,x,.15,9.13,.20,.60,[gold,ivory],0)
-        lancet(m,x,-1.03,2,.68,1.7)
-    pavilion_roof(m,0,1.5,6.2,8.2,5,2.7,('605877','805c7c'))
+    # A tall book pavilion flanked by two low stacks and an open reading terrace.
+    steps(m,0,-2.95,0,5.6,2.25,.92,5)
+    box(m,(0,1.3,.47),(7.83,4.30,.94),'bdc3b6')
+    chamber(m,0,1.65,.94,6.87,4.55,2.87,('3b515e','536b72'))
+    chamber(m,0,1.65,5.07,4.16,3.08,2.36,('425761','5a7377'))
+    for side in [-1,1]:
+        hall(m,side*3.88,.76,.12,2.08,2.54,2.15)
+
+
     # An illuminated book on the library steps identifies the reading island.
     for side in [-1,1]:
         corners=[(0,-4,.67),(side*1.25,-3.88,.87),(side*1.25,-3.12,1.29),(0,-3.25,1.14)]
@@ -471,9 +484,9 @@ def archive(m):
     for sign in [-1,1]:
         for tier in [0,1]:
             for k,tone in enumerate(['ab5751','567a77','bd9660','6d6580','5f858d']):
-                box(m,(sign*(1.03+.24*k),-.89,.73+tier*.78),(.21,.17,.63-.05*(k%3)),tone)
-                box(m,(sign*(1.03+.24*k),-1,.56+tier*.78),(.18,.035,.06),gold)
-            box(m,(sign*1.53,-.96,.36+tier*.78),(1.47,.35,.13),wood)
+                box(m,(sign*(1.03+.24*k),-.84,1.38+tier*.78),(.21,.17,.63-.05*(k%3)),tone)
+                box(m,(sign*(1.03+.24*k),-.94,1.21+tier*.78),(.18,.035,.06),gold)
+            box(m,(sign*1.53,-.85,1.01+tier*.78),(1.47,.35,.13),wood)
 
 
 def arcade(m):
@@ -620,46 +633,41 @@ def bowling(m):
 
 
 def white_jade(m):
-    # White Jade Capital: a stair procession climbs to a three-roofed Daoist hall.
-    for i in range(11):
-        height=.30*(i+1)
-        box(m,(0,-5.85+i*.46,height/2),(4.0,.49,height),'f7eed8' if i%2==0 else 'd9dfd5')
-        for side in [-1,1]:
-            if i%3==0:
-                profile(m,side*2.14,-5.85+i*.46,height,[(0,.26),(.88,.21),(1.04,.29)], [ivory,gold],8)
+    """Mountain temple compound with a stair axis, flanking belfries and rear sanctuary."""
+    tiles=('345863','4d7479')
+    # Courtyard rises from the arrival landing to an upper terrace.
+    steps(m,0,-7.65,0,4.65,5.0,2.55,11)
+    box(m,(0,1.37,1.27),(12.7,8.35,2.54),'b5bfba')
+    box(m,(0,1.37,2.59),(13.0,8.52,.24),'e3e0cc')
     for side in [-1,1]:
-        bar(m,(side*2.14,-5.85,1.23),(side*2.14,-1.55,4.02),.13,ivory)
-    box(m,(0,2.1,1.62),(8.5,6.4,3.24),'d9dcd4')
-    box(m,(0,2.1,3.27),(9.1,6.8,.34),ivory)
-    hall(m,0,2.1,3.45,7.45,5.4,3.2,('468b8c','337981'),'c0aa86')
-    hall(m,0,2.1,8.14,4.63,3.5,2.35,('578e91','42767f'),'e4d6b5')
-    hall(m,0,2.1,11.51,2.3,2.35,1.72,('619d9b','427783'),'d2ba92')
-    # The inner sanctuary sits within the colonnade, behind the front pillars.
-    box(m,(0,2.54,5.0),(4.46,2.84,2.94),'cd9d7f')
-    box(m,(0,1.08,4.92),(1.71,.14,2.63),'53777c')
-    for x in [-1.63,1.63]:
-        box(m,(x,1.08,5.0),(.95,.13,1.35),'708e8c')
-        for k in [-.30,0,.30]:
-            box(m,(x+k,.99,5.0),(.044,.07,1.32),ivory)
-        for k in [-.37,.04,.45]:
-            box(m,(x,.99,5.0+k),(.93,.07,.044),ivory)
-    for x in [-.83,.83]:
-        box(m,(x,.99,4.92),(.094,.08,2.66),gold)
-    box(m,(0,1.02,6.34),(1.90,.16,.29),ink)
-    for x in [-2.84,2.84]:
-        lantern(m,x,-.30,4.64,.71)
-    for x in [-1.6,1.6]:
-        box(m,(x,2.1,9.18),(.10,1.62,1.52),ivory)
-    box(m,(0,2.54,9.17),(2.92,1.73,1.73),'b4c6bf')
-    for x in [-.92,0,.92]:
-        box(m,(x,1.65,9.20),(.55,.13,1.16),'698d8f')
-    jewel(m,0,2.1,14.44,.28,1.15,[gold,ivory],0)
+        for i in range(6):
+            yy=-7.48+i*.90
+            zz=(i+.5)*.445
+            box(m,(side*2.48,yy,zz+.40),(.35,.38,.89),'d2d4c3')
+            frustum(m,side*2.48,yy,zz+.85,.26,.08,.21,'eff0dc',4,pi/4)
+        bar(m,(side*2.48,-7.5,.74),(side*2.48,-2.68,3.26),.12,'e0dfce',6)
+        # The wings extend sideways toward the two independent drum towers.
+        hall(m,side*5.12,2.65,2.73,2.24,3.10,2.01,tiles,'93544a')
+        xx=side*7.66
+        box(m,(xx,-.10,.76),(3.21,3.34,1.52),'aebbb4')
+        chamber(m,xx,-.10,1.52,3.25,3.14,2.46,tiles)
+        hall(m,xx,-.10,4.88,2.22,2.12,1.83,tiles,'94564d')
+        lantern(m,xx,-.36,5.20,.71)
+    # A double-eaved principal hall with a continuous clerestory. Its broad
+    # ridge spans the stair axis; the bell towers remain lower on either side.
+    chamber(m,0,2.0,2.73,8.56,5.25,3.66,tiles)
+    box(m,(0,2.0,7.18),(6.30,3.53,3.21),plaster)
     for side in [-1,1]:
-        hall(m,side*6.16,.9,.12,2.45,2.6,2.16,('559a97','437d85'),'cdb995')
-        for i in range(3):
-            x=side*(2.98+i*1.35)
-            frustum(m,x,-1.34,3.4,.12,.11,.95,ivory,8)
-        bar(m,(side*2.8,-1.34,4.15),(side*4.50,-1.34,4.15),.092,ivory)
+        for xx in [-2.57,-1.30,0,1.30,2.57]:
+            box(m,(xx,2.0+side*1.79,8.40),(.15,.13,1.85),cinnabar)
+    hall(m,0,2.0,8.04,6.65,3.95,1.63,tiles,cinnabar)
+    for xx in [-2.75,2.75]:
+        lantern(m,xx,-.02,4.53,.8)
+    # Two roof levels of the rear scripture tower emerge above the main ridge.
+    box(m,(0,6.48,2.0),(5.15,3.20,4.0),'bfc8bb')
+    chamber(m,0,6.48,3.95,4.37,3.17,3.19,tiles)
+    chamber(m,0,6.48,8.30,3.29,2.65,2.60,tiles)
+    hall(m,0,6.48,11.91,2.24,2.0,1.80,tiles)
 
 
 def workshop(m):
@@ -763,10 +771,76 @@ def konami_garden(m):
             bar(m,end,end-Vector((.22*cos(angle+delta),.22*sin(angle+delta),0)),.046,ivory,5)
 
 
+# Blender +Y maps to glTF -Z. Keep the nearest cove open towards the beacon.
+layout = [
+    ('Launch_Cay',0,-28,.5,8,8,9), ('Beacon_Head',-10,10,4,12,9,16),
+    ('Mill_Hill',18,24,6,10,8,20), ('Atlas_Observatory',-32,46,14,12,10,21),
+    ('Copper_Arch',36,54,11,12,8,14), ('Cedar_Shelf',-42,1,0,10,8,15),
+    ('Pendant_Reef',26,-10,-3.5,5.8,6.2,11), ('North_Pines',1,75,19,11,10,24),
+    ('Sundial_Spire',-58,76,10,8,8,18), ('Twin_Summit',56,87,22,13,10,25),
+    ('Far_Ridge',-26,103,15,12,8,24), ('Leeward_Skerry',-23,-23,-4,4.5,5,12),
+    ('Fern_Skerry',4,41,-7,4.5,4.4,9), ('Low_Skerry',55,20,-5,6.3,5,14),
+]
+for name,x,y,h,rx,ry,depth in layout:
+    island(name,x,y,h,rx,ry,depth)
+    detail = Mesh()
+    if name == 'Launch_Cay':
+        frustum(detail,x,y,h+.09,3.2,3.2,.22,'63787b',20)
+        # A broken landing circle and the H are legible during descent.
+        for i in range(20):
+            a=i*TAU/20
+            box(detail,(x+2.61*cos(a),y+2.61*sin(a),h+.328),(.15,.53,.012),'f2ddac',a)
+        for dx in [-.59,.59]:
+            box(detail,(x+dx,y,h+.33),(.23,2.12,.018),'f9ecc6')
+        box(detail,(x,y,h+.33),(1.1,.23,.018),'f9ecc6')
+        hall(detail,x-4.16,y-.4,h+.09,2.64,2.50,2.10)
+    elif name == 'Beacon_Head':
+        beacon_tower(detail,x-2.2,y+1.7,h+.09)
+        chamber(detail,x+3.5,y-.85,h+.09,3.65,2.62,1.93)
+        path(detail,[(x-1,y-1),(x+1,y-3.5),(x+4.8,y-3.5),(x+7,y+3.3)],h)
+    elif name == 'Mill_Hill':
+        windmill(detail,x+.5,y+.4,h+.09)
+    elif name == 'Atlas_Observatory':
+        observatory(detail,x,y,h+.09)
+    elif name == 'Copper_Arch':
+        arch(detail,(x-5.6,y),(x+5.6,y),h,7.1,1.37,2.35)
+    elif name == 'North_Pines':
+        chamber(detail,x,y+1.3,h+.09,6.25,4.23,3.12)
+    elif name in ['Twin_Summit','Far_Ridge']:
+        for dx,dy,r,hh in [(-2.8,1.2,4.5,9.5),(2.1,-.3,3.8,7.2),(4,1.5,2.4,5.5)]:
+            frustum(detail,x+dx,y+dy,h,r,r*.39,hh*.63,'697a86',7,.32)
+            frustum(detail,x+dx,y+dy,h+hh*.63,r*.39,.05,hh*.37,'e1e9dc',7,.32)
+    elif name == 'Sundial_Spire':
+        frustum(detail,x,y,h,1.45,.68,7.5,'bcc6ab',6)
+        frustum(detail,x,y,h+7.5,.68,.02,1.85,'f4cd89',6)
+    for i in range(max(3,int(rx*1.3))):
+        a=rng.uniform(0,TAU); r=rng.uniform(.53,.80)
+        xx,yy=x+cos(a)*rx*r,y+sin(a)*ry*r
+        planting=Mesh() if name == 'Launch_Cay' and xx<x-2 else detail
+        if name in ['Mill_Hill','Beacon_Head'] and xx>x and yy<y:
+            continue
+        if i%3==0:
+            boulder=rng.uniform(.35,.85)
+            frustum(planting,xx,yy,h-.02,boulder,boulder*.63,boulder*.65,'839488',6,a,.7)
+        else:
+            tree=broadleaf if name in ['Beacon_Head','Copper_Arch','Leeward_Skerry'] and i%4<2 else pine
+            tree(planting,xx,yy,h+.04,rng.uniform(1.5,3.6))
+    meadow(detail,x,y,h,rx,ry)
+    detail.finish(name+'_Landmarks',islands)
+viaduct=Mesh()
+bridge(viaduct)
+viaduct.finish('Meridian_Viaduct',islands)
+spawn = bpy.data.objects.new('Spawn_Player',None)
+islands.objects.link(spawn)
+spawn.location = (0,-20,5)
+spawn.empty_display_type = 'ARROWS'
+spawn['forward'] = 'glTF -Z'
+
+
 # All distances are in metres. The near gate frames the departure heading. The
 # higher palace and armillary rise above the pre-existing maritime relay.
 realms = [
-    ('intro',         3,  -1,  2.4,  8, 7.2, 12, crystal_gate),
+    ('intro',         3,  -1,  2.4,  8, 7.2, 12, mountain_gate),
     ('requirements',-26,  -6,  5.2,  9, 8.1, 15, wish_shelves),
     ('arcade',      -51, -27,  1.5,  8, 7.5, 12, arcade),
     ('chat',         48,  -1,  8.0,  9, 8.0, 16, tea_house),
@@ -791,7 +865,11 @@ for key,x,y,h,rx,ry,depth,draw in realms:
     hoop(detail,(0,approach,.24),1.19,.056,gold,pi/2,sides=12)
     for side in [-1,1]:
         px,py=side*rx*.71,ry*.36
-        if key in ['information','wigs','chat']:
+        if key == 'intro':
+            broadleaf(detail,px,py,.07,3.55,('b77280','d9979c'))
+            # Keep the downstream seeded landscape in sync with its original planting.
+            pine(Mesh(),0,0,0,2.87)
+        elif key in ['information','wigs','chat']:
             broadleaf(detail,px,py,.07,4.95 if key=='information' else 3.35,('ca8998','eca5ae'))
             if key=='information':
                 broadleaf(detail,side*8.65,-.50,.07,3.45,('c88093','f2b2b5'))

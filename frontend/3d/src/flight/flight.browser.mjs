@@ -202,8 +202,8 @@ test('flight music plays on takeoff, remembers silence and stops on exit', {skip
     const {chromium} = require('playwright')
     const browser = await chromium.launch({channel:'chrome'})
     try {
-        const page = await browser.newPage()
-        await page.route('**/music-fixture', route => route.fulfill({contentType:'text/html', body:'<button id="start">开始飞行</button>'}))
+        const page = await browser.newPage({viewport:{width:640,height:320}, hasTouch:true, isMobile:true})
+        await page.route('**/music-fixture', route => route.fulfill({contentType:'text/html', body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/flight/flight.css"><button id="start">开始飞行</button>'}))
         for(const firstFlight of [true, false]) {
             await page.goto(new URL('music-fixture',base).href)
             await page.evaluate(async () => {
@@ -216,11 +216,28 @@ test('flight music plays on takeoff, remembers silence and stops on exit', {skip
             await page.locator('#start').click()
             const audio = page.locator('.flight-hud audio')
             assert.equal(await audio.count(),1,'takeoff mounts one soundtrack')
-            const button = page.getByRole('button',{name:'飞行配乐《云岫》'})
+            const button = page.getByRole('button',{name:'飞行配乐《流水》'})
+            assert.equal(await button.count(),1)
             if(firstFlight) {
                 await page.waitForFunction(() => document.querySelector('audio').currentTime > 0)
                 assert.equal(await audio.evaluate(el => el.loop && el.volume > 0 && el.volume < 1),true)
                 assert.equal(await button.getAttribute('aria-pressed'),'true')
+                assert.equal(await audio.evaluate(el => new URL(el.currentSrc).pathname.endsWith('/sounds/flight/liu-shui.mp3')),true)
+                const help = page.getByRole('button',{name:'操控'})
+                await help.click()
+                const credits = page.locator('.flight-music-credit')
+                assert.equal(await credits.isVisible(),true)
+                assert.match(await credits.innerText(),/Charlie Huang.*2006/s)
+                assert.equal(await credits.getByRole('link',{name:'原录音'}).getAttribute('href'),'https://commons.wikimedia.org/wiki/File:Liu_Shui.ogg')
+                const license = credits.getByRole('link',{name:'CC BY-SA 3.0'})
+                assert.equal(await license.getAttribute('href'),'https://creativecommons.org/licenses/by-sa/3.0/')
+                await license.tap({trial:true})
+                await help.click()
+                await audio.evaluate(el => { el.currentTime = el.duration - 0.15 })
+                await page.waitForFunction(() => {
+                    const el = document.querySelector('audio')
+                    return !el.seeking && !el.paused && el.currentTime < 2
+                })
                 await button.click()
                 assert.equal(await audio.evaluate(el => el.paused),true)
             } else {

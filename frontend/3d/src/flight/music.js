@@ -3,13 +3,13 @@ const preference = 'flight.music.enabled'
 export function bindFlightMusic(audio, button, signal) {
     let enabled = true
     try { enabled = localStorage.getItem(preference) !== 'false' } catch {}
-    audio.src = import.meta.env.BASE_URL + 'sounds/flight/yunxiu.mp3'
+    audio.src = import.meta.env.BASE_URL + 'sounds/flight/liu-shui.mp3'
     audio.volume = 0.32
 
     function display() {
         const playing = !audio.paused && !audio.error
         button.setAttribute('aria-pressed', String(playing))
-        button.title = (playing ? '暂停' : '播放') + '飞行配乐《云岫》'
+        button.title = (playing ? '暂停' : '播放') + '飞行配乐《流水》'
         button.textContent = playing ? '音乐开' : '音乐关'
     }
     function update() {
