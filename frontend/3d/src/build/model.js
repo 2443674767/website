@@ -30,38 +30,45 @@ function generatedVisual({ kind, width, length, height }) {
     return group
 }
 
-export function prepareUploadedVisual(scene) {
+export async function prepareUploadedVisual(scene, signal) {
     const group = new THREE.Group()
     const axis = new THREE.Group()
     axis.rotation.x = Math.PI / 2
     axis.add(scene)
     group.add(axis)
-    const bounds = new THREE.Box3(), vertex = new THREE.Vector3()
-    visitBuildMeshes(group, (mesh, matrix, indices) => {
-        for (const i of indices) bounds.expandByPoint(mesh.getVertexPosition(i, vertex).applyMatrix4(matrix))
-    })
+    const bounds = new THREE.Box3()
+    await visitBuildMeshes(group, vertices => vertices(point => bounds.expandByPoint(point)), signal)
     if (bounds.isEmpty() || ![...bounds.min, ...bounds.max].every(Number.isFinite)) throw new Error('模型没有可显示的几何体')
     const center = bounds.getCenter(new THREE.Vector3())
     axis.position.set(-center.x, -center.y, -bounds.min.z)
     return group
 }
 
-export async function loadBuildVisual(model) {
+export async function loadBuildVisual(model, signal) {
+    signal?.throwIfAborted()
     if (model.kind !== 'glb') return generatedVisual(model)
-    const response = await fetch(`/api/world/build-models/${encodeURIComponent(model.id)}/file`, { credentials:'same-origin' })
+    const response = await fetch(`/api/world/build-models/${encodeURIComponent(model.id)}/file`, { credentials:'same-origin', signal })
     if (!response.ok) throw new Error('模型文件无法读取，请检查访问权限')
     const manager = new THREE.LoadingManager()
     manager.setURLModifier(url => {
         if (/^(blob:|data:)/i.test(url)) return url
         throw new Error('GLB 文件需要内嵌贴图与几何数据')
     })
-    const gltf = await new GLTFLoader(manager).parseAsync(await response.arrayBuffer(), '')
-    return prepareUploadedVisual(gltf.scene)
+    const buffer = await response.arrayBuffer()
+    signal?.throwIfAborted()
+    const gltf = await new GLTFLoader(manager).parseAsync(buffer, '')
+    try {
+        signal?.throwIfAborted()
+        return await prepareUploadedVisual(gltf.scene, signal)
+    } catch (error) {
+        disposeBuildVisual(...gltf.scenes)
+        throw error
+    }
 }
 
-export function disposeBuildVisual(visual) {
+export function disposeBuildVisual(...visuals) {
     const resources = new Set()
-    visual.traverse(part => {
+    for (const visual of visuals) visual.traverse(part => {
         if (part.geometry) resources.add(part.geometry)
         for (const material of [].concat(part.material || [])) {
             resources.add(material)

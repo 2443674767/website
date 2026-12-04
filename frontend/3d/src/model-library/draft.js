@@ -6,7 +6,7 @@ export function readDraft({ kind, width, length, height, file }) {
         if (!file) throw new Error('请选择 GLB 文件。')
         if (!/\.glb$/i.test(file.name)) throw new Error('请选择扩展名为 .glb 的 GLB 文件。')
         if (!file.size) throw new Error('文件为空，请重新选择。')
-        if (file.size > 8 * 1024 * 1024) throw new Error('文件超过 8 MiB，请缩小模型后重试。')
+        if (file.size > 500_000_000) throw new Error('文件超过 500 MB，请缩小模型后重试。')
         return { kind, file }
     }
     if (!Object.hasOwn(shapeNames, kind)) throw new Error('请选择模型类型。')

@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
 import CANNON from 'cannon'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 const generated = { id: 'ramp-a', name: '练车坡', kind: 'ramp', width: 4, length: 8, height: 2 }
 const close = (a, b) => assert.ok(Math.abs(a - b) < 0.001, `${a} differs from ${b}`)
 import { loadBuildVisual, prepareUploadedVisual } from '../src/build/model.js'
+import { getCollisionHulls } from '../src/build/colliders.js'
 import { BuildLayout } from '../src/build/layout.js'
 function fixture(BuildLayout, loadBuildVisual, records = new Map()) {
     const physics = new CANNON.World()
@@ -35,7 +37,7 @@ test('uploaded Y-up geometry lands on Z=0 and each nested, transformed mesh has 
     const slope = new THREE.Mesh(geo)
     slope.position.set(7, 12, -4)
     upload.add(slope)
-    const visual = prepareUploadedVisual(upload)
+    const visual = await prepareUploadedVisual(upload)
     const bounds = new THREE.Box3().setFromObject(visual)
     close(bounds.min.z, 0); close(bounds.min.x, -1); close(bounds.max.y, 2)
     const {layout, physics} = fixture(BuildLayout, async () => visual)
@@ -70,14 +72,14 @@ test('unused accessor positions cannot displace an indexed GLB or enlarge its ph
     const source = geometry.getAttribute('position').array
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([...source, 500, 700, 900], 3))
     geometry.rotateX(-Math.PI / 2)
-    const visual = prepareUploadedVisual(new THREE.Mesh(geometry))
+    const visual = await prepareUploadedVisual(new THREE.Mesh(geometry))
     const {layout, physics} = fixture(BuildLayout, async () => visual)
     await layout.add({...generated,kind:'glb'}, [0,0,5])
     close(wheelHeight(physics, 0, 0), 5)
     assert.ok(physics.bodies[0].boundingRadius < 4)
 })
 test('a dense imported mesh has bounded convex shape complexity for real-time contacts', async () => {
-    const visual = prepareUploadedVisual(new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32)))
+    const visual = await prepareUploadedVisual(new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32)))
     const {layout, physics} = fixture(BuildLayout, async () => visual)
     await layout.add({...generated,kind:'glb'}, [0,0,0])
     assert.ok(physics.bodies[0].shapes[0].vertices.length <= 128)
@@ -125,4 +127,60 @@ test('changes in separate tabs preserve independent instances including during d
     const next = fixture(BuildLayout, loadBuildVisual, first.records)
     await next.layout.restore()
     assert.deepEqual([...next.layout.items.keys()],[b.id])
+})
+
+test('dense mesh traversal yields to input and reuses vertex storage while preserving all axis extrema', async () => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(2, 256, 128))
+    const targets = new WeakSet()
+    let allocated = 0
+    const read = mesh.getVertexPosition.bind(mesh)
+    mesh.getVertexPosition = (index, target) => {
+        if (!targets.has(target)) {
+            targets.add(target)
+            allocated++
+        }
+        return read(index, target)
+    }
+    let handledInput = false
+    const event = setTimeout(() => { handledInput = true }, 0)
+    let hull
+    try {
+        hull = (await getCollisionHulls(mesh))[0]
+        assert.equal(handledInput, true, 'input should run before dense mesh processing completes')
+    } finally { clearTimeout(event) }
+    assert.ok(allocated <= 128, 'retained a vector per rendered vertex')
+    const bounds = new THREE.Box3().setFromPoints(hull.vertices)
+    for (const axis of ['x', 'y', 'z']) {
+        close(bounds.min[axis], -2)
+        close(bounds.max[axis], 2)
+    }
+})
+
+test('an aborted GLB parse disposes resources as soon as the loader returns', async t => {
+    const controller = new AbortController()
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+    const disposed = []
+    mesh.geometry.addEventListener('dispose', () => disposed.push('geometry'))
+    mesh.material.addEventListener('dispose', () => disposed.push('material'))
+    t.mock.method(globalThis, 'fetch', async () => new Response('glTF'))
+    t.mock.method(GLTFLoader.prototype, 'parseAsync', async () => {
+        controller.abort()
+        return {scene: mesh, scenes:[mesh, mesh.clone()]}
+    })
+    await assert.rejects(loadBuildVisual({kind:'glb', id:'large'}, controller.signal), {name:'AbortError'})
+    assert.deepEqual(disposed.sort(), ['geometry', 'material'])
+})
+
+test('aborting a dense preview stops traversal between batches', async () => {
+    const controller = new AbortController()
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(2, 256, 128))
+    let transformed = 0
+    const read = mesh.getVertexPosition.bind(mesh)
+    mesh.getVertexPosition = (index, target) => {
+        transformed++
+        if (transformed === 1) controller.abort()
+        return read(index, target)
+    }
+    await assert.rejects(prepareUploadedVisual(mesh, controller.signal), {name:'AbortError'})
+    assert.ok(transformed <= 4096)
 })

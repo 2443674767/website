@@ -10,9 +10,11 @@ import (
 	"errors"
 	"io"
 	"math"
+	"mime/multipart"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -23,14 +25,30 @@ CREATE TABLE IF NOT EXISTS world_build_models (
 	kind text NOT NULL CHECK (kind IN ('ramp','box','cylinder','glb')),
 	width double precision NOT NULL, length double precision NOT NULL, height double precision NOT NULL,
 	public boolean NOT NULL DEFAULT false, file bytea, created_at timestamptz NOT NULL DEFAULT now(),
-	CHECK ((kind='glb')=(file IS NOT NULL)), CHECK (octet_length(file)<=8388608)
+	CHECK (octet_length(file)<=8388608)
+);
+-- NULL file_size denotes an original inline file or a generated shape.
+ALTER TABLE world_build_models ADD COLUMN IF NOT EXISTS file_size integer
+	CHECK (CASE WHEN file_size IS NULL THEN (kind='glb')=(file IS NOT NULL)
+		ELSE kind='glb' AND file IS NULL AND file_size BETWEEN 8388609 AND 500000000 END);
+-- Retire the original table-level check that required every GLB to be inline.
+ALTER TABLE world_build_models DROP CONSTRAINT IF EXISTS world_build_models_check;
+CREATE TABLE IF NOT EXISTS world_build_model_chunks (
+	model_id text NOT NULL REFERENCES world_build_models(id) ON DELETE CASCADE,
+	part integer NOT NULL CHECK (part >= 0), data bytea NOT NULL CHECK (octet_length(data) BETWEEN 1 AND 1048576),
+	PRIMARY KEY (model_id, part)
 );
 CREATE INDEX IF NOT EXISTS world_build_models_owner ON world_build_models(owner_hash, created_at DESC);
 CREATE INDEX IF NOT EXISTS world_build_models_public ON world_build_models(created_at DESC) WHERE public;
 `
 
 const modelOwnerCookie = "__Host-hub_model_owner"
-const maxBuildModelBytes = 8 << 20
+const (
+	maxBuildModelBytes        = 500_000_000
+	inlineBuildModelBytes     = 8 << 20
+	buildModelChunkBytes      = 1 << 20
+	buildModelTransferTimeout = 30 * time.Minute
+)
 
 type buildModel struct {
 	ID     string  `json:"id"`
@@ -141,15 +159,7 @@ func (c buildModelCatalog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		json.NewEncoder(w).Encode(map[string][]buildModel{"models": items})
 	case strings.HasSuffix(r.Pattern, "/file"):
-		var data []byte
-		err := c.db.QueryRowContext(r.Context(), `SELECT file FROM world_build_models WHERE id=$2 AND (public OR owner_hash=$1) AND kind='glb'`, owner, id).Scan(&data)
-		if err != nil {
-			catalogDBError(w, err)
-			return
-		}
-		w.Header().Set("Content-Type", "model/gltf-binary")
-		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-		w.Write(data)
+		c.serveFile(w, r, owner, id)
 	default:
 		item, err := scanBuildModel(c.db.QueryRowContext(r.Context(), `SELECT `+buildModelColumns+` FROM world_build_models WHERE id=$2 AND (public OR owner_hash=$1)`, owner, id))
 		if err != nil {
@@ -160,12 +170,65 @@ func (c buildModelCatalog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (c buildModelCatalog) serveFile(w http.ResponseWriter, r *http.Request, owner []byte, id string) {
+	var inline []byte
+	var chunkedSize sql.NullInt64
+	err := c.db.QueryRowContext(r.Context(), `SELECT file,file_size FROM world_build_models
+		WHERE id=$2 AND (public OR owner_hash=$1) AND kind='glb'`, owner, id).Scan(&inline, &chunkedSize)
+	if err != nil {
+		catalogDBError(w, err)
+		return
+	}
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(buildModelTransferTimeout))
+	size := int64(len(inline))
+	if chunkedSize.Valid {
+		size = chunkedSize.Int64
+	}
+	w.Header().Set("Content-Type", "model/gltf-binary")
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	if r.Method == http.MethodHead {
+		return
+	}
+	if !chunkedSize.Valid {
+		_, _ = w.Write(inline)
+		return
+	}
+	// Each query releases its connection before waiting for the client. The
+	// uploaded chunks are immutable and were committed with their model.
+	for part, remaining := 0, size; remaining > 0; part++ {
+		var data []byte
+		err := c.db.QueryRowContext(r.Context(), `SELECT data FROM world_build_model_chunks
+			WHERE model_id=$1 AND part=$2`, id, part).Scan(&data)
+		if err != nil || int64(len(data)) != min(remaining, buildModelChunkBytes) {
+			if part == 0 {
+				w.Header().Del("Content-Length")
+				catalogError(w, 503, "模型文件读取失败")
+				return
+			}
+			panic(http.ErrAbortHandler) // Advertised length can no longer be fulfilled.
+		}
+		if _, err := w.Write(data); err != nil {
+			return
+		}
+		remaining -= int64(len(data))
+	}
+}
+
 func (c buildModelCatalog) create(w http.ResponseWriter, r *http.Request, owner []byte) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxBuildModelBytes+(64<<10))
-	if err := r.ParseMultipartForm(maxBuildModelBytes + (64 << 10)); err != nil {
+	const formLimit = maxBuildModelBytes + (64 << 10)
+	if r.ContentLength > formLimit {
+		catalogError(w, 413, "GLB 文件上限为 500 MB")
+		return
+	}
+	controller := http.NewResponseController(w)
+	deadline := time.Now().Add(buildModelTransferTimeout)
+	_ = controller.SetReadDeadline(deadline)
+	_ = controller.SetWriteDeadline(deadline)
+	r.Body = http.MaxBytesReader(w, r.Body, formLimit)
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			catalogError(w, 413, "GLB 文件上限为 8 MiB")
+			catalogError(w, 413, "GLB 文件上限为 500 MB")
 		} else {
 			catalogError(w, 400, "请提交模型表单")
 		}
@@ -177,7 +240,8 @@ func (c buildModelCatalog) create(w http.ResponseWriter, r *http.Request, owner 
 		catalogError(w, 400, "名称须为 1 至 48 个可显示字符")
 		return
 	}
-	var data []byte
+	var file multipart.File
+	var size int64
 	switch item.Kind {
 	case "ramp", "box", "cylinder":
 		if len(r.MultipartForm.File) > 0 {
@@ -198,22 +262,19 @@ func (c buildModelCatalog) create(w http.ResponseWriter, r *http.Request, owner 
 			catalogError(w, 400, "请选择一个 GLB 文件")
 			return
 		}
-		if files[0].Size > maxBuildModelBytes {
-			catalogError(w, 413, "GLB 文件上限为 8 MiB")
+		size = files[0].Size
+		if size > maxBuildModelBytes {
+			catalogError(w, 413, "GLB 文件上限为 500 MB")
 			return
 		}
-		file, err := files[0].Open()
+		var err error
+		file, err = files[0].Open()
 		if err != nil {
 			catalogError(w, 400, "文件读取失败")
 			return
 		}
 		defer file.Close()
-		data, err = io.ReadAll(file)
-		if err != nil {
-			catalogError(w, 400, "文件读取失败")
-			return
-		}
-		dims, err := validateBuildGLB(data)
+		dims, err := validateBuildGLBFile(file, size)
 		if err != nil {
 			catalogError(w, 400, err.Error())
 			return
@@ -226,7 +287,7 @@ func (c buildModelCatalog) create(w http.ResponseWriter, r *http.Request, owner 
 	id := make([]byte, 16)
 	rand.Read(id)
 	item.ID = hex.EncodeToString(id)
-	err := c.save(r.Context(), owner, item, data)
+	err := c.save(r.Context(), owner, item, file, size)
 	if errors.Is(err, errCatalogOwnerQuota) || errors.Is(err, errCatalogFull) {
 		catalogError(w, 429, err.Error())
 		return
@@ -240,11 +301,11 @@ func (c buildModelCatalog) create(w http.ResponseWriter, r *http.Request, owner 
 }
 
 var (
-	errCatalogOwnerQuota = errors.New("每个访客可保存 100 个模型，上传文件合计上限为 64 MiB")
+	errCatalogOwnerQuota = errors.New("每个访客可保存 100 个模型，上传文件合计上限为 1 GB")
 	errCatalogFull       = errors.New("模型库已满，暂时无法保存新模型")
 )
 
-func (c buildModelCatalog) save(ctx context.Context, owner []byte, item buildModel, data []byte) error {
+func (c buildModelCatalog) save(ctx context.Context, owner []byte, item buildModel, file io.ReaderAt, size int64) error {
 	tx, err := c.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -257,21 +318,47 @@ func (c buildModelCatalog) save(ctx context.Context, owner []byte, item buildMod
 	}
 	var total, own, used, ownBytes int64
 	err = tx.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE owner_hash=$1),
-        COALESCE(SUM(octet_length(file)),0),COALESCE(SUM(octet_length(file)) FILTER (WHERE owner_hash=$1),0)
+        COALESCE(SUM(COALESCE(file_size,octet_length(file))),0),
+        COALESCE(SUM(COALESCE(file_size,octet_length(file))) FILTER (WHERE owner_hash=$1),0)
         FROM world_build_models`, owner).Scan(&total, &own, &used, &ownBytes)
 	if err != nil {
 		return err
 	}
-	if own >= 100 || ownBytes+int64(len(data)) > 64<<20 {
+	if own >= 100 || ownBytes+size > 1_000_000_000 {
 		return errCatalogOwnerQuota
 	}
-	if total >= 10000 || used+int64(len(data)) > 4<<30 {
+	if total >= 10000 || used+size > 4<<30 {
 		return errCatalogFull
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO world_build_models (id,owner_hash,name,kind,width,length,height,file)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, item.ID, owner, item.Name, item.Kind, item.Width, item.Length, item.Height, data)
+	var inline []byte
+	var chunkedSize sql.NullInt64
+	reader := io.NewSectionReader(file, 0, size)
+	if file != nil && size <= inlineBuildModelBytes {
+		inline = make([]byte, size)
+		if _, err := io.ReadFull(reader, inline); err != nil {
+			return err
+		}
+	} else if size > inlineBuildModelBytes {
+		chunkedSize = sql.NullInt64{Int64: size, Valid: true}
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO world_build_models (id,owner_hash,name,kind,width,length,height,file,file_size)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, item.ID, owner, item.Name, item.Kind, item.Width, item.Length, item.Height, inline, chunkedSize)
 	if err != nil {
 		return err
+	}
+	if chunkedSize.Valid {
+		buf := make([]byte, buildModelChunkBytes)
+		for part, remaining := 0, size; remaining > 0; part++ {
+			chunk := buf[:min(remaining, buildModelChunkBytes)]
+			if _, err := io.ReadFull(reader, chunk); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO world_build_model_chunks (model_id,part,data)
+				VALUES ($1,$2,$3)`, item.ID, part, chunk); err != nil {
+				return err
+			}
+			remaining -= int64(len(chunk))
+		}
 	}
 	return tx.Commit()
 }

@@ -33,6 +33,15 @@ map "$request_method:$uri" $model_upload_key {
     default "";
     "POST:/api/world/build-models" $binary_remote_addr;
 }
+# Limit concurrent disk spools across the site; reads do not use this slot.
+map "$request_method:$http_content_length:$http_transfer_encoding" $model_upload_pool {
+    default model_upload;
+    "GET::" "";
+    "GET:0:" "";
+    "HEAD::" "";
+    "HEAD:0:" "";
+}
+limit_conn_zone $model_upload_pool zone=model_spools:1m;
 limit_req_zone $model_upload_key zone=model_uploads:1m rate=12r/m;
 limit_req_zone $map_ai_key zone=map_ai:1m rate=12r/m;
 limit_req_zone $webmaster_submission_key zone=webmaster_submissions:1m rate=12r/m;
@@ -135,11 +144,26 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_pass $backend;
     }
-    location ^~ /api/world/build-models {
-        # 8 MiB GLB plus the multipart form envelope.
-        client_max_body_size 9m;
+    location = /api/world/build-models {
+        limit_except GET POST { deny all; }
+        # Exact decimal 500 MB file limit plus the API's multipart envelope.
+        client_max_body_size 500065536;
+        limit_conn model_spools 3;
+        limit_conn_status 429;
+        proxy_request_buffering on;
+        proxy_buffering off;
+        proxy_send_timeout 10m;
+        proxy_read_timeout 10m;
         limit_req zone=model_uploads burst=8 nodelay;
         limit_req_status 429;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_pass $backend;
+    }
+    location ^~ /api/world/build-models/ {
+        client_max_body_size 2k;
+        proxy_buffering off;
+        proxy_read_timeout 10m;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_pass $backend;

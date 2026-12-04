@@ -24,9 +24,13 @@ async function request(url, options) {
         throw new Error('连接中断，请检查网络后重试。')
     }
     const data = await response.json().catch(() => null)
-    if (!response.ok || !data) {
+    return responseData(response.status, data)
+}
+
+function responseData(statusCode, data) {
+    if (statusCode < 200 || statusCode >= 300 || !data) {
         const error = new Error(typeof data?.error === 'string' ? data.error : '服务暂时不可用，请稍后重试。')
-        error.status = response.status
+        error.status = statusCode
         throw error
     }
     return data
@@ -182,13 +186,37 @@ function loadModels() {
 }
 $('retry-list').onclick = loadModels
 
+function uploadFile(body) {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest()
+        const feedback = $('edit-status')
+        status(feedback, '正在上传 0%…')
+        xhr.upload.onprogress = event => {
+            if (event.lengthComputable && event.loaded < event.total) {
+                status(feedback, '正在上传 ' + Math.floor(100 * event.loaded / event.total) + '%…')
+            }
+        }
+        xhr.upload.onload = () => status(feedback, '上传完成，正在校验模型…')
+        xhr.onerror = () => reject(new Error('连接中断，请检查网络后重试。'))
+        xhr.onload = () => {
+            try { resolve(responseData(xhr.status, xhr.response)) }
+            catch (error) { reject(error) }
+        }
+        xhr.open('POST', endpoint)
+        xhr.responseType = 'json'
+        xhr.send(body)
+    })
+}
+
 async function saveModel(body) {
-    const options = { method: 'POST', body }
+    const send = body.has('file')
+        ? () => uploadFile(body)
+        : () => request(endpoint, { method: 'POST', body })
     try {
-        return await request(endpoint, options)
+        return await send()
     } catch (error) {
         if (error.status !== 428 || !await loadModels()) throw error
-        return request(endpoint, options)
+        return send()
     }
 }
 

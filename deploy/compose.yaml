@@ -83,6 +83,7 @@ services:
       BLOG_ADMIN_TOKEN: ${BLOG_ADMIN_TOKEN:-}
     volumes:
       - ./releases/${SITE_VERSION}/manifest.json:/release/manifest.json:ro
+      - ./model-upload-tmp:/tmp
     depends_on:
       postgres:
         condition: service_healthy

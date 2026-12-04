@@ -29,7 +29,11 @@ test('GLB creation submits a file and rejects the wrong type or size', () => {
     assert.throws(() => create(null), /选择/)
     assert.throws(() => create(new File(['payload'], '外部.gltf')), /GLB/)
     assert.throws(() => create(new File([], '空.glb')), /空/)
-    assert.throws(() => create(new File([new Uint8Array(8388609)], '大.glb')), /8 MiB/)
+    for (const size of [8_388_609, 499_999_999, 500_000_000]) {
+        const file = { name: '大.glb', size }
+        assert.equal(create(file).file, file)
+    }
+    assert.throws(() => create({ name: '太大.glb', size: 500_000_001 }), /500 MB/)
 })
 
 test('public and personal filters keep ownership and publication independent', () => {

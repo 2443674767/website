@@ -8,6 +8,10 @@ v=${1:?release version required}
 [[ $v =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$ ]]
 test -s "releases/$v/manifest.json"
 mkdir -p migration-state
+# The API root filesystem is read-only. Large multipart files spill to this
+# private disk-backed directory, shared by the canary and live API.
+install -d -m 0700 -o 65532 -g 65532 model-upload-tmp
+find model-upload-tmp -maxdepth 1 -type f -name 'multipart-*' -mtime +1 -delete
 previous=$(docker inspect -f '{{.Config.Image}}' zhangyuan-api-1 2>/dev/null | sed 's/^zhangyuan-api://' || true)
 previous_nginx=$(docker inspect -f '{{.Config.Image}}' zhangyuan-nginx-1 2>/dev/null || true)
 if [[ -n "$previous" && -f "releases/$previous/services-enabled" && ! -f "releases/$v/services-enabled" ]]; then

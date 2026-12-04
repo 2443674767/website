@@ -144,7 +144,7 @@
       "tcp_comm/internal/chat/requirements_test.go": "TestRequirementShelfAndApproval",
       "deploy/test_release_note.py": "test_public_note_is_keyed_by_release_and_plain_text_is_quoted"
     },
-    "reviewed": "72971129357e57124e720f0fa4550fa534e24a054ab47131cd14378026195448"
+    "reviewed": "b8478006f1d9d430f5cba5b58837a8a9f4aa248dfd1ad0f310ea5e53ca8b3c34"
   },
   "青湾环线": {
     "source": [
@@ -396,8 +396,10 @@
     ],
     "tests": {
       "server/build_models_test.go": "TestBuildModelCatalogPrivacyAndPersistence",
-      "frontend/3d/test/map-build.test.js": "reload restores authored transforms and physical behavior after simulation, then deletion persists"
+      "frontend/3d/test/map-build.test.js": "reload restores authored transforms and physical behavior after simulation, then deletion persists",
+      "server/build_model_glb_large_test.go": "TestBuildGLBSeparateSceneDrawCounts",
+      "server/build_model_storage_test.go": "TestBuildModelLargeFileRoundTrip"
     },
-    "reviewed": "c6ac92d50a2d645579a9ef9735cde9098013c739f2090601105e2631cccfda6c"
+    "reviewed": "02fc69c1978bcb85fbe38b3b677961aaf5e461b508643ecfe0831b0be9d4d27d"
   }
 }

@@ -76,9 +76,9 @@ export class BuildLayout {
         if (!asset) {
             asset = {id:model.id, refs:0}
             this.assets.set(model.id, asset)
-            asset.ready = this.loadVisual(model).then(visual => {
+            asset.ready = this.loadVisual(model).then(async visual => {
                 asset.visual = visual
-                asset.hulls = getCollisionHulls(visual)
+                asset.hulls = await getCollisionHulls(visual)
             })
         }
         asset.refs++

@@ -36,19 +36,36 @@ for (let i = 0; i < 56; i++) {
     directions.push(new THREE.Vector3(radius * Math.cos(angle), radius * Math.sin(angle), z))
 }
 
-function meshHull(mesh, matrix, indices) {
-    let points = Array.from(indices, i => mesh.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(matrix))
-    if (points.length > 64) {
-        const support = directions.map(direction => {
-            let best = points[0], maximum = -Infinity
-            for (const p of points) {
-                const projection = p.dot(direction)
-                if (projection > maximum) { best = p; maximum = projection }
+async function meshHull(visitVertices) {
+    let points = []
+    let support
+    let count = 0
+
+    function record(point, id) {
+        for (const candidate of support) {
+            const projection = point.dot(candidate.direction)
+            if (projection > candidate.maximum) {
+                candidate.maximum = projection
+                candidate.point.copy(point)
+                candidate.id = id
             }
-            return best
-        })
-        points = Array.from(new Set(support))
+        }
     }
+
+    await visitVertices(point => {
+        if (count < 64) {
+            points.push(point.clone())
+        } else {
+            if (!support) {
+                support = directions.map(direction => ({direction, maximum:-Infinity, point:new THREE.Vector3()}))
+                points.forEach(record)
+                points.length = 0
+            }
+            record(point, count)
+        }
+        count++
+    })
+    if (support) points = [...new Map(support.map(candidate => [candidate.id, candidate.point])).values()]
     if (points.length < 3 || !thickenSheet(points)) return null
     const hull = new ConvexHull().setFromPoints(points)
     const pointIndices = new Map(), vertices = []
@@ -71,10 +88,10 @@ function meshHull(mesh, matrix, indices) {
     return { vertices, faces, center }
 }
 
-export function getCollisionHulls(visual) {
+export async function getCollisionHulls(visual) {
     const hulls = []
-    visitBuildMeshes(visual, (mesh, matrix, indices) => {
-        const hull = meshHull(mesh, matrix, indices)
+    await visitBuildMeshes(visual, async visitVertices => {
+        const hull = await meshHull(visitVertices)
         if (hull) hulls.push(hull)
     })
     if (!hulls.length) throw new Error('模型没有可碰撞的表面')

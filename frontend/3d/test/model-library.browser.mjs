@@ -2,6 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
 
 const url = process.env.MODEL_LIBRARY_TEST_URL
 const requirePlaywright = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
@@ -50,9 +52,10 @@ test('mobile creator previews a draft, saves, publishes, and filters community m
         await mine.getByRole('button', {name:'取消公开'}).click()
         await mine.waitFor({state:'detached'})
         await page.getByRole('button', {name:'上传 GLB'}).click()
-        await page.getByLabel('GLB 文件').setInputFiles({ name: '太大.glb', mimeType: 'model/gltf-binary', buffer: Buffer.alloc(8388609) })
+        await page.getByLabel('GLB 文件').setInputFiles({ name: '太大.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from('glTF') })
+        await page.locator('#file').evaluate(input => { Object.defineProperty(input.files[0], 'size', {value: 500_000_001}) })
         await page.getByRole('button', {name:'保存到我的模型'}).click()
-        await page.getByRole('status').filter({hasText:'8 MiB'}).first().waitFor()
+        await page.locator('#edit-status').filter({hasText:'500 MB'}).waitFor()
     } finally {
         await browser.close()
     }
@@ -105,4 +108,115 @@ test('two new tabs retain the same visitor identity on first catalog load', { sk
         await Promise.all(pages.map(page => page.getByText('你还没有保存模型。', {exact: false}).waitFor()))
         assert.equal(issued, 1)
     } finally { await browser.close() }
+})
+
+async function openTestOrigin(page, server) {
+    // Serve the app from the test origin while taking its modules from Vite.
+    await page.route(location => !location.pathname.startsWith('/api/'), async route => {
+        const asset = new URL(route.request().url())
+        const upstream = new URL(asset.pathname + asset.search, url)
+        await route.fulfill({response: await route.fetch({url:upstream.href})})
+    })
+    await page.goto('http://127.0.0.1:' + server.address().port + '/model-library/')
+}
+
+test('a 500 MB GLB reports transfer and server validation, then saves after an ownership refresh', {skip: !url}, async () => {
+    const { chromium } = requirePlaywright('playwright')
+    const browser = await chromium.launch({channel: 'chrome', args: ['--enable-unsafe-swiftshader']})
+    let uploads = 0, reads = 0
+    // A fulfilled Playwright route never sends bytes over HTTP. Use a real
+    // endpoint here so Chromium itself emits its native XHR upload events.
+    const server = createServer(async (request, response) => {
+        response.setHeader('Content-Type', 'application/json')
+        if (request.method === 'GET') {
+            reads++
+            return response.end(JSON.stringify({models: []}))
+        }
+        request.resume()
+        await once(request, 'end')
+        if (++uploads === 1) {
+            response.statusCode = 428
+            return response.end(JSON.stringify({error:'需要刷新目录'}))
+        }
+        response.statusCode = 201
+        response.end(JSON.stringify({id:'g', name:'边界模型', kind:'glb', owned:true}))
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    try {
+        const page = await browser.newPage()
+        page.setDefaultTimeout(4500)
+        await openTestOrigin(page, server)
+        await page.getByRole('button', {name: '上传 GLB'}).click()
+        await page.getByLabel('GLB 文件').setInputFiles({name:'边界模型.glb', mimeType:'model/gltf-binary', buffer:Buffer.from('glTF')})
+        // The browser uploads a real File. Only its reported size is overridden for the UI boundary.
+        await page.locator('#file').evaluate(input => {
+            Object.defineProperty(input.files[0], 'size', {value: 500_000_000})
+            window.uploadMessages = []
+            const status = document.getElementById('edit-status')
+            new MutationObserver(() => window.uploadMessages.push(status.textContent)).observe(status, {childList:true})
+        })
+        await page.getByRole('button', {name:'保存到我的模型'}).click()
+        await page.getByRole('article').filter({hasText:'边界模型'}).waitFor()
+        const feedback = await page.evaluate(() => window.uploadMessages)
+        assert.ok(feedback.some(message => message.includes('上传')), String(feedback))
+        assert.ok(feedback.some(message => message.includes('校验')), String(feedback))
+        assert.equal(uploads, 2)
+        assert.equal(reads, 2)
+    } finally {
+        await browser.close()
+        server.close()
+    }
+})
+
+test('a rejected GLB leaves the precise server limit and selected file available', {skip: !url}, async () => {
+    const { chromium } = requirePlaywright('playwright')
+    const browser = await chromium.launch({channel: 'chrome', args: ['--enable-unsafe-swiftshader']})
+    try {
+        const page = await browser.newPage()
+        const detail = '模型包含 4,000,001 个顶点，最多支持 4,000,000 个。'
+        await page.route('**/api/world/build-models', route => route.request().method() === 'GET'
+            ? route.fulfill({json: {models: []}})
+            : route.fulfill({status: 400, json: {error: detail}}))
+        await page.goto(url)
+        await page.getByRole('button', {name: '上传 GLB'}).click()
+        const input = page.getByLabel('GLB 文件')
+        await input.setInputFiles({name:'山谷.glb', mimeType:'model/gltf-binary', buffer:Buffer.from('glTF')})
+        await page.getByRole('button', {name:'保存到我的模型'}).click()
+        await page.getByText(detail, {exact:true}).waitFor({timeout:5000})
+        assert.equal(await input.evaluate(field => field.files[0].name), '山谷.glb')
+        assert.equal(await page.getByRole('button', {name:'保存到我的模型'}).isEnabled(), true)
+    } finally { await browser.close() }
+})
+
+test('closing a preview aborts the in-flight GLB download', {skip: !url}, async () => {
+    const { chromium } = requirePlaywright('playwright')
+    const browser = await chromium.launch({channel: 'chrome', args: ['--enable-unsafe-swiftshader']})
+    const filePath = '/api/world/build-models/large/file'
+    const server = createServer((request, response) => {
+        if (request.url === filePath) {
+            response.writeHead(200, {'Content-Type':'model/gltf-binary', 'Content-Length':'500000000'})
+            response.write('glTF')
+            return
+        }
+        response.setHeader('Content-Type', 'application/json')
+        response.end(JSON.stringify({models:[{id:'large', name:'大模型', kind:'glb', owned:true}]}))
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    try {
+        const page = await browser.newPage()
+        await openTestOrigin(page, server)
+        const receivedHeaders = page.waitForResponse(response => response.url().endsWith(filePath))
+        await page.getByRole('button', {name:'预览', exact:true}).click()
+        await receivedHeaders
+        const disconnected = page.waitForEvent('requestfailed', {
+            predicate: request => request.url().endsWith(filePath), timeout:4000
+        })
+        await page.getByRole('button', {name:'关闭预览'}).click()
+        assert.match((await disconnected).failure().errorText, /ABORTED/)
+    } finally {
+        await browser.close()
+        server.close()
+    }
 })

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
+	"io"
 	"math"
 	"mime/multipart"
 	"net/http"
@@ -124,7 +125,8 @@ func TestBuildModelRejectsInvalidInput(t *testing.T) {
 			t.Errorf("case %d = %d %s", i, w.Code, w.Body.String())
 		}
 	}
-	r := catalogForm(t, "glb", "", make([]byte, (8<<20)+1))
+	r := catalogForm(t, "glb", "", nil)
+	r.ContentLength = 500_000_000 + (64 << 10) + 1
 	r.AddCookie(&http.Cookie{Name: modelOwnerCookie, Value: strings.Repeat("12", 32)})
 	w := httptest.NewRecorder()
 	api.ServeHTTP(w, r)
@@ -295,7 +297,7 @@ func TestBuildGLBEmbeddedTextureAndInstancedGeometryBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	repeated := catalogGLB(t, false, func(d map[string]any) {
-		nodes := make([]any, 129)
+		nodes := make([]any, 1000)
 		roots := make([]int, len(nodes))
 		for i := range nodes {
 			nodes[i] = map[string]any{"mesh": 0}
@@ -307,23 +309,24 @@ func TestBuildGLBEmbeddedTextureAndInstancedGeometryBudget(t *testing.T) {
 		primitives := mesh["primitives"].([]any)
 		mesh["primitives"] = append(primitives, primitives[0])
 	})
-	if _, err := validateBuildGLB(repeated); err != errBuildBudget {
-		t.Fatalf("over-budget scene got %v", err)
+	if _, err := validateBuildGLB(repeated); err != nil {
+		t.Fatalf("ordinary 1000-node instanced scene rejected: %v", err)
 	}
 }
 
 func TestBuildGLBBufferViewBudget(t *testing.T) {
 	buffer := 0
-	doc := buildDocument{bin: make([]byte, 4<<20)}
+	const viewSize = 125_000_000
+	doc := buildDocument{bin: io.NewSectionReader(bytes.NewReader(nil), 0, viewSize)}
 	for i := 0; i < 4; i++ {
-		doc.BufferViews = append(doc.BufferViews, buildBufferView{Buffer: &buffer, ByteLength: len(doc.bin)})
+		doc.BufferViews = append(doc.BufferViews, buildBufferView{Buffer: &buffer, ByteLength: viewSize})
 	}
 	if err := doc.checkStorage(); err != nil {
 		t.Fatalf("at budget: %v", err)
 	}
 	doc.BufferViews = append(doc.BufferViews, buildBufferView{Buffer: &buffer, ByteLength: 1})
-	if err := doc.checkStorage(); err != errBuildBudget {
-		t.Fatalf("above budget: %v", err)
+	if err := doc.checkStorage(); err == nil || !strings.Contains(err.Error(), "缓冲视图") || !strings.Contains(err.Error(), "500000001") || !strings.Contains(err.Error(), "500000000") {
+		t.Fatalf("missing actual and maximum buffer view bytes: %v", err)
 	}
 }
 
@@ -339,7 +342,7 @@ func TestBuildGLBInterleavedStride(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			view := 0
-			doc := buildDocument{bin: make([]byte, tc.size), BufferViews: []buildBufferView{{Buffer: &view, ByteLength: tc.size, ByteStride: 16}},
+			doc := buildDocument{bin: io.NewSectionReader(bytes.NewReader(make([]byte, tc.size)), 0, int64(tc.size)), BufferViews: []buildBufferView{{Buffer: &view, ByteLength: tc.size, ByteStride: 16}},
 				Accessors: []buildAccessor{{BufferView: &view, ByteOffset: tc.offset, ComponentType: 5126, Type: "VEC3", Count: 3}}}
 			if err := doc.checkStorage(); err != tc.want {
 				t.Fatalf("checkStorage() = %v want %v", err, tc.want)

@@ -5,24 +5,76 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"math"
+	"math/bits"
+	"mime/multipart"
 	"strings"
 )
 
 var (
 	errBuildGLB    = errors.New("GLB 场景或几何数据无效")
 	errBuildStatic = errors.New("请使用无扩展的静态三角网格，并将资源嵌入 GLB")
-	errBuildBudget = errors.New("模型过于复杂，请减少顶点、三角面、节点或纹理")
 )
 
 const (
-	maxBuildVertices     = 100000
-	maxBuildTriangles    = 60000
-	maxBuildDecodedBytes = 16 << 20
+	// One POSITION requires three floats. Even 8-bit indices take three bytes
+	// per triangle. Shared accessors and mesh instances are charged cumulatively.
+	maxBuildVertices      = maxBuildModelBytes / 12
+	maxBuildTriangles     = maxBuildModelBytes / 3
+	maxBuildDraws         = 32768
+	maxBuildTexturePixels = 128 << 20
+	maxBuildJSONBytes     = 16 << 20
 )
+
+func buildLimitError(metric string, actual, limit int64) error {
+	return fmt.Errorf("%s为 %d，上限为 %d", metric, actual, limit)
+}
+
+type buildArrayLimit struct {
+	metric string
+	count  int
+}
+
+// Check declared collections before unmarshalling them into Go slices.
+var buildCollectionLimits = map[string]buildArrayLimit{
+	"nodes": {"节点数量", 32768}, "meshes": {"网格数量", 8192},
+	"accessors": {"访问器数量", 65536}, "bufferViews": {"缓冲视图数量", 65536},
+	"materials": {"材质数量", 8192}, "scenes": {"场景数量", 128},
+	"images": {"嵌入图片数量", 2048}, "textures": {"纹理数量", 4096},
+	"samplers": {"采样器数量", 4096}, "buffers": {"内嵌缓冲区数量", 1},
+}
+
+type buildGeometryCount struct{ vertices, triangles, draws int64 }
+
+func (c *buildGeometryCount) add(v buildGeometryCount) {
+	c.vertices += v.vertices
+	c.triangles += v.triangles
+	c.draws += v.draws
+}
+
+func (c buildGeometryCount) check(scope string) error {
+	switch {
+	case c.draws > maxBuildDraws:
+		return buildLimitError(scope+"绘制批次", c.draws, maxBuildDraws)
+	case c.vertices > maxBuildVertices:
+		return buildLimitError(scope+"顶点数", c.vertices, maxBuildVertices)
+	case c.triangles > maxBuildTriangles:
+		return buildLimitError(scope+"三角面数", c.triangles, maxBuildTriangles)
+	default:
+		return nil
+	}
+}
+
+type buildMesh struct {
+	Primitives    []buildPrimitive
+	cost          buildGeometryCount
+	positionBytes int64
+}
 
 type buildBufferView struct {
 	Buffer                             *int
@@ -40,6 +92,8 @@ type buildAccessor struct {
 type buildPrimitive struct {
 	Attributes              map[string]int
 	Indices, Mode, Material *int
+	// Marks the vertices actually referenced by an indexed primitive.
+	referenced []uint64
 }
 type buildNode struct {
 	Mesh                                 *int
@@ -57,7 +111,7 @@ type buildDocument struct {
 	Scene       int
 	Scenes      []struct{ Nodes []int }
 	Nodes       []buildNode
-	Meshes      []struct{ Primitives []buildPrimitive }
+	Meshes      []buildMesh
 	Buffers     []struct{ ByteLength int }
 	BufferViews []buildBufferView
 	Accessors   []buildAccessor
@@ -71,31 +125,56 @@ type buildDocument struct {
 	}
 	Materials []buildMaterial
 	Samplers  []json.RawMessage
-	bin       []byte
+	bin       *io.SectionReader
+	window    [64 << 10]byte
 }
 
 func validateBuildGLB(data []byte) ([3]float64, error) {
+	return validateBuildGLBReader(bytes.NewReader(data), int64(len(data)))
+}
+
+// ReaderAt keeps the upload cursor available to the subsequent storage operation.
+func validateBuildGLBFile(file multipart.File, size int64) ([3]float64, error) {
+	return validateBuildGLBReader(file, size)
+}
+
+func validateBuildGLBReader(file io.ReaderAt, size int64) ([3]float64, error) {
 	var empty [3]float64
+	if size < 28 || size > maxBuildModelBytes {
+		return empty, errBuildGLB
+	}
+	var header [20]byte
 	u32 := binary.LittleEndian.Uint32
-	if len(data) < 28 || len(data) > maxBuildModelBytes || string(data[:4]) != "glTF" || u32(data[4:]) != 2 || int(u32(data[8:])) != len(data) || string(data[16:20]) != "JSON" {
+	if _, err := file.ReadAt(header[:], 0); err != nil || string(header[:4]) != "glTF" || u32(header[4:]) != 2 || int64(u32(header[8:])) != size || string(header[16:]) != "JSON" {
 		return empty, errBuildGLB
 	}
-	n := int(u32(data[12:]))
-	if n <= 0 || n > 768<<10 || n%4 != 0 || n > len(data)-28 {
+	n := int(u32(header[12:]))
+	if n <= 0 || n%4 != 0 || int64(n) > size-28 {
 		return empty, errBuildGLB
 	}
-	binHeader := 20 + n
-	bin := data[binHeader+8:]
-	if string(data[binHeader+4:binHeader+8]) != "BIN\x00" || int(u32(data[binHeader:])) != len(bin) || len(bin)%4 != 0 {
+	if n > maxBuildJSONBytes {
+		return empty, buildLimitError("场景描述字节数", int64(n), maxBuildJSONBytes)
+	}
+	raw := make([]byte, n)
+	if _, err := file.ReadAt(raw, 20); err != nil {
 		return empty, errBuildGLB
 	}
-	raw := data[20:binHeader]
+	binHeader := int64(20 + n)
+	binLength := size - binHeader - 8
+	var chunk [8]byte
+	if _, err := file.ReadAt(chunk[:], binHeader); err != nil || string(chunk[4:]) != "BIN\x00" || int64(u32(chunk[:])) != binLength || binLength%4 != 0 {
+		return empty, errBuildGLB
+	}
+	// Unreferenced data need not be scanned, but the declared last byte must exist.
+	if _, err := file.ReadAt(chunk[:1], size-1); err != nil {
+		return empty, errBuildGLB
+	}
 	// Inspect all keys, including undeclared extensions inside nested objects.
 	dec := json.NewDecoder(bytes.NewReader(raw))
-	if err := checkBuildJSON(dec, 0); err != nil {
+	if err := checkBuildJSON(dec, 0, ""); err != nil {
 		return empty, err
 	}
-	doc := buildDocument{bin: bin}
+	var doc buildDocument
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return empty, errBuildGLB
 	}
@@ -103,13 +182,10 @@ func validateBuildGLB(data []byte) ([3]float64, error) {
 		return empty, errBuildGLB
 	}
 	n = doc.Buffers[0].ByteLength
-	if n < 1 || n > len(bin) || len(bin)-n > 3 {
+	if n < 1 || int64(n) > binLength || binLength-int64(n) > 3 {
 		return empty, errBuildGLB
 	}
-	doc.bin = bin[:n]
-	if len(doc.Nodes) > 256 || len(doc.Meshes) > 128 || len(doc.Accessors) > 1024 || len(doc.BufferViews) > 1024 || len(doc.Materials) > 64 || len(doc.Scenes) > 16 || len(doc.Images) > 16 || len(doc.Textures) > 32 {
-		return empty, errBuildBudget
-	}
+	doc.bin = io.NewSectionReader(file, binHeader+8, int64(n))
 	if err := doc.checkStorage(); err != nil {
 		return empty, err
 	}
@@ -130,9 +206,9 @@ var buildPropertyNames = func() map[string]string {
 	return names
 }()
 
-func checkBuildJSON(dec *json.Decoder, depth int) error {
-	if depth > 48 {
-		return errBuildBudget
+func checkBuildJSON(dec *json.Decoder, depth int, field string) error {
+	if depth > 128 {
+		return buildLimitError("场景描述嵌套层数", int64(depth), 128)
 	}
 	t, err := dec.Token()
 	if err != nil {
@@ -163,16 +239,26 @@ func checkBuildJSON(dec *json.Decoder, depth int) error {
 			case "uri", "extensions", "extensionsused", "extensionsrequired", "sparse", "animations", "skins", "skin", "targets", "weights", "cameras", "camera", "__proto__", "constructor", "prototype":
 				return errBuildStatic
 			}
-			if err := checkBuildJSON(dec, depth+1); err != nil {
+			if err := checkBuildJSON(dec, depth+1, key); err != nil {
 				return err
 			}
 		}
 		_, err = dec.Token()
 	case json.Delim('['):
+		count := 0
 		for dec.More() {
-			if err := checkBuildJSON(dec, depth+1); err != nil {
+			count++
+			if err := checkBuildJSON(dec, depth+1, ""); err != nil {
 				return err
 			}
+		}
+		if depth == 1 {
+			if limit, ok := buildCollectionLimits[field]; ok && count > limit.count {
+				return buildLimitError(limit.metric, int64(count), int64(limit.count))
+			}
+		}
+		if field == "primitives" && count > maxBuildDraws {
+			return buildLimitError("网格绘制批次", int64(count), maxBuildDraws)
 		}
 		_, err = dec.Token()
 	}
@@ -182,26 +268,55 @@ func checkBuildJSON(dec *json.Decoder, depth int) error {
 	return nil
 }
 
+// GLTFLoader shares an InterleavedBuffer only for this exact combination.
+type buildInterleaveKey struct{ view, componentType, strideIndex, count int }
+type buildInterleaveLayout struct {
+	span       buildAccessor
+	floatWords uint64 // maximum stride is 252 bytes, or 63 float32 words
+}
+
+func (d *buildDocument) checkFloatWords(a buildAccessor, words uint64) error {
+	var offsets []int
+	for words != 0 {
+		offsets = append(offsets, 4*bits.TrailingZeros64(words))
+		words &= words - 1
+	}
+	return d.scanAccessor(a, func(_ int, element []byte) error {
+		for _, offset := range offsets {
+			v := buildFloat(element[offset:])
+			if math.IsNaN(v) || math.Abs(v) > 1e7 {
+				return errBuildGLB
+			}
+		}
+		return nil
+	})
+}
+
 func (d *buildDocument) checkStorage() error {
-	var viewBytes int
+	var viewBytes int64
+	binSize := int(d.bin.Size())
 	for _, v := range d.BufferViews {
-		if v.Buffer == nil || *v.Buffer != 0 || v.ByteLength <= 0 || v.ByteLength > len(d.bin) || v.ByteOffset < 0 || v.ByteOffset > len(d.bin)-v.ByteLength {
+		if v.Buffer == nil || *v.Buffer != 0 || v.ByteLength <= 0 || v.ByteLength > binSize || v.ByteOffset < 0 || v.ByteOffset > binSize-v.ByteLength {
 			return errBuildGLB
 		}
 		// GLTFLoader copies each bufferView separately, including overlapping views.
-		viewBytes += v.ByteLength
-		if viewBytes > maxBuildDecodedBytes {
-			return errBuildBudget
+		viewBytes += int64(v.ByteLength)
+		if viewBytes > maxBuildModelBytes {
+			return buildLimitError("缓冲视图累计字节数", viewBytes, maxBuildModelBytes)
 		}
 		if v.ByteStride != 0 && (v.ByteStride < 4 || v.ByteStride > 252 || v.ByteStride%4 != 0) {
 			return errBuildGLB
 		}
 	}
-	var totalBytes int
+	var totalBytes int64
+	layouts := make(map[buildInterleaveKey]*buildInterleaveLayout)
 	for i := range d.Accessors {
 		a := &d.Accessors[i]
-		if a.BufferView == nil || !buildIndex(*a.BufferView, len(d.BufferViews)) || a.Count < 1 || a.Count > maxBuildTriangles*3 {
+		if a.BufferView == nil || !buildIndex(*a.BufferView, len(d.BufferViews)) || a.Count < 1 {
 			return errBuildGLB
+		}
+		if a.Count > maxBuildModelBytes {
+			return buildLimitError("访问器元素数量", int64(a.Count), maxBuildModelBytes)
 		}
 		v := d.BufferViews[*a.BufferView]
 		component := map[int]int{5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}[a.ComponentType]
@@ -214,31 +329,40 @@ func (d *buildDocument) checkStorage() error {
 		if a.stride == 0 {
 			a.stride = a.elementSize
 		}
-		if a.stride < a.elementSize || a.ByteOffset+a.stride*(a.Count-1)+a.elementSize > v.ByteLength {
+		if a.stride < a.elementSize || int64(a.ByteOffset)+int64(a.stride)*int64(a.Count-1)+int64(a.elementSize) > int64(v.ByteLength) {
 			return errBuildGLB
 		}
+		a.start = v.ByteOffset + a.ByteOffset
+		cost := int64(a.Count) * int64(a.stride)
 		if a.stride != a.elementSize {
 			// GLTFLoader creates its typed array from the enclosing stride boundary
 			// and includes the final stride's padding.
 			withinStride := a.ByteOffset % a.stride
 			start := a.ByteOffset - withinStride
-			if withinStride+a.elementSize > a.stride || start+a.Count*a.stride > v.ByteLength {
+			if withinStride+a.elementSize > a.stride || int64(start)+int64(a.Count)*int64(a.stride) > int64(v.ByteLength) {
 				return errBuildGLB
 			}
+			key := buildInterleaveKey{*a.BufferView, a.ComponentType, start / a.stride, a.Count}
+			layout, shared := layouts[key]
+			if !shared {
+				span := *a
+				span.start, span.elementSize = v.ByteOffset+start, a.stride
+				layout = &buildInterleaveLayout{span: span}
+				layouts[key] = layout
+			} else {
+				cost = 0
+			}
+			if a.ComponentType == 5126 {
+				layout.floatWords |= ((uint64(1) << components) - 1) << (withinStride / 4)
+			}
 		}
-		a.start = v.ByteOffset + a.ByteOffset
-		totalBytes += a.Count * a.stride
-		if totalBytes > maxBuildDecodedBytes {
-			return errBuildBudget
+		totalBytes += cost
+		if totalBytes > maxBuildModelBytes {
+			return buildLimitError("访问器累计字节数", totalBytes, maxBuildModelBytes)
 		}
-		if a.ComponentType == 5126 {
-			for j := 0; j < a.Count; j++ {
-				for k := 0; k < components; k++ {
-					v := d.floatAt(*a, j, k)
-					if math.IsNaN(v) || math.Abs(v) > 1e7 {
-						return errBuildGLB
-					}
-				}
+		if a.ComponentType == 5126 && a.stride == a.elementSize {
+			if err := d.checkFloatWords(*a, (uint64(1)<<components)-1); err != nil {
+				return err
 			}
 		}
 		for _, bounds := range [][]float64{a.Min, a.Max} {
@@ -252,24 +376,36 @@ func (d *buildDocument) checkStorage() error {
 			}
 		}
 	}
+	for _, layout := range layouts {
+		if layout.floatWords != 0 {
+			if err := d.checkFloatWords(layout.span, layout.floatWords); err != nil {
+				return err
+			}
+		}
+	}
 	pixels := make([]int, len(d.Images))
 	totalPixels := 0
+	var encodedBytes int64
 	for i, img := range d.Images {
 		if img.BufferView == nil || !buildIndex(*img.BufferView, len(d.BufferViews)) {
 			return errBuildGLB
 		}
 		v := d.BufferViews[*img.BufferView]
-		cfg, format, err := image.DecodeConfig(bytes.NewReader(d.bin[v.ByteOffset : v.ByteOffset+v.ByteLength]))
+		encodedBytes += int64(v.ByteLength)
+		if encodedBytes > maxBuildModelBytes {
+			return buildLimitError("嵌入图片累计字节数", encodedBytes, maxBuildModelBytes)
+		}
+		cfg, format, err := image.DecodeConfig(io.NewSectionReader(d.bin, int64(v.ByteOffset), int64(v.ByteLength)))
 		if err != nil || img.MimeType != "image/"+format || (format != "png" && format != "jpeg") {
 			return errBuildStatic
 		}
-		if cfg.Width > 4096 || cfg.Height > 4096 {
-			return errBuildBudget
+		if cfg.Width > 8192 || cfg.Height > 8192 {
+			return buildLimitError("图片最长边像素数", int64(max(cfg.Width, cfg.Height)), 8192)
 		}
 		pixels[i] = cfg.Width * cfg.Height
 		totalPixels += pixels[i]
-		if totalPixels > 16<<20 {
-			return errBuildBudget
+		if totalPixels > maxBuildTexturePixels {
+			return buildLimitError("嵌入图片累计像素数", int64(totalPixels), maxBuildTexturePixels)
 		}
 	}
 	totalPixels = 0
@@ -278,8 +414,8 @@ func (d *buildDocument) checkStorage() error {
 			return errBuildGLB
 		}
 		totalPixels += pixels[*t.Source]
-		if totalPixels > 16<<20 {
-			return errBuildBudget
+		if totalPixels > maxBuildTexturePixels {
+			return buildLimitError("纹理累计像素数", int64(totalPixels), maxBuildTexturePixels)
 		}
 	}
 	for _, m := range d.Materials {
@@ -293,16 +429,36 @@ func (d *buildDocument) checkStorage() error {
 }
 
 func buildIndex(i, size int) bool { return i >= 0 && i < size }
-func (d *buildDocument) floatAt(a buildAccessor, i, k int) float64 {
-	return float64(math.Float32frombits(binary.LittleEndian.Uint32(d.bin[a.start+a.stride*i+k*4:])))
+
+// Validate sequential windows of complete elements. The final element may omit
+// stride padding, and interleaved accessors may start in the middle of a stride.
+func (d *buildDocument) scanAccessor(a buildAccessor, visit func(int, []byte) error) error {
+	for first := 0; first < a.Count; {
+		count := min(a.Count-first, len(d.window)/a.stride)
+		length := (count-1)*a.stride + a.elementSize
+		if _, err := d.bin.ReadAt(d.window[:length], int64(a.start)+int64(first)*int64(a.stride)); err != nil {
+			return errBuildGLB
+		}
+		for i := 0; i < count; i++ {
+			start := i * a.stride
+			if err := visit(first+i, d.window[start:start+a.elementSize]); err != nil {
+				return err
+			}
+		}
+		first += count
+	}
+	return nil
 }
 
-func (d *buildDocument) indexAt(a buildAccessor, i int) uint32 {
-	p := d.bin[a.start+a.stride*i:]
-	switch a.ComponentType {
-	case 5121:
+func buildFloat(p []byte) float64 {
+	return float64(math.Float32frombits(binary.LittleEndian.Uint32(p)))
+}
+
+func buildGLBIndex(p []byte) uint32 {
+	switch len(p) {
+	case 1:
 		return uint32(p[0])
-	case 5123:
+	case 2:
 		return uint32(binary.LittleEndian.Uint16(p))
 	default:
 		return binary.LittleEndian.Uint32(p)
@@ -327,12 +483,20 @@ func validBuildAttribute(name string, a buildAccessor) bool {
 }
 
 func (d *buildDocument) checkMeshes() error {
-	vertices, triangles, primitives := 0, 0, 0
-	for _, m := range d.Meshes {
+	type indexUsage struct {
+		vertices []uint64
+		largest  uint32
+	}
+	// An index accessor can be reused across primitives and alternate scenes.
+	usage := make(map[int]indexUsage)
+	var bitsetBytes int64
+	for i := range d.Meshes {
+		m := &d.Meshes[i]
 		if len(m.Primitives) == 0 {
 			return errBuildGLB
 		}
-		for _, p := range m.Primitives {
+		for j := range m.Primitives {
+			p := &m.Primitives[j]
 			pi, ok := p.Attributes["POSITION"]
 			if !ok || !buildIndex(pi, len(d.Accessors)) || (p.Mode != nil && *p.Mode != 4) {
 				return errBuildStatic
@@ -341,16 +505,17 @@ func (d *buildDocument) checkMeshes() error {
 				return errBuildGLB
 			}
 			pos := d.Accessors[pi]
-			if pos.ComponentType != 5126 || pos.Type != "VEC3" || pos.Normalized || len(p.Attributes) > 12 {
+			if pos.ComponentType != 5126 || pos.Type != "VEC3" || pos.Normalized {
 				return errBuildGLB
+			}
+			if len(p.Attributes) > 32 {
+				return buildLimitError("单个图元顶点属性数量", int64(len(p.Attributes)), 32)
 			}
 			for name, ai := range p.Attributes {
 				if !buildIndex(ai, len(d.Accessors)) || d.Accessors[ai].Count != pos.Count || !validBuildAttribute(name, d.Accessors[ai]) {
 					return errBuildGLB
 				}
 			}
-			vertices += pos.Count
-			primitives++
 			count := pos.Count
 			if p.Indices != nil {
 				if !buildIndex(*p.Indices, len(d.Accessors)) {
@@ -362,20 +527,48 @@ func (d *buildDocument) checkMeshes() error {
 					return errBuildGLB
 				}
 			}
-			triangles += count / 3
 			if count < 3 || count%3 != 0 {
 				return errBuildGLB
 			}
-			if primitives > 256 || vertices > maxBuildVertices || triangles > maxBuildTriangles {
-				return errBuildBudget
+			cost := buildGeometryCount{vertices: int64(pos.Count), triangles: int64(count / 3), draws: 1}
+			m.cost.add(cost)
+			m.positionBytes += int64(pos.stride) * int64(pos.Count)
+			if err := m.cost.check("单个网格"); err != nil {
+				return err
 			}
 			if p.Indices != nil {
-				index := d.Accessors[*p.Indices]
-				for i := 0; i < count; i++ {
-					if d.indexAt(index, i) >= uint32(pos.Count) {
-						return errBuildGLB
+				ai := *p.Indices
+				used, ok := usage[ai]
+				if !ok {
+					index := d.Accessors[ai]
+					capacity := int64(pos.Count)
+					if index.elementSize < 4 {
+						capacity = min(capacity, int64(1)<<(8*index.elementSize))
 					}
+					words := (capacity + 63) / 64
+					bitsetBytes += 8 * words
+					if bitsetBytes > 64<<20 {
+						return buildLimitError("独立索引顶点标记字节数", bitsetBytes, 64<<20)
+					}
+					used.vertices = make([]uint64, words)
+					err := d.scanAccessor(index, func(_ int, element []byte) error {
+						i := buildGLBIndex(element)
+						if i >= uint32(pos.Count) {
+							return errBuildGLB
+						}
+						used.vertices[i/64] |= uint64(1) << (i % 64)
+						used.largest = max(used.largest, i)
+						return nil
+					})
+					if err != nil {
+						return err
+					}
+					usage[ai] = used
 				}
+				if used.largest >= uint32(pos.Count) {
+					return errBuildGLB
+				}
+				p.referenced = used.vertices
 			}
 		}
 	}
@@ -438,19 +631,51 @@ func (n buildNode) transform() (buildMatrix, error) {
 	return m, nil
 }
 
+type buildBounds struct{ min, max [3]float64 }
+
+func emptyBuildBounds() buildBounds {
+	inf := math.Inf(1)
+	return buildBounds{min: [3]float64{inf, inf, inf}, max: [3]float64{-inf, -inf, -inf}}
+}
+
+// Translation can be applied to the extrema after the scan. Instances with
+// the same mesh, rotation and scale therefore share a single bounds pass.
+func (d *buildDocument) meshBounds(mesh *buildMesh, linear buildMatrix) (buildBounds, error) {
+	bounds := emptyBuildBounds()
+	for _, p := range mesh.Primitives {
+		pos := d.Accessors[p.Attributes["POSITION"]]
+		err := d.scanAccessor(pos, func(j int, element []byte) error {
+			if p.referenced != nil && (j/64 >= len(p.referenced) || p.referenced[j/64]&(uint64(1)<<(j%64)) == 0) {
+				return nil
+			}
+			x, y, z := buildFloat(element), buildFloat(element[4:]), buildFloat(element[8:])
+			for axis := 0; axis < 3; axis++ {
+				v := linear[axis]*x + linear[4+axis]*y + linear[8+axis]*z
+				bounds.min[axis] = min(bounds.min[axis], v)
+				bounds.max[axis] = max(bounds.max[axis], v)
+			}
+			return nil
+		})
+		if err != nil {
+			return bounds, err
+		}
+	}
+	return bounds, nil
+}
+
 func (d *buildDocument) sceneBounds() ([3]float64, error) {
 	var dims [3]float64
 	if !buildIndex(d.Scene, len(d.Scenes)) {
 		return dims, errBuildGLB
 	}
-	local := make([]buildMatrix, len(d.Nodes))
+	world := make([]buildMatrix, len(d.Nodes))
 	parented := make([]bool, len(d.Nodes))
 	for i, n := range d.Nodes {
 		m, err := n.transform()
 		if err != nil {
 			return dims, err
 		}
-		local[i] = m
+		world[i] = m
 		if n.Mesh != nil && !buildIndex(*n.Mesh, len(d.Meshes)) {
 			return dims, errBuildGLB
 		}
@@ -474,81 +699,102 @@ func (d *buildDocument) sceneBounds() ([3]float64, error) {
 	if len(roots) != len(d.Nodes) {
 		return dims, errBuildGLB
 	}
-	// Validate all scene roots and count every instance loaded by the GLB loader.
-	vertices, triangles, draws := 0, 0, 0
-	for s, scene := range d.Scenes {
-		seen := make([]bool, len(d.Nodes))
-		minimum := [3]float64{math.Inf(1), math.Inf(1), math.Inf(1)}
-		maximum := [3]float64{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
-		var visit func(int, buildMatrix, int) error
-		visit = func(i int, parent buildMatrix, depth int) error {
-			if seen[i] || depth > 64 {
-				return errBuildGLB
-			}
-			seen[i] = true
-			n := d.Nodes[i]
-			world := parent.compose(local[i])
-			for _, v := range world {
-				if math.IsNaN(v) || math.Abs(v) > 1e7 {
-					return errBuildGLB
-				}
-			}
-			if n.Mesh != nil {
-				for _, p := range d.Meshes[*n.Mesh].Primitives {
-					pos := d.Accessors[p.Attributes["POSITION"]]
-					count := pos.Count
-					if p.Indices != nil {
-						count = d.Accessors[*p.Indices].Count
-					}
-					vertices += pos.Count
-					triangles += count / 3
-					draws++
-					if vertices > maxBuildVertices || triangles > maxBuildTriangles || draws > 256 {
-						return errBuildBudget
-					}
-					for j := 0; j < count; j++ {
-						idx := j
-						if p.Indices != nil {
-							idx = int(d.indexAt(d.Accessors[*p.Indices], j))
-						}
-						x, y, z := d.floatAt(pos, idx, 0), d.floatAt(pos, idx, 1), d.floatAt(pos, idx, 2)
-						for axis := 0; axis < 3; axis++ {
-							v := world[axis]*x + world[4+axis]*y + world[8+axis]*z + world[12+axis]
-							if math.Abs(v) > 1e7 {
-								return errBuildGLB
-							}
-							minimum[axis] = min(minimum[axis], v)
-							maximum[axis] = max(maximum[axis], v)
-						}
-					}
-				}
-			}
-			for _, child := range n.Children {
-				if err := visit(child, world, depth+1); err != nil {
-					return err
-				}
-			}
-			return nil
+	// The loader selects one scene at a time. Compute subtree totals once,
+	// then charge the roots of each scene to its own rendering budget.
+	subtrees := make([]buildGeometryCount, len(d.Nodes))
+	for j := len(roots) - 1; j >= 0; j-- {
+		i := roots[j]
+		n := d.Nodes[i]
+		if n.Mesh != nil {
+			subtrees[i] = d.Meshes[*n.Mesh].cost
 		}
+		for _, child := range n.Children {
+			subtrees[i].add(subtrees[child])
+		}
+	}
+	visible, active := make([]bool, len(d.Nodes)), make([]bool, len(d.Nodes))
+	for s, scene := range d.Scenes {
+		seen := make(map[int]bool)
+		var cost buildGeometryCount
 		for _, root := range scene.Nodes {
-			if !buildIndex(root, len(d.Nodes)) || parented[root] {
+			if !buildIndex(root, len(d.Nodes)) || parented[root] || seen[root] {
 				return dims, errBuildGLB
 			}
-			if err := visit(root, buildIdentity(), 0); err != nil {
+			seen[root], visible[root] = true, true
+			if s == d.Scene {
+				active[root] = true
+			}
+			cost.add(subtrees[root])
+		}
+		if err := cost.check(fmt.Sprintf("第 %d 个场景", s+1)); err != nil {
+			return dims, err
+		}
+	}
+	depth := make([]int, len(d.Nodes))
+	type placement struct {
+		mesh   int
+		linear buildMatrix
+	}
+	cache := make(map[placement]buildBounds)
+	var scanned int64
+	bounds := emptyBuildBounds()
+	for _, i := range roots {
+		if !visible[i] {
+			continue
+		}
+		if depth[i] > 512 {
+			return dims, buildLimitError("节点层级深度", int64(depth[i]), 512)
+		}
+		matrix := world[i]
+		for _, v := range matrix {
+			if math.IsNaN(v) || math.Abs(v) > 1e7 {
+				return dims, errBuildGLB
+			}
+		}
+		n := d.Nodes[i]
+		for _, child := range n.Children {
+			world[child] = matrix.compose(world[child])
+			active[child], visible[child], depth[child] = active[i], true, depth[i]+1
+		}
+		if n.Mesh == nil {
+			continue
+		}
+		linear := matrix
+		linear[12], linear[13], linear[14] = 0, 0, 0
+		key := placement{*n.Mesh, linear}
+		extent, ok := cache[key]
+		if !ok {
+			mesh := &d.Meshes[*n.Mesh]
+			scanned += mesh.positionBytes
+			if scanned > 2*maxBuildModelBytes {
+				return dims, buildLimitError("独立网格变换累计校验字节数", scanned, 2*maxBuildModelBytes)
+			}
+			var err error
+			extent, err = d.meshBounds(mesh, linear)
+			if err != nil {
 				return dims, err
 			}
+			cache[key] = extent
 		}
-		if s == d.Scene {
-			if math.IsInf(minimum[0], 1) {
+		for axis := 0; axis < 3; axis++ {
+			lo, hi := extent.min[axis]+matrix[12+axis], extent.max[axis]+matrix[12+axis]
+			if lo < -1e7 || hi > 1e7 {
 				return dims, errBuildGLB
 			}
-			for axis := range dims {
-				dims[axis] = maximum[axis] - minimum[axis]
-			}
-			if max(dims[0], dims[1], dims[2]) <= 0 {
-				return dims, errBuildGLB
+			if active[i] {
+				bounds.min[axis] = min(bounds.min[axis], lo)
+				bounds.max[axis] = max(bounds.max[axis], hi)
 			}
 		}
+	}
+	if math.IsInf(bounds.min[0], 1) {
+		return dims, errBuildGLB
+	}
+	for axis := range dims {
+		dims[axis] = bounds.max[axis] - bounds.min[axis]
+	}
+	if max(dims[0], dims[1], dims[2]) <= 0 {
+		return dims, errBuildGLB
 	}
 	return dims, nil
 }

@@ -6,7 +6,7 @@ import { modelSize, shapeNames } from './draft.js'
 export function makePreview(container) {
     const message = container.querySelector('.view-message')
     let renderer
-    let scene, camera, controls, object, grid, token = 0
+    let scene, camera, controls, object, grid, activeLoad
     const center = new THREE.Vector3()
     const direction = new THREE.Vector3(1.35, -1.75, 1.05).normalize()
     let radius = 1
@@ -76,7 +76,8 @@ export function makePreview(container) {
     }
 
     function clear(text = '') {
-        token++
+        activeLoad?.abort()
+        activeLoad = null
         for (const item of [object, grid]) {
             if (item) {
                 scene.remove(item)
@@ -93,11 +94,12 @@ export function makePreview(container) {
 
     async function show(model) {
         clear('正在加载预览…')
-        const revision = token
+        const controller = new AbortController()
+        activeLoad = controller
         try {
             init()
-            const loaded = await loadBuildVisual(model)
-            if (token !== revision) {
+            const loaded = await loadBuildVisual(model, controller.signal)
+            if (controller.signal.aborted) {
                 disposeBuildVisual(loaded)
                 return
             }
@@ -116,13 +118,15 @@ export function makePreview(container) {
             message.textContent = ''
             reset()
         } catch {
-            if (token !== revision) return
+            if (controller.signal.aborted) return
             clear('无法显示预览，请检查模型或浏览器的图形加速设置。')
             const retry = document.createElement('button')
             retry.type = 'button'
             retry.textContent = '重试预览'
             retry.onclick = () => show(model)
             message.append(retry)
+        } finally {
+            if (activeLoad === controller) activeLoad = null
         }
     }
 
