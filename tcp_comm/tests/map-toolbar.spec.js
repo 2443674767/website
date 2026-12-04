@@ -189,3 +189,98 @@ test('camera and bookshop shortcuts remain separately clickable after driving st
     await guide.click()
   }
 })
+
+test('personal-map voice keeps guest controls and uses only this map', async ({page}) => {
+  const id = '12'.repeat(16)
+  const sockets = []
+  const requests = []
+  await page.routeWebSocket('**/chat/api/map/ws*', ws => {
+    sockets.push(ws.url())
+    ws.send(JSON.stringify({type:'ready'}))
+  })
+  await page.route('**/api/world/channels*', route => {
+    requests.push(route.request().url())
+    return route.fulfill({json:[]})
+  })
+  const script = hud.replace('new MapVoice(world)', `
+    const voice = new MapVoice(world)
+    world.sharedCars.mapId = '${id}'
+    world.sharedCars.headers = {Authorization:'Bearer ' + 'a'.repeat(64)}
+    voice.setPersonalMap(true)
+    voice.connected()
+  `)
+  await page.route('**/index.js', route => route.fulfill({contentType:'text/javascript',body:script}))
+  await page.goto(origin)
+  await expect(page.locator('.map-voice-toggle')).toBeVisible()
+  await page.locator('.map-voice-toggle').click()
+  await expect(page.locator('.map-voice-join')).toBeEnabled()
+  await expect(page.locator('.map-voice-create')).toBeHidden()
+  expect(new URL(sockets[0]).searchParams.get('map_id')).toBe(id)
+  expect(requests).toEqual([])
+})
+
+test('flight guest sees same-map aircraft and leaves the room with its map ID', async ({page}) => {
+  const id='00000000000000000000000000009701'
+  const departures=[]
+  const writes=[]
+  await page.route('**/api/world/map-visit',route=>{writes.push(route.request().postData());return route.fulfill({json:{lease:'park'}})})
+  const poseUpdates=[]
+  await page.route('**/api/world/player?*',route=>{
+    if(route.request().method()==='DELETE') {
+      departures.push(route.request().url())
+      return route.fulfill({status:204})
+    }
+    poseUpdates.push(route.request().url())
+    return route.fulfill({json:{self:{id:'a',name:'游客A'},peers:[{id:'b',name:'游客B',pose:[9,12,3,0,0,0,1]}]}})
+  })
+  await page.routeWebSocket('**/chat/api/map/ws*',ws=>ws.send(JSON.stringify({type:'ready'})))
+  await page.routeWebSocket('**/api/world/ws*',ws=>ws.close())
+  await page.route('**/index.js', route=>route.fulfill({contentType:'text/javascript',body:`
+    import {createFlightRoom} from '/flight/flight-room.js'
+    import {Group} from '/@fs${mapRoot}../node_modules/three/build/three.module.js'
+    const scene=new Group(), pilot=new Group(), voiceHost=document.createElement('div')
+    document.body.append(voiceHost)
+    window.flight=createFlightRoom({map:{id:'${id}'},scene,voiceHost,account:null,visit:null,
+      createDrone:()=>new Group(),getPose:()=>pilot})
+    window.scene=scene
+    window.tick=setInterval(()=>window.flight.update(.1),50)
+  `}))
+  await page.goto(origin)
+  await expect.poll(()=>page.evaluate(()=>window.scene?.children.length)).toBe(1)
+  await expect.poll(()=>page.evaluate(()=>window.scene.children[0].position.toArray())).toEqual([9,3,12])
+  await page.evaluate(()=>{clearInterval(window.tick);window.flight.dispose()})
+  expect(await page.evaluate(()=>window.scene.children.length)).toBe(0)
+  await expect.poll(()=>departures.length).toBe(1)
+  expect(new URL(departures[0]).searchParams.get('map_id')).toBe(id)
+  expect(writes).toEqual([])
+  expect(new URL(poseUpdates[0]).searchParams.get('map_id')).toBe(id)
+})
+
+test('flight account restores altitude and saves the aircraft under the selected map', async ({page}) => {
+  const id='00000000000000000000000000009701'
+  const visits=[]
+  await page.route('**/api/world/map-visit',route=>{
+    visits.push(route.request().postDataJSON())
+    return route.fulfill({json:{lease:'current'}})
+  })
+  await page.route('**/api/world/player?*',route=>route.fulfill({status:204}))
+  await page.route('**/index.js',route=>route.fulfill({contentType:'text/javascript',body:`
+    import {createFlightRoom} from '/flight/flight-room.js'
+    import {Group} from '/@fs${mapRoot}../node_modules/three/build/three.module.js'
+    const pilot = window.pilot = new Group()
+    const voiceHost=document.createElement('div')
+    document.body.append(voiceHost)
+    window.room=createFlightRoom({map:{id:'${id}'}, account:{id:'pilot'},
+      visit:{mapId:'${id}',position:[5,-9,28],quaternion:[0,1,0,0]},
+      scene:new Group(),voiceHost,createDrone:()=>new Group(),getPose:()=>pilot,
+      restorePose:({position,quaternion})=>{pilot.position.fromArray(position);pilot.quaternion.fromArray(quaternion)}
+    })
+  `}))
+  await page.goto(origin)
+  await expect.poll(()=>visits.length).toBe(1)
+  expect(await page.evaluate(()=>window.pilot.position.toArray())).toEqual([5,28,-9])
+  expect(visits[0]).toEqual({mapId:id,position:[5,-9,28],quaternion:[0,1,0,0],seq:0,lease:''})
+  await page.evaluate(()=>{window.pilot.position.y+=2;window.room.dispose()})
+  await expect.poll(()=>visits.length).toBe(2)
+  expect(visits[1]).toEqual({mapId:id,position:[5,-9,30],quaternion:[0,1,0,0],seq:1,lease:'current'})
+})

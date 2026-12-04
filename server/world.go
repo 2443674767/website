@@ -26,6 +26,8 @@ import (
 //go:embed world.lua
 var worldLua string
 
+const skyFlightWorldID = "00000000000000000000000000009701"
+
 var worldExchange = redis.NewScript(worldLua)
 var worldLeave = redis.NewScript(`redis.call('HDEL', KEYS[1], ARGV[1])
 for i = 2, 4 do redis.call('ZREM', KEYS[i], ARGV[1]) end
@@ -297,7 +299,7 @@ func (world worldHandler) exchange(ctx context.Context, reader io.Reader, id str
 	prefix := fmt.Sprintf("%06d", (uint32(digest[16])<<16|uint32(digest[17])<<8|uint32(digest[18]))%1000000)
 	run := func(restore string) ([]string, error) {
 		return worldExchange.Run(ctx, world.redis, world.keys(), id, payload, prefix,
-			digest[19], digest[20], input.After, restore).StringSlice()
+			digest[19], digest[20], input.After, restore, world.mapID == skyFlightWorldID).StringSlice()
 	}
 	restore := ""
 	if input.Restore && !input.Respawn && world.mapSession != "" && world.channels != nil && world.channels.db != nil {

@@ -1,4 +1,4 @@
-import { accountControls, watchAccountChanges } from './account.js'
+import { accountControls } from './account.js'
 import { blogRequest } from '../javascript/blogClient.js'
 import { CloudLayout, getDraftStorage, legacyItems, readDirectory, requestMap } from './map-cloud.js'
 
@@ -23,11 +23,13 @@ export class MapDirectory {
             <button type="button" data-publish></button><small data-visibility></small></form>
             <section hidden data-steward><button type="button" data-copy>设为全站默认地图</button>
             <div hidden data-confirm><p data-copy-summary></p><div class="build-row"><button type="button" data-apply>确认替换</button><button type="button" data-cancel>取消</button></div></div></section>
+            <form hidden data-site-copy><label for="site-map-name">保存为新的站长地图</label>
+            <div class="build-row"><input id="site-map-name" required maxlength="48" placeholder="新地图名称"><button type="submit">添加到选图页</button></div>
+            <small>保存当前布局的副本，所有访客均可选择。</small></form>
             <p data-message role="status"></p></div>`
         document.querySelector('main').append(this.panel)
         const get = selector => this.panel.querySelector(selector)
         this.setAccount = accountControls(get('[data-account]'))
-        watchAccountChanges()
         this.claim = get('[data-claim]')
         this.claim.onclick = () => this.claimLegacy()
         this.steward = get('[data-steward]')
@@ -45,6 +47,25 @@ export class MapDirectory {
             await blogRequest('admin/ai/default-map/copy', {method:'POST',data:{mapId:this.select.value, revision:this.copyRevision}})
             await this.mode.navigate('default')
         })
+        this.siteForm = get('[data-site-copy]')
+        this.siteName = get('#site-map-name')
+        this.siteForm.onsubmit = event => {
+            event.preventDefault()
+            this.run(async () => {
+                const name = this.siteName.value.trim()
+                if (!name) return
+                if (this.mode.cloud && !await this.mode.cloud.flush()) throw new Error('请先完成布局同步。')
+                const signature = JSON.stringify([this.select.value,name])
+                if (this.lastPublish?.signature !== signature)
+                    this.lastPublish = {signature,id:crypto.randomUUID().replaceAll('-','')}
+                const copy = await blogRequest('admin/ai/default-map/publish', {method:'POST',data:{id:this.lastPublish.id,mapId:this.select.value,name}})
+                this.render(await readDirectory())
+                this.select.value = copy.id
+                this.showOwner()
+                this.siteName.value = ''
+                this.status.textContent = '「' + copy.name + '」已添加到首页，访客可以选用。'
+            })
+        }
         this.select = get('select')
         this.owner = get('[data-owner]')
         this.name = get('#map-name')
@@ -118,15 +139,19 @@ export class MapDirectory {
     render(data) {
         this.data = data
         const owned = data.ownedMaps || (data.mine ? [data.mine] : [])
-        this.maps = [...owned, ...data.maps.filter(map => !owned.some(item => item.id === map.id))]
+        this.maps = [...(data.siteMaps || []), ...owned, ...data.maps.filter(map => !owned.some(item => item.id === map.id))]
         this.setAccount(data.account)
         this.claim.hidden = !data.account || (!data.legacy && !this.hasLocalLegacy())
         const options = [new Option('默认地图', 'default')]
         for (const map of owned) options.push(new Option('我的地图 · ' + map.name, map.id))
         if (data.account && !owned.length) options.push(new Option('创建我的地图', 'mine'))
+        const sites = document.createElement('optgroup')
+        sites.label = '站长地图'
+        for (const map of data.siteMaps || []) sites.append(new Option(map.name,map.id))
+        if (sites.children.length) options.push(sites)
         const publicMaps = document.createElement('optgroup')
         publicMaps.label = '公开地图'
-        for (const map of this.maps) if (!map.owned && map.id !== 'default') publicMaps.append(new Option(map.name, map.id))
+        for (const map of this.maps) if (!map.siteMap && !map.owned && map.id !== 'default') publicMaps.append(new Option(map.name, map.id))
         this.select.replaceChildren(...options)
         if (publicMaps.children.length) this.select.append(publicMaps)
         this.select.value = this.mode.mapId || this.mode.pendingMapId || 'default'
@@ -136,7 +161,8 @@ export class MapDirectory {
         const mine = this.selectedMap()
         this.confirm.hidden = true
         this.copy.hidden = false
-        this.steward.hidden = !this.admin || !mine?.public
+        this.steward.hidden = !this.admin || !mine?.public || mine.sceneKind === 'flight'
+        this.siteForm.hidden = !this.admin || (this.select.value !== 'default' && (!mine?.public || mine.sceneKind === 'flight'))
         this.owner.hidden = !mine?.owned
         if (this.owner.hidden) return
         this.name.value = mine.name
@@ -169,7 +195,7 @@ export class MapDirectory {
         catch (error) {
             this.status.textContent = ({400:'请检查地图设置后再试。',401:'请先登录相应账号，再打开地图选择。',
                 403:'当前账号无权执行此操作。',404:'这张地图已关闭或不存在。',
-                409:'地图已经更新，请重新选取并确认。'})[error.status] || '暂时无法读取或更新地图，请重试。'
+                409:'地图名称已被使用，或布局已经更新，请核对后重试。'})[error.status] || '暂时无法读取或更新地图，请重试。'
             this.confirm.hidden = true
             this.copy.hidden = false
         } finally {

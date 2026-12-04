@@ -81,6 +81,33 @@ func TestDefaultMapCopiesPublicSnapshotAndKeepsModelAccess(t *testing.T) {
 	if c.Generation != 1 || c.Revision != 1 || len(c.Items) != 1 || c.Items[0].ModelID != modelID || nativeAxis(t, c.NativeTransforms, "shelf", 1) != 5 || len(c.ChangedNativeIDs) != 1 || c.ChangedNativeIDs[0] != "shelf" {
 		t.Fatal(c)
 	}
+	const siteID = "ccccddddccccddddccccddddccccdddd"
+	const publishBody = `{"id":"` + siteID + `","mapId":"default","name":"林间试驾场"}`
+	call("POST", control+"publish", publishBody, false, 403)
+	for i := 0; i < 2; i++ {
+		call("POST", control+"publish", publishBody, true, 200)
+	}
+	var directory struct{ SiteMaps []personalMapSummary }
+	if err := json.Unmarshal(call("GET", "/api/world/maps", "", false, 200), &directory); err != nil {
+		t.Fatal(err)
+	}
+	if len(directory.SiteMaps) != 2 {
+		t.Fatalf("expected flight and copied map: %+v", directory.SiteMaps)
+	}
+	kinds := map[string]bool{}
+	for _, m := range directory.SiteMaps {
+		if !m.Public || m.Owned || !m.SiteMap {
+			t.Fatal(m)
+		}
+		kinds[m.SceneKind] = true
+	}
+	if !kinds["drive"] || !kinds["flight"] {
+		t.Fatal(kinds)
+	}
+	if b := call("GET", "/api/world/build-models/"+modelID+"/file?map_id="+siteID, "", false, 200); !bytes.Equal(b, glb) {
+		t.Fatal("different published model")
+	}
+	call("GET", "/api/world/build-models/"+deniedID+"/file?map_id="+siteID, "", false, 404)
 	call("POST", control+"copy", copyBody, true, 409)
 	if _, err := db.Exec("UPDATE personal_world_maps SET public=false, items='[]', native_transforms='[]'"); err != nil {
 		t.Fatal(err)

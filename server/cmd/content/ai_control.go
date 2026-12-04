@@ -138,6 +138,7 @@ func registerAIAdmin(mux *http.ServeMux, store *blogStore, username string) {
 	handle("GET", "messages")
 	handle("GET", "map-messages")
 	handle("POST", "default-map/copy")
+	handle("POST", "default-map/publish")
 	handle("PUT", "default-map/layout")
 	handle("GET", "settings")
 	handle("PUT", "settings")

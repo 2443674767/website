@@ -137,6 +137,7 @@ end
 
 local spawned = not self or input.respawn == true
 local blocked = false
+local flying = ARGV[8] == '1'
 if spawned then
     local pose = spawn()
     if not pose then return false end
@@ -160,8 +161,10 @@ if spawned then
         end
         if clear then pose = saved end
     end
-    self.pose = pose
+    self.pose = flying and input.pose or pose
     self.steering = 0
+elseif flying and input.pose then
+    self.pose = input.pose
 elseif input.pose then
     local from = input.teleport and input.pose or self.pose
     local peers = candidates(from, input.pose)

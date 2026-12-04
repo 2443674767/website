@@ -513,7 +513,7 @@ export default class SharedCars
         if(frame.spawned && this.savedNickname && this.savedNickname !== frame.self.name)
             this.restoreNickname = true
         if(frame.spawned || joining || frame.self.name !== this.profile?.name) this.applyProfile(frame.self)
-        if(this.mapId === 'default' && (joining || !world.mapVoice?.session)) world.mapVoice?.connected()
+        if(joining || !world.mapVoice?.session) world.mapVoice?.connected()
         if(this.pendingMove === movement && body === world.physics.car.chassis.body)
         {
             this.pendingMove = null

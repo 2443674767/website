@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import MapVisits from '../src/javascript/World/MapVisits.js'
+import MapVisits, {MapVisitWriter} from '../src/javascript/World/MapVisits.js'
 
 test('parking restores the matching map, suppresses idle writes, and sequences the final save', async () => {
     const body = {position:{x:0,y:0,z:1},quaternion:{x:0,y:0,z:0,w:1}}
@@ -53,4 +53,24 @@ test('a driver can claim an old parking position until issuing the first driving
     tick()
     assert.equal(writes.length,1)
     assert.equal(writes[0].mapId,'default')
+})
+
+test('leaving a moving aircraft during its initial lease claim saves the final pose', async () => {
+    let altitude = 2
+    let grant
+    const claimed = new Promise(resolve => { grant = resolve })
+    const rows = []
+    const writer = new MapVisitWriter(() => [3,4,altitude,0,0,0,1], async (_, options) => {
+        rows.push(JSON.parse(options.body))
+        if (rows.length === 1) await claimed
+        return {ok:true, json:async () => ({lease:'flight-lease'})}
+    })
+    writer.start('sky')
+    altitude = 9
+    const exit = writer.flush()
+    grant()
+    await exit
+    assert.deepEqual(rows.map(row => [row.mapId,row.position,row.lease,row.seq]), [
+        ['sky',[3,4,2],'',0], ['sky',[3,4,9],'flight-lease',1]
+    ])
 })

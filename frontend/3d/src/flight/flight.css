@@ -1,0 +1,87 @@
+.flight-hud {
+    --edge-x: max(16px, env(safe-area-inset-left));
+    --edge-y: max(16px, env(safe-area-inset-top));
+    --edge-bottom: max(18px, env(safe-area-inset-bottom));
+    --edge-right: max(16px, env(safe-area-inset-right));
+    --glass: rgb(26 48 57 / 91%);
+    position: fixed; inset: 0; z-index: 5; pointer-events: none;
+    font-family: var(--ui-font, system-ui, sans-serif); color: #fff9e9;
+    -webkit-user-select: none; user-select: none;
+}
+.flight-heading, .flight-actions, .flight-help, .flight-instruments {
+    position: absolute; background: var(--glass); border: 1px solid #fffae532;
+    box-shadow: 0 4px 16px #11334424; border-radius: 13px;
+}
+.flight-heading {
+    top: var(--edge-y); left: var(--edge-x); display: flex; align-items: center;
+    gap: 12px; padding: 9px 15px 9px 10px; max-width: min(48vw, 330px);
+}
+.flight-heading > div { min-width: 0; }
+.flight-heading strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.flight-heading span { display: block; margin-top: 1px; font-size: 11px; letter-spacing: .08em; color: #bfe7dc; font-variant-numeric: tabular-nums; }
+.flight-compass {
+    display: block; position: relative; flex: none; width: 34px; height: 34px;
+    border-radius: 50%; border: 1px solid #e5efdb8a;
+    background: repeating-conic-gradient(#e6f0dc 0deg 1deg,transparent 1deg 45deg);
+}
+.flight-compass::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #223b42; }
+.flight-compass::after {
+    content: ''; position: absolute; inset: 5px 12px;
+    background: linear-gradient(#ffa56c 50%,#c0dacc 50%);
+    clip-path: polygon(50% 0,100% 50%,50% 100%,0 50%); transform: rotate(var(--heading,0deg));
+}
+.flight-actions { display: flex; gap: 1px; top: var(--edge-y); right: var(--edge-right); padding: 3px; }
+.flight-actions button, .flight-help button {
+    min-height: 38px; padding: 0 12px; border: 0; border-radius: 9px;
+    background: transparent; color: #fff9e9; font: inherit; font-size: 13px; cursor: pointer; pointer-events: auto;
+}
+.flight-actions button:hover, .flight-actions button[aria-expanded="true"], .flight-help button { background: #ffffff1c; }
+.flight-hud button:focus-visible { outline: 2px solid #ffca90; outline-offset: -2px; }
+.flight-help {
+    z-index: 3; top: calc(var(--edge-y) + 51px); right: var(--edge-right); padding: 15px;
+    width: min(235px, 75vw); pointer-events: auto; line-height: 1.65; font-size: 13px;
+}
+.flight-help[hidden] { display: none; }
+.flight-help p { margin: 8px 0 12px; line-height: 2; color: #d2e6de; }
+.flight-help kbd { display: inline-block; font: 11px ui-monospace, monospace; color: #fff9e9; border: 1px solid #ffffff40; border-radius: 4px; padding: 2px 4px; }
+.flight-voice {
+    position: absolute; left: var(--edge-x); top: calc(var(--edge-y) + 68px);
+    max-width: calc(100vw - var(--edge-x) - var(--edge-right)); color: var(--ui-label, #203133);
+}
+.flight-voice :is(button, select, input) { pointer-events: auto; }
+.flight-instruments {
+    display: flex; align-items: center; gap: 13px; bottom: var(--edge-bottom);
+    left: var(--edge-x); padding: 8px 13px; font-variant-numeric: tabular-nums;
+}
+.flight-instruments > div { display: flex; align-items: baseline; gap: 3px; }
+.flight-instruments > div + div { border-left: 1px solid #ffffff38; padding-left: 13px; }
+.flight-instruments span { color: #bbd9d3; font-size: 11px; margin-right: 3px; }
+.flight-instruments b { font: 600 17px ui-monospace, monospace; }
+.flight-instruments small { font-size: 10px; color: #e2eee6; }
+.flight-stick, .flight-lift, .flight-touch-help { display: none; }
+@media (any-pointer: coarse) {
+    .flight-help p:first-of-type { display: none; }
+    .flight-touch-help { display: block; }
+    .flight-instruments { bottom: calc(var(--edge-bottom) + 119px); padding: 6px 10px; }
+    .flight-stick, .flight-lift {
+        position: absolute; bottom: var(--edge-bottom); display: flex;
+        touch-action: none; pointer-events: auto; -webkit-touch-callout: none;
+    }
+    .flight-stick {
+        left: var(--edge-x); width: 108px; height: 108px; border: 1px solid #fffee8b0;
+        border-radius: 50%; background: #253d4975; justify-content: center;
+        box-shadow: inset 0 0 0 6px #ffffff12; color: #fffce2;
+    }
+    .flight-stick span { line-height: 26px; }
+    .flight-stick i { position: absolute; left: 50%; top: 50%; width: 43px; height: 43px; transform: translate(-50%, -50%); border: 1px solid #fffbd9c0; background: #f2f1d38c; border-radius: 50%; }
+    .flight-lift { right: var(--edge-right); flex-direction: column; gap: 7px; }
+    .flight-lift button { width: 50px; height: 48px; border-radius: 15px; border: 1px solid #fffbe2aa; background: #314854b8; color: ivory; font-size: 24px; touch-action: none; }
+    .flight-lift button[data-active] { background: #d07947; }
+}
+.flight-voice [hidden] { display: none; }
+.flight-voice .map-chat-toolbar { display: inline-flex; width: auto; }
+.flight-voice .map-chat-toolbar .map-voice-toggle {
+    min-height: 40px; border: 1px solid #fffae532; border-radius: 12px; padding: 0 14px;
+    font: 550 13px var(--ui-font, system-ui); color: #fff9e9; cursor: pointer; background: var(--glass);
+}
+.flight-voice .map-chat-toolbar .map-voice-toggle[data-active="true"] { background: #266e5d; }

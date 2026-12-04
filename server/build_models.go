@@ -164,7 +164,7 @@ func buildModelReadAccess(r *http.Request, owner []byte, id string) (string, []a
 	if mapID := r.URL.Query().Get("map_id"); mapID != "" {
 		return `id=$2 AND (public OR owner_hash=$1 OR EXISTS (
 			SELECT 1 FROM personal_world_maps m WHERE m.id=$3 AND m.public
-			AND COALESCE(m.secondary_owner,m.owner_hash)=world_build_models.owner_hash
+			AND (m.site_source IS NOT NULL OR COALESCE(m.secondary_owner,m.owner_hash)=world_build_models.owner_hash)
 			AND m.items @> jsonb_build_array(jsonb_build_object('modelId',world_build_models.id))
 		))`, append(args, mapID)
 	}

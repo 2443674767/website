@@ -28,7 +28,7 @@ INSERT INTO world_default_map(singleton) VALUES(true) ON CONFLICT DO NOTHING;
 const visibleMapItems = `COALESCE((
     SELECT jsonb_agg(i.item ORDER BY i.n) FROM jsonb_array_elements(m.items) WITH ORDINALITY AS i(item,n)
     JOIN world_build_models b ON b.id=i.item->>'modelId'
-    WHERE b.public OR b.owner_hash=COALESCE(m.secondary_owner,m.owner_hash)
+    WHERE m.site_source IS NOT NULL OR b.public OR b.owner_hash=COALESCE(m.secondary_owner,m.owner_hash)
 ),'[]'::jsonb)`
 
 type nativeTransform struct {
@@ -94,6 +94,7 @@ func registerDefaultMap(mux *http.ServeMux, db *sql.DB) {
 	d := defaultMap{db: db}
 	mux.Handle("GET /api/world/maps/default", d)
 	mux.Handle("POST /internal/ai/default-map/copy", d)
+	mux.Handle("POST /internal/ai/default-map/publish", d)
 	mux.Handle("PUT /internal/ai/default-map/layout", d)
 }
 
@@ -116,6 +117,10 @@ func (d defaultMap) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	token := os.Getenv("AI_CONTROL_TOKEN")
 	if token == "" || strings.TrimSpace(r.Header.Get("X-Site-Admin")) == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
 		catalogError(w, 403, "请先登录站长后台")
+		return
+	}
+	if r.URL.Path == "/internal/ai/default-map/publish" {
+		d.publish(w, r)
 		return
 	}
 	var revision int64
@@ -167,7 +172,7 @@ func (d defaultMap) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// statement snapshot. Once copied, neither participates in default reads.
 		err = tx.QueryRowContext(ctx, `UPDATE world_default_map d SET items=`+visibleMapItems+`,
             native_transforms=m.native_transforms,revision=d.revision+1,generation=d.generation+1
-            FROM personal_world_maps m WHERE d.singleton AND m.id=$1 AND m.public
+            FROM personal_world_maps m WHERE d.singleton AND m.id=$1 AND m.public AND m.scene_kind='drive'
             RETURNING d.revision,d.generation,d.items,d.native_transforms`, sourceID).Scan(fields...)
 	} else {
 		// Only existing default grants, public models, and the current account's

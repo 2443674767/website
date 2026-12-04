@@ -1,6 +1,7 @@
 export const tidecapeModel = 'tidecapeAlpine'
 
 export default {
+    flight: [{name:'skyIslands'}, {name:'skyDrone'}],
     tidecape: [{ name: tidecapeModel }],
     core: [
         { name: 'matcapBeige', type: 'texture' },

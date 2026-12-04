@@ -62,6 +62,7 @@ export function bindRaceShortcuts() {
             event.data === 'return-to-world') closeRace()
     })
     document.querySelector('[data-mountain-open]').onclick = event => {
+        if (document.body.classList.contains('choosing-world')) return
         event.preventDefault()
         openMountainRace()
     }

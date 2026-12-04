@@ -29,24 +29,31 @@ CREATE TABLE IF NOT EXISTS personal_world_maps (
 -- separate owner in the same account namespace.
 ALTER TABLE personal_world_maps ALTER COLUMN owner_hash DROP NOT NULL;
 ALTER TABLE personal_world_maps ADD COLUMN IF NOT EXISTS secondary_owner bytea;
+ALTER TABLE personal_world_maps ADD COLUMN IF NOT EXISTS scene_kind text NOT NULL DEFAULT 'drive';
+ALTER TABLE personal_world_maps ADD COLUMN IF NOT EXISTS site_source text;
+CREATE UNIQUE INDEX IF NOT EXISTS world_site_map_names ON personal_world_maps(name) WHERE site_source IS NOT NULL AND public;
+INSERT INTO personal_world_maps(id,name,public,site_source,scene_kind)
+    VALUES('00000000000000000000000000009701','群岛飞行场',true,'builtin','flight') ON CONFLICT(id) DO NOTHING;
 CREATE TABLE IF NOT EXISTS personal_map_claims (
  legacy_owner bytea PRIMARY KEY, account_owner bytea NOT NULL, map_id text NOT NULL
 );
 CREATE INDEX IF NOT EXISTS personal_world_maps_directory ON personal_world_maps(created_at DESC, id) WHERE public;
 `
 
-const personalMapColumns = "id,name,public,COALESCE(COALESCE(secondary_owner,owner_hash)=$1,false),revision"
+const personalMapColumns = "id,name,public,COALESCE(COALESCE(secondary_owner,owner_hash)=$1,false),revision,scene_kind,(site_source IS NOT NULL)"
 
 type personalMapSummary struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Public   bool   `json:"public"`
-	Owned    bool   `json:"owned"`
-	Revision int64  `json:"revision"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Public    bool   `json:"public"`
+	Owned     bool   `json:"owned"`
+	Revision  int64  `json:"revision"`
+	SceneKind string `json:"sceneKind"`
+	SiteMap   bool   `json:"siteMap"`
 }
 
 func (m *personalMapSummary) scan(row interface{ Scan(...any) error }, extra ...any) error {
-	return row.Scan(append([]any{&m.ID, &m.Name, &m.Public, &m.Owned, &m.Revision}, extra...)...)
+	return row.Scan(append([]any{&m.ID, &m.Name, &m.Public, &m.Owned, &m.Revision, &m.SceneKind, &m.SiteMap}, extra...)...)
 }
 
 func mapDBError(w http.ResponseWriter, err error) {
@@ -154,6 +161,7 @@ func (p personalMaps) directory(w http.ResponseWriter, ctx context.Context, acco
 	defer rows.Close()
 	var mine *personalMapSummary
 	public := []personalMapSummary{}
+	sites := []personalMapSummary{}
 	owned := []personalMapSummary{}
 	for rows.Next() {
 		var m personalMapSummary
@@ -168,7 +176,9 @@ func (p personalMaps) directory(w http.ResponseWriter, ctx context.Context, acco
 				mine = &m
 			}
 		}
-		if m.Public {
+		if m.SiteMap && m.Public {
+			sites = append(sites, m)
+		} else if m.Public {
 			public = append(public, m)
 		}
 	}
@@ -186,7 +196,7 @@ func (p personalMaps) directory(w http.ResponseWriter, ctx context.Context, acco
 		mapDBError(w, err)
 		return
 	}
-	json.NewEncoder(w).Encode(map[string]any{"maps": public, "ownedMaps": owned, "account": account, "legacy": pending, "mine": mine, "visit": visit})
+	json.NewEncoder(w).Encode(map[string]any{"maps": public, "siteMaps": sites, "ownedMaps": owned, "account": account, "legacy": pending, "mine": mine, "visit": visit})
 }
 
 // A pointer per coordinate distinguishes an actual zero from JSON null.

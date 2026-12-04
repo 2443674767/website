@@ -30,6 +30,7 @@ export default class Application
         this.resources = new Resources()//加载静态模型
 
         this.setConfig()
+        this.config.manualStart = Boolean(_options.manualStart)
         this.setDebug()
         this.setRenderer()
         this.setCamera()

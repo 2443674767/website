@@ -11,8 +11,8 @@ import (
 
 type voiceHandler func(*voiceChannel, http.ResponseWriter, *http.Request, Session)
 
-// Chat channels use the shared chat hub. All map channels share a second hub and invitation
-// manager. Each channel has its own SFU room and membership stream.
+// Each channel has its own SFU and membership stream. Presence and invitations
+// are shared only among channels in the same chat or map.
 type voiceChannel struct {
 	channel   string
 	room      *voice.Room

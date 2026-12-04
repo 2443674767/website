@@ -35,7 +35,9 @@ type mapVoiceService struct {
 type mapVoiceRoom struct {
 	*voiceChannel
 	// Each request, including the full life of an upgraded socket, owns a reference.
-	refs int
+	refs     int
+	key      string
+	isolated bool
 }
 
 func newMapVoiceService(endpoint string, parent *voice.Room) *mapVoiceService {
@@ -57,8 +59,45 @@ func newMapVoiceService(endpoint string, parent *voice.Room) *mapVoiceService {
 	return s
 }
 
-func (s *mapVoiceService) authenticate(ctx context.Context, token, channel string) (Session, int) {
-	identity, status := s.playerIdentity(ctx, token, channel, false)
+// The driving world's channels share an invitation directory. Each other map
+// has a single channel and its own directory, including in-flight invitations.
+type mapVoiceScope struct {
+	mapID, channel, accountToken string
+}
+
+func voiceScope(r *http.Request) (mapVoiceScope, bool) {
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(q["channel_id"]) > 1 {
+		return mapVoiceScope{}, false
+	}
+	scope := mapVoiceScope{channel: requestChannel(r)}
+	if strings.Contains(scope.channel, ":") {
+		return mapVoiceScope{}, false
+	}
+	if ids, ok := q["map_id"]; ok {
+		if len(ids) != 1 {
+			return mapVoiceScope{}, false
+		}
+		if ids[0] != "default" {
+			if len(ids[0]) != 32 || strings.ToLower(ids[0]) != ids[0] || scope.channel != PublicChannel {
+				return mapVoiceScope{}, false
+			}
+			if _, err := hex.DecodeString(ids[0]); err != nil {
+				return mapVoiceScope{}, false
+			}
+			scope.mapID = ids[0]
+			// The browser's /chat/ credential and /api/ account cookie both
+			// reference the same revocable session. Forward only this credential.
+			if c, err := r.Cookie(cookieName); err == nil {
+				scope.accountToken = c.Value
+			}
+		}
+	}
+	return scope, true
+}
+
+func (s *mapVoiceService) authenticate(ctx context.Context, token string, scope mapVoiceScope) (Session, int) {
+	identity, status := s.playerIdentity(ctx, token, scope, false)
 	return Session{ID: identity.ID, Nickname: identity.Nickname}, status
 }
 
@@ -68,7 +107,7 @@ type mapIdentity struct {
 	Map      *mapObservation `json:"map"`
 }
 
-func (s *mapVoiceService) playerIdentity(ctx context.Context, token, channel string, snapshot bool) (mapIdentity, int) {
+func (s *mapVoiceService) playerIdentity(ctx context.Context, token string, scope mapVoiceScope, snapshot bool) (mapIdentity, int) {
 	if len(token) != 64 {
 		return mapIdentity{}, http.StatusUnauthorized
 	}
@@ -80,7 +119,10 @@ func (s *mapVoiceService) playerIdentity(ctx context.Context, token, channel str
 	}
 	u := *s.identity
 	q := u.Query()
-	q.Set("channel_id", channel)
+	q.Set("channel_id", scope.channel)
+	if scope.mapID != "" {
+		q.Set("map_id", scope.mapID)
+	}
 	if snapshot {
 		q.Set("view", "snapshot")
 	}
@@ -90,6 +132,9 @@ func (s *mapVoiceService) playerIdentity(ctx context.Context, token, channel str
 		return mapIdentity{}, http.StatusServiceUnavailable
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
+	if scope.accountToken != "" {
+		req.AddCookie(&http.Cookie{Name: "hub_map_session", Value: scope.accountToken})
+	}
 	res, err := s.client.Do(req)
 	if err != nil {
 		return mapIdentity{}, http.StatusServiceUnavailable
@@ -109,13 +154,17 @@ func (s *mapVoiceService) playerIdentity(ctx context.Context, token, channel str
 	return identity, http.StatusOK
 }
 
-func (s *mapVoiceService) acquire(channel string) *mapVoiceRoom {
+func (s *mapVoiceService) acquire(scope mapVoiceScope) *mapVoiceRoom {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return nil
 	}
-	v := s.channels[channel]
+	key := scope.channel
+	if scope.mapID != "" {
+		key = "map:" + scope.mapID
+	}
+	v := s.channels[key]
 	if v == nil {
 		var room *voice.Room
 		if s.parent != nil {
@@ -125,8 +174,19 @@ func (s *mapVoiceService) acquire(channel string) *mapVoiceRoom {
 				return nil
 			}
 		}
-		v = &mapVoiceRoom{voiceChannel: newVoiceChannel(channel, room, s.hub, s.invites)}
-		s.channels[channel] = v
+		h, invites := s.hub, s.invites
+		if scope.mapID != "" {
+			h = newHub()
+			invites = invite.New(inviteTTL, func(id string, event map[string]any) { h.sendUser(id, event) })
+			h.onOffline = func(_ string, id string) {
+				if room != nil {
+					room.Leave(id)
+				}
+				invites.Offline(id)
+			}
+		}
+		v = &mapVoiceRoom{voiceChannel: newVoiceChannel(scope.channel, room, h, invites), key: key, isolated: scope.mapID != ""}
+		s.channels[key] = v
 	}
 	v.refs++
 	return v
@@ -171,6 +231,10 @@ func (s *mapVoiceService) offline(channel, id string) {
 }
 
 func (v *mapVoiceRoom) close() {
+	if v.isolated {
+		v.hub.close()
+		v.invites.Close()
+	}
 	if v.room != nil {
 		v.room.Close()
 	}
@@ -179,12 +243,12 @@ func (v *mapVoiceRoom) close() {
 func (s *mapVoiceService) release(v *mapVoiceRoom) {
 	s.mu.Lock()
 	v.refs--
-	if v.refs != 0 || s.channels[v.channel] != v {
+	if v.refs != 0 || s.channels[v.key] != v {
 		s.mu.Unlock()
 		return
 	}
 	v.retire()
-	delete(s.channels, v.channel)
+	delete(s.channels, v.key)
 	s.mu.Unlock()
 	v.close()
 }
@@ -209,7 +273,11 @@ func (s *mapVoiceService) close() {
 func (s *mapVoiceService) register(mux *http.ServeMux) {
 	add := func(pattern string, ws bool, handle voiceHandler) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			channel := requestChannel(r)
+			scope, ok := voiceScope(r)
+			if !ok {
+				fail(w, 400, "地图或频道标识无效")
+				return
+			}
 			var token string
 			if ws {
 				protocols := websocket.Subprotocols(r)
@@ -219,26 +287,30 @@ func (s *mapVoiceService) register(mux *http.ServeMux) {
 			} else if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 				token = bearer
 			}
-			u, status := s.authenticate(r.Context(), token, channel)
+			u, status := s.authenticate(r.Context(), token, scope)
 			if status != http.StatusOK {
 				fail(w, status, "无法验证当前地图玩家")
 				return
 			}
-			v := s.acquire(channel)
+			v := s.acquire(scope)
 			if v == nil {
 				fail(w, 503, "地图语音服务不可用")
 				return
 			}
 			defer s.release(v)
 			if ws {
-				v.websocket(w, r, u, []string{mapVoiceProtocol}, s.refresh, func() bool {
-					current, status := s.authenticate(r.Context(), token, channel)
+				refresh := s.refresh
+				if scope.mapID != "" {
+					refresh = min(refresh, 2*time.Second)
+				}
+				v.websocket(w, r, u, []string{mapVoiceProtocol}, refresh, func() bool {
+					current, status := s.authenticate(r.Context(), token, scope)
 					if status != http.StatusOK || current.ID != u.ID {
 						return false
 					}
 					if current.Nickname != u.Nickname {
 						u.Nickname = current.Nickname
-						s.hub.rename(channel, current)
+						v.hub.rename(scope.channel, current)
 						if v.room != nil {
 							v.room.Rename(current.ID, current.Nickname)
 						}

@@ -66,8 +66,8 @@ test('map entry, touch placement, independent axis editing, restoration and dele
         await size.press('Tab')
         await panel.getByRole('button',{name:'完成搭建'}).click()
         await page.goto(url)
-        await page.waitForFunction(() => window.application?.world?.startingScreen?.area?.active)
-        await page.evaluate(() => window.application.world.startingScreen.area.interact(false))
+        await page.getByRole('button',{name:'加载所选地图'}).click()
+        await page.getByRole('button',{name:'开始驾驶',exact:true}).click()
         await page.waitForFunction(() => window.application.world.buildMode?.layout.objects.size === 1)
         assert.equal(await panel.isVisible(), false)
         await page.getByRole('button',{name:'建造模式',exact:true}).click()
@@ -202,10 +202,12 @@ test('a visitor can switch away while a public map is still loading a model', {s
             await route.fulfill({json:model}).catch(() => {})
         })
         await page.goto(url + '?map=' + guest.id)
+        await page.getByRole('button',{name:'开始驾驶',exact:true}).click()
         await loading
         await page.locator('.map-shortcuts [aria-haspopup=dialog]').click()
         await page.locator('#map-destination').selectOption('default')
         await page.getByRole('button',{name:'进入地图'}).click()
+        await page.getByRole('button',{name:'开始驾驶',exact:true}).click()
         await page.waitForFunction(() => window.application?.world?.buildMode?.mapId === 'default')
         assert.equal(await page.evaluate(() => window.application.world.buildMode.layout.items.size),0)
     } finally { release?.(); await browser.close() }
@@ -259,6 +261,7 @@ test('the webmaster can move a native building and ramps with their collision; v
         assert.equal(await select.locator('option[value="crossroads-sign-1"]').count(), 1)
         admin = false
         await page.goto(url + '?map=default')
+        await page.getByRole('button',{name:'开始驾驶',exact:true}).click()
         await page.waitForFunction(() => window.application?.world?.buildMode?.mapId === 'default')
         assert.deepEqual(await state('requirements-building-1'), updated)
         assert.equal(await page.evaluate(() => window.application.world.buildMode.nativeEditable),false)
@@ -294,6 +297,7 @@ test('administrator copies a public layout from the directory, while a visitor c
         await admin.locator('#map-destination').selectOption(source.id)
         await admin.getByRole('button',{name:'设为全站默认地图'}).click()
         await admin.getByRole('button',{name:'确认替换'}).click()
+        await admin.getByRole('button',{name:'开始驾驶',exact:true}).click()
         await admin.waitForFunction(()=>window.application?.world?.buildMode?.layout.objects.has('one'))
         published = false
         const visitor = await open(false)
@@ -326,8 +330,48 @@ test('claiming just an old checkpoint restores its map without saving the starti
         await page.route('**/api/world/maps/claim',r=>{claimed=true;return r.fulfill({json:{mapId:''}})})
         await page.goto(url+'?map=default#maps')
         await page.getByRole('button',{name:'将此浏览器的旧建造归入当前账号'}).click()
+        await page.getByRole('button',{name:'开始驾驶',exact:true}).click()
         await page.waitForFunction(id=>window.application?.world?.buildMode?.mapId===id,source.id)
         assert.equal(prematureWrites,0)
         assert.deepEqual(await page.evaluate(()=>window.application.world.mapVisits.restoredPose),[...checkpoint.position,...checkpoint.quaternion])
     } finally { await browser.close() }
+})
+
+test('home and refresh wait for a visitor choice, load only that world, then offer its controls', {skip:!url,timeout:90000}, async () => {
+    const require = createRequire(new URL('../../../tcp_comm/package.json',import.meta.url))
+    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+    try {
+        const page = await browser.newPage({viewport:{width:390,height:844},hasTouch:true})
+        await openBuilder(page,false)
+        const sky = {id:'00000000000000000000000000009701',name:'群岛飞行场',sceneKind:'flight',siteMap:true,public:true}
+        const downloads = []
+        page.on('request',req=>{
+            const address=new URL(req.url())
+            if (address.pathname.includes('/models') && address.searchParams.has('name'))
+                downloads.push(...address.searchParams.getAll('name'))
+        })
+        await page.route('**/api/world/maps',r=>r.fulfill({json:{mine:null,ownedMaps:[],siteMaps:[sky],maps:[],visit:null,account:null}}))
+        await page.route('**/api/world/maps/'+sky.id,r=>r.fulfill({json:sky}))
+        await page.goto(url)
+        const island = page.getByRole('button',{name:/无人机飞行.*群岛飞行场/})
+        await island.waitFor()
+        assert.deepEqual(downloads,[])
+        assert.equal(await page.evaluate(()=>Boolean(window.application)),false)
+        await island.click()
+        const fly = page.getByRole('button',{name:'开始飞行',exact:true})
+        await fly.waitFor()
+        assert.deepEqual([...new Set(downloads)].sort(),['skyDrone','skyIslands'])
+        assert.equal(await page.evaluate(()=>Boolean(window.application)),false)
+        await fly.click()
+        await page.waitForFunction(()=>document.body.classList.contains('flying-world'))
+        const before=downloads.length
+        await page.reload()
+        await island.waitFor()
+        assert.equal(downloads.length,before)
+        await page.getByRole('button',{name:/小车驾驶.*小站驾驶地图/}).click()
+        await page.getByRole('button',{name:'开始驾驶',exact:true}).click()
+        await page.waitForFunction(()=>window.application?.world?.buildMode?.mapId==='default')
+        assert.ok(downloads.slice(before).length>0)
+        assert.ok(!downloads.slice(before).includes('skyDrone'))
+    } finally {await browser.close()}
 })

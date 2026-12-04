@@ -1,7 +1,6 @@
 import './style/main.css'
-import {openGarage} from './garage/ui.js'
+import { openWorldLauncher } from './launch.js'
 import { bindRaceShortcuts } from './javascript/raceOverlay.js'
-import Application from './javascript/Application.js'
 import { mapChatURL } from './javascript/World/MapNickname.js'
 
 async function loadProfile()
@@ -27,7 +26,7 @@ async function loadProfile()
 
 loadProfile()
 bindRaceShortcuts()
-document.querySelector('[data-garage]').onclick=openGarage
+document.querySelector('[data-garage]').onclick = async () => (await import('./garage/ui.js')).openGarage()
 document.querySelector('.site-chat').href = mapChatURL()
 
 const guide = document.querySelector('.site-guide')
@@ -59,15 +58,4 @@ document.querySelector('[data-contact="wechat"]').addEventListener('click', asyn
     copyStatus.scrollIntoView({ block: 'nearest' })
 })
 
-try
-{
-    window.application = new Application({
-        $canvas: document.querySelector('.js-canvas'),
-        useComposer: true
-    })
-}
-catch(error)
-{
-    document.querySelector('.site-unavailable').hidden = false
-    console.error('3D 场景初始化失败', error)
-}
+openWorldLauncher()

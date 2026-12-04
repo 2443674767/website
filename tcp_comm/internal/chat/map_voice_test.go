@@ -92,7 +92,7 @@ func mapEvent(t *testing.T, socket *websocket.Conn, kind string) map[string]any 
 	}
 }
 
-func joinMapTestCall(t *testing.T, ts *httptest.Server, token, channel string) {
+func joinMapTestCall(t *testing.T, ts *httptest.Server, token, query string) {
 	t.Helper()
 	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
@@ -122,7 +122,7 @@ func joinMapTestCall(t *testing.T, ts *httptest.Server, token, channel string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer := mapRequest(t, ts, "POST", "/api/map/voice?channel_id="+channel, token, string(body), 200)
+	answer := mapRequest(t, ts, "POST", "/api/map/voice?"+query, token, string(body), 200)
 	var desc webrtc.SessionDescription
 	if err = json.Unmarshal(answer, &desc); err != nil || desc.Type != webrtc.SDPTypeAnswer {
 		t.Fatalf("bad answer: %v", err)
@@ -167,7 +167,7 @@ func TestMapVoiceRoomIsolationAndInvitation(t *testing.T) {
 	mapRequest(t, ts, "GET", "/api/me", a, "", 401)
 	mapRequest(t, ts, "POST", "/api/map/voice?channel_id=island", a, "{}", 403)
 
-	joinMapTestCall(t, ts, a, "public")
+	joinMapTestCall(t, ts, a, "channel_id=public")
 	if event := mapEvent(t, driver, "voice_event"); event["action"] != "join" {
 		t.Fatalf("missing connected membership: %v", event)
 	}
@@ -228,7 +228,7 @@ func TestMapVoiceRevalidatesAndReleasesMedia(t *testing.T) {
 	})
 	conn := mapSocket(t, ts, token, "public")
 	mapEvent(t, conn, "ready")
-	joinMapTestCall(t, ts, token, "public")
+	joinMapTestCall(t, ts, token, "channel_id=public")
 	app.mapVoice.mu.Lock()
 	old := app.mapVoice.channels["public"]
 	app.mapVoice.mu.Unlock()
@@ -271,5 +271,77 @@ func TestMapVoiceRevalidatesAndReleasesMedia(t *testing.T) {
 			t.Fatal("expiry retained a socket, room or media peer")
 		}
 		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestPersonalMapVoicePresenceAccessAndRemoval(t *testing.T) {
+	openMap, privateMap := strings.Repeat("1", 32), strings.Repeat("2", 32)
+	owner := strings.Repeat("c", 48)
+	var closed atomic.Bool
+	ts, _ := mapVoiceTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		switch r.URL.Query().Get("map_id") {
+		case privateMap:
+			cookie, err := r.Cookie("hub_map_session")
+			if err != nil || cookie.Value != owner || closed.Load() {
+				w.WriteHeader(404)
+				return
+			}
+		case openMap, "":
+		default:
+			w.WriteHeader(404)
+			return
+		}
+		writeJSON(w, 200, map[string]string{"id": token[:1], "nickname": "visitor-" + token[:1]})
+	})
+	connect := func(id, query string, cookie string, want int) *websocket.Conn {
+		t.Helper()
+		dial := websocket.Dialer{Subprotocols: []string{"map-voice", strings.Repeat(id, 64)}}
+		headers := http.Header{}
+		if cookie != "" {
+			headers.Set("Cookie", cookieName+"="+cookie)
+		}
+		conn, res, err := dial.Dial("ws"+strings.TrimPrefix(ts.URL, "http")+"/api/map/ws?"+query, headers)
+		if res == nil || res.StatusCode != want {
+			if conn != nil {
+				conn.Close()
+			}
+			t.Fatalf("map %s: response %v, err %v, want %d", query, res, err, want)
+		}
+		if conn != nil {
+			t.Cleanup(func() { conn.Close() })
+		}
+		return conn
+	}
+	connect("b", "map_id="+privateMap, "", 404)
+	driver := connect("a", "channel_id=public", "", 101)
+	mapEvent(t, driver, "online")
+	guest := connect("b", "map_id="+openMap, "", 101)
+	if users := mapEvent(t, guest, "online")["users"].([]any); len(users) != 1 {
+		t.Fatalf("default map presence leaked: %v", users)
+	}
+	friend := connect("d", "map_id="+openMap, "", 101)
+	if users := mapEvent(t, friend, "online")["users"].([]any); len(users) != 2 {
+		t.Fatalf("missing same-map peer: %v", users)
+	}
+	private := connect("c", "map_id="+privateMap, owner, 101)
+	if users := mapEvent(t, private, "online")["users"].([]any); len(users) != 1 {
+		t.Fatalf("other maps leaked: %v", users)
+	}
+	joinMapTestCall(t, ts, strings.Repeat("b", 64), "map_id="+openMap)
+	out := mapRequest(t, ts, "POST", "/api/map/voice-invite?map_id="+openMap, strings.Repeat("b", 64), `{"invite_id":"ring","targets":["a","c","d"]}`, 200)
+	if strings.Count(string(out), `"reason":"offline"`) != 2 {
+		t.Fatalf("cross-map invitation: %s", out)
+	}
+	mapEvent(t, friend, "voice_invite")
+	closed.Store(true)
+	private.SetReadDeadline(time.Now().Add(2 * time.Second))
+	for {
+		if _, _, err := private.ReadMessage(); err != nil {
+			if e, ok := err.(interface{ Timeout() bool }); ok && e.Timeout() {
+				t.Fatal("private socket remained open")
+			}
+			break
+		}
 	}
 }

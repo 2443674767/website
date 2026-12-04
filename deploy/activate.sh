@@ -127,6 +127,12 @@ PY_SOCKET
         python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["id"]=="default" and d["nativeTransforms"] and isinstance(d["generation"],int)' "$response"
         [[ $(curl -sS "${route[@]}" -o /dev/null -w '%{http_code}' -X POST "$base/mine") == 401 ]]
     fi
+    if [[ -f "releases/$v/flight-world-enabled" ]]; then
+        curl -fsS --max-time 8 --resolve "zhangyuan.click:$port:127.0.0.1" "https://zhangyuan.click:$port/api/world/maps" -o "$response"
+        python3 -c 'import json,sys; assert any(m["sceneKind"]=="flight" and m["public"] for m in json.load(open(sys.argv[1]))["siteMaps"])' "$response"
+        curl -fsS --max-time 8 --resolve "zhangyuan.click:$port:127.0.0.1" "https://zhangyuan.click:$port/api/releases/$v/models?name=skyIslands&name=skyDrone" -o "$response"
+        python3 -c 'import json,sys; assert set(json.load(open(sys.argv[1]))["urls"])=={"skyIslands","skyDrone"}' "$response"
+    fi
     if [[ -f "releases/$v/blog-enabled" ]]; then
         curl -fsS --retry 6 --retry-all-errors --max-time 5 --resolve "zhangyuan.click:$port:127.0.0.1" -o "$response" "https://zhangyuan.click:$port/api/blog/posts"
         python3 -c 'import json,sys; assert isinstance(json.load(open(sys.argv[1]))["items"], list)' "$response"

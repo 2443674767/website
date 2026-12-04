@@ -117,6 +117,7 @@ export default class MapBuildMode {
         if (choseMap) history.replaceState(history.state, '', location.pathname + location.search)
         // A fresh account can claim its legacy parking before choosing a new place to drive.
         const deferParking = Boolean(data.legacy?.visit && !data.visit && !choseMap)
+        this.world.mapVisits.accountId = this.account?.id
         await this.world.mapVisits.enter(id, visit, Boolean(this.account), deferParking)
         if (this.navigating) return
         this.world.sharedCars.switchMap(id)
@@ -146,7 +147,7 @@ export default class MapBuildMode {
         this.navigating = true
         const url = new URL(location.href)
         url.searchParams.set('map', id)
-        url.hash = edit ? 'build' : (selected && this.world.mapVisits.deferredMap ? 'drive' : '')
+        url.hash = edit ? 'build' : (selected && this.world.mapVisits.deferredMap ? 'drive' : 'enter')
         await this.cloud?.flush()
         await this.world.mapVisits.flush()
         if (this.mapId !== id) this.world.sharedCars.switchMap(null)

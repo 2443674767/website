@@ -63,6 +63,10 @@ func personalMapVisitHandler(db *sql.DB) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		if expected := r.Header.Get("X-Map-Account"); expected != "" && expected != account.ID {
+			catalogError(w, 409, "登录账号已切换，请重新选择地图")
+			return
+		}
 		owner := account.owner()
 		var input struct {
 			mapVisit

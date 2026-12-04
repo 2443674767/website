@@ -21,9 +21,15 @@ function button(className, label, action)
     return node
 }
 
+function roomQuery(session)
+{
+    return new URLSearchParams(session.mapId && session.mapId !== 'default'
+        ? { map_id: session.mapId } : { channel_id: session.channel })
+}
+
 async function request(session, path, { method = 'GET', body, callID } = {})
 {
-    const query = new URLSearchParams({ channel_id: session.channel })
+    const query = roomQuery(session)
     if(callID) query.set('call_id', callID)
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 15000)
@@ -111,7 +117,7 @@ export default class MapVoice
         this.name.placeholder = '新频道名称'
         this.name.setAttribute('aria-label', '新频道名称')
         this.name.required = true
-        const createForm = element('form', 'map-voice-row')
+        const createForm = this.createForm = element('form', 'map-voice-row')
         this.create = element('button', 'map-voice-create', '创建并进入')
         this.create.type = 'submit'
         createForm.onsubmit = event => { event.preventDefault(); this.createChannel() }
@@ -157,7 +163,8 @@ export default class MapVoice
         this.chat.root.insertBefore(this.alerts, this.chat.toolbar)
         this.chat.root.insertBefore(this.flash, this.chat.toolbar)
         this.chat.root.append(this.audio)
-        window.addEventListener('pagehide', () => this.clearAccepted())
+        this.onPageHide = () => this.clearAccepted()
+        window.addEventListener('pagehide', this.onPageHide)
         this.renderChannels()
         this.renderTargets()
         this.render()
@@ -165,11 +172,17 @@ export default class MapVoice
 
     setPersonalMap(personal)
     {
-        this.toggle.hidden = personal
-        if(personal) {
-            this.panel.hidden = true
-            this.clearAccepted()
-        }
+        this.personal = personal
+        this.channel.hidden = this.createForm.hidden = personal
+        this.clearAccepted()
+    }
+
+    dispose()
+    {
+        window.removeEventListener('pagehide', this.onPageHide)
+        this.clearAccepted()
+        this.disconnected()
+        for(const node of [this.toggle, this.panel, this.alerts, this.flash, this.audio]) node.remove()
     }
 
     show(open)
@@ -215,7 +228,7 @@ export default class MapVoice
 
     renderChannels()
     {
-        const channel = this.cars.channel || 'public'
+        const channel = this.personal ? 'public' : this.cars.channel || 'public'
         const list = this.channels.some(item => item.id === channel) ? this.channels : [...this.channels, { id: channel, name: '当前频道' }]
         this.channel.replaceChildren(...list.map(item => new Option(item.name, item.id)))
         this.channel.value = channel
@@ -224,7 +237,7 @@ export default class MapVoice
     async refreshChannels()
     {
         const session = this.session
-        if(!session) return
+        if(!session || this.personal) return
         const revision = this.channelRevision = (this.channelRevision || 0) + 1
         try
         {
@@ -242,7 +255,7 @@ export default class MapVoice
     {
         const name = this.name.value.trim()
         const session = this.session
-        if(!name || !session || this.creating === session) return
+        if(this.personal || !name || !session || this.creating === session) return
         if(Array.from(name).length > 32)
         {
             this.notice('频道名称最多 32 个字符')
@@ -272,10 +285,10 @@ export default class MapVoice
     connected()
     {
         const { headers, profile } = this.cars
-        const channel = this.cars.channel || 'public'
-        if(!headers || !profile || (this.session?.headers === headers && this.session.channel === channel && this.session.id === profile.id)) return
+        const channel = this.personal ? 'public' : this.cars.channel || 'public'
+        if(!headers || !profile || (this.session?.headers === headers && this.session.channel === channel && this.session.mapId === this.cars.mapId && this.session.id === profile.id)) return
         this.disconnected()
-        this.session = { headers, channel, id: profile.id }
+        this.session = { headers, channel, mapId: this.cars.mapId, id: profile.id }
         this.renderChannels()
         this.render()
         this.connectSocket(this.session)
@@ -309,7 +322,7 @@ export default class MapVoice
         if(this.session !== session) return
         const url = new URL(voiceAPI + '/ws', location.href)
         url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-        url.searchParams.set('channel_id', session.channel)
+        url.search = roomQuery(session)
         const ws = new WebSocket(url, ['map-voice', session.headers.Authorization.slice(7)])
         this.socket = ws
         ws.onmessage = ({ data }) =>

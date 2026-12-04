@@ -41,7 +41,7 @@ func (api *aiConversationAPI) authenticateMapPlayer(w http.ResponseWriter, r *ht
 		fail(w, 401, "无法验证当前地图玩家")
 		return nil, false
 	}
-	identity, status := api.server.mapVoice.playerIdentity(r.Context(), token, requestChannel(r), r.Method == http.MethodPost)
+	identity, status := api.server.mapVoice.playerIdentity(r.Context(), token, mapVoiceScope{channel: requestChannel(r)}, r.Method == http.MethodPost)
 	if status != http.StatusOK {
 		fail(w, status, "无法验证当前地图玩家")
 		return nil, false

@@ -210,6 +210,8 @@ export default class World
     setStartingScreen()
     {
         this.startingScreen = {}
+        let ready
+        this.startingScreen.ready = new Promise(resolve => { ready = resolve })
         this.streamStatus = document.createElement('div')
         this.streamStatus.className = 'stream-status'
         this.streamStatus.setAttribute('role', 'status')
@@ -268,7 +270,8 @@ export default class World
             {
                 this.startingScreen.loadingLabel.visible = false
                 this.startingScreen.area.activate()
-                if(location.hash === '#requirements' || location.hash === '#build' || new URLSearchParams(location.search).has('map'))
+                ready()
+                if(!this.config.manualStart && (location.hash === '#requirements' || location.hash === '#build' || new URLSearchParams(location.search).has('map')))
                 {
                     this.startingScreen.area.interact(false)
                     return

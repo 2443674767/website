@@ -225,5 +225,8 @@
   "models/zy/name/zh_zy.glb": "ea8c0f9a7214e7ca1d98a2aec0f48993c09913a7ef7c5fe56a4959ffaef4a662",
   "models/zy/name/zy_ch.glb": "2c250723421fb8d403effd038e6ab3eba06cbbd4a8cc4bd16d6f37b51a14dae7",
   "models/zy/name/zy_ch1.glb": "5be30d61f260b3e6a55ffca5ee37d4982b0f43141ba3f4d77fe87147b02ecd79",
-  "models/tidecape/island.glb": "8c83b137823c161b1876e5dd247b41c75bbd43893255545f00acc3dc36024cd6"
+  "models/tidecape/island.glb": "8c83b137823c161b1876e5dd247b41c75bbd43893255545f00acc3dc36024cd6",
+  "models/sky-islands/islands.glb": "de21dc36e0d094c6f93b6bf00e505ae6050a825337a9da355aa31e8b2322391f",
+  "models/sky-islands/petrel.glb": "f8c35e46e225a897a46585554b5f171b7f96288a223defd8b0ad5a61d65ec0dc",
+  "sky-islands/Meridian_Archipelago.blend": "969930a3d9aa2857ff5db8722e93e26b16871501026126ca3bb9418597d736ca"
 }

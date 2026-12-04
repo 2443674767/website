@@ -278,7 +278,7 @@ test('initial map resolution and switches keep drivers, channel voice, and depar
     assert.equal(ws.sent[0].restore, true)
     ws.receive(frame())
     await finish()
-    assert.equal(voices, 0)
+    assert.equal(voices, 1)
     cars.switchChannel('other')
     assert.equal(sockets.length, 1)
     assert.equal(cars.channelURL('/api/world/message'), '/api/world/message?map_id=' + map)

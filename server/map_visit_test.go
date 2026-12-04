@@ -16,6 +16,7 @@ func TestMapVisitOwnerLeaseAndPrivateFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	api := routes(db, "test", modelResolver{}, nil)
+	staleAccount := false
 	call := func(method, path, body string, cookie *http.Cookie, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, "https://example.com"+path, strings.NewReader(body))
@@ -23,6 +24,9 @@ func TestMapVisitOwnerLeaseAndPrivateFallback(t *testing.T) {
 			r.AddCookie(cookie)
 		}
 		r.Header.Set("Origin", "https://example.com")
+		if staleAccount {
+			r.Header.Set("X-Map-Account", "previous-account")
+		}
 		w := httptest.NewRecorder()
 		api.ServeHTTP(w, r)
 		if w.Code != want {
@@ -51,6 +55,9 @@ func TestMapVisitOwnerLeaseAndPrivateFallback(t *testing.T) {
 	call("PUT", parking, pose(mine.ID, "1", "0", ""), guest, 404)
 	call("PUT", parking, pose("default", "5000", "0", ""), owner, 400)
 	call("PATCH", directory+"/"+mine.ID, `{"public":true}`, owner, 200)
+	staleAccount = true
+	call("PUT", parking, pose("default", "1", "0", ""), guest, 409)
+	staleAccount = false
 	old := start("default", guest)
 	lease := start(mine.ID, guest)
 	call("PUT", parking, pose(mine.ID, "7", "2", lease), guest, 200)

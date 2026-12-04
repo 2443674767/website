@@ -58,7 +58,9 @@
       "frontend/3d/src/javascript/World/MapVisits.js",
       "server/world.go",
       "server/world_ws.go",
-      "frontend/3d/src/javascript/World/SharedCars.js"
+      "frontend/3d/src/javascript/World/SharedCars.js",
+      "frontend/3d/src/flight/flight-room.js",
+      "server/site_maps.go"
     ],
     "tests": {
       "frontend/3d/test/map-overview.test.js": "overlapping painted markers cycle by visitor",
@@ -66,7 +68,7 @@
       "server/map_visit_test.go": "TestMapVisitOwnerLeaseAndPrivateFallback",
       "server/world_personal_test.go": "TestPersonalWorldPresenceAndRevocation"
     },
-    "reviewed": "267a2cd00f71a9459158f53cf9a20e7406e5dd79c7d690de3a56428eccbbc159"
+    "reviewed": "a0091875c94f6847548e8cfc892a4ace87dadc9b123df67f411ea02f8af2a78a"
   },
   "地图聊天与小助理": {
     "source": [
@@ -80,7 +82,7 @@
       "tcp_comm/internal/chat/ai_memory_test.go": "TestPublicHarnessAcceptsOnlyWorldProvidedMemory",
       "tcp_comm/tests/voice-microphone.spec.js": "switching a silent desktop input restores outgoing audio during the same call"
     },
-    "reviewed": "277c81f075053a9674ac7a02ac7a94e66bc3c74d8e836237d63a6d7f2263e212"
+    "reviewed": "fb021e8aa8a9a5c49f46a4dae4872b7ce0131d49cbd0a12f7ceb1e76afa834c2"
   },
   "站点与站长": {
     "source": [
@@ -89,7 +91,7 @@
     "tests": {
       "deploy/test_knowledge_release.py": "test_public_work_boards_and_contact_destinations"
     },
-    "reviewed": "309d6a993d566e6772d84a047c6beb2f6ba6b64721ac3a8bc0f8e687d083a35a"
+    "reviewed": "ea80f8b0f7d71fef172fd3dcaff32cd73fb8dcb79d56546fb6e40640fa5938ae"
   },
   "给站长留言": {
     "source": [
@@ -125,7 +127,7 @@
       "frontend/3d/test/contact-courtyard.test.js": "the exhibit row fits between the walls and the road runs under both gatehouses",
       "deploy/test_knowledge_release.py": "test_public_work_boards_and_contact_destinations"
     },
-    "reviewed": "3d918657762eec1de86d3d109674c449de9f73b4df753fc723e4a66d07cfd0d4"
+    "reviewed": "31fd2e29a0552bdd21a237f41be78f7e6eb3361af7db881cb0282ae550c93adf"
   },
   "雷速登遥控赛车": {
     "source": [
@@ -151,7 +153,7 @@
       "tcp_comm/internal/chat/requirements_test.go": "TestRequirementShelfAndApproval",
       "deploy/test_release_note.py": "test_public_note_is_keyed_by_release_and_plain_text_is_quoted"
     },
-    "reviewed": "f038d2d5cea71b51335d5f9116480eef876ae058f2178146dc2770ae2ba192c1"
+    "reviewed": "0b29102b4bbc55ba1099ec2178f5ee85490d58bffe3525c3cdef548719fb5a75"
   },
   "青湾环线": {
     "source": [
@@ -181,13 +183,18 @@
       "frontend/3d/src/garage/model.js",
       "frontend/3d/src/garage/shape.js",
       "frontend/3d/src/garage/ui.js",
-      "frontend/3d/src/garage/preview.js"
+      "frontend/3d/src/garage/preview.js",
+      "frontend/3d/src/launch.js",
+      "frontend/3d/src/flight/flight.js",
+      "frontend/3d/src/flight/motion.js",
+      "frontend/3d/resources/sky-islands/build.py"
     ],
     "tests": {
       "frontend/3d/test/section-stream.test.js": "prefetch begins near the section and its barrier stays in place until mounting is complete",
-      "frontend/3d/test/garage.test.js": "车型配色可独立收藏，重新进入后恢复当前车辆"
+      "frontend/3d/test/garage.test.js": "车型配色可独立收藏，重新进入后恢复当前车辆",
+      "frontend/3d/src/flight/flight.browser.mjs": "signed flight assets, launch gate, keyboard, touch, cockpit and exit"
     },
-    "reviewed": "d128fbdeea5132025e59a8af4192a828285476f859270079d765561bc008d5b8"
+    "reviewed": "7b51e222d8c3dac7c987e5f72efe205a400a588d4b8df3926f0a435ebeb05694"
   },
   "小游戏厅": {
     "source": [
@@ -423,6 +430,6 @@
       "server/default_map_test.go": "TestDefaultMapCopiesPublicSnapshotAndKeepsModelAccess",
       "frontend/3d/test/native-scenery.test.js": "a streamed compound model applies the saved position"
     },
-    "reviewed": "13e15441027ebe22ed33b93801d00d8d3f3a4a7eaec13e24d42df67f8d5072ca"
+    "reviewed": "8b06bed9fb571e9eddf13bea82b596584867f4598483432168ac07b329bf408c"
   }
 }

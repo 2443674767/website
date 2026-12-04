@@ -145,3 +145,30 @@ func TestPersonalWorldPresenceAndRevocation(t *testing.T) {
 	}
 	call("GET", "identity"+query, "", 1, owner, 200)
 }
+
+func TestSkyWorldPreservesFlightPoseOnJoinAndCoLocation(t *testing.T) {
+	addr := os.Getenv("TEST_REDIS_ADDR")
+	if addr == "" {
+		t.Skip("set TEST_REDIS_ADDR to run against Redis")
+	}
+	client := redis.NewClient(&redis.Options{Addr: addr})
+	defer client.Close()
+	world := worldHandler{redis: client, key: fmt.Sprintf("test:flight:%d", time.Now().UnixNano()), mapID: "00000000000000000000000000009701", snapshots: &worldSnapshots{}}
+	defer client.Del(context.Background(), world.keys()...)
+	for _, id := range []string{"pilot", "guest", "pilot"} {
+		var frame worldTestFrame
+		result, failure := world.exchange(context.Background(), strings.NewReader(`{"pose":[21,-4,8,0,0,0,1]}`), id, [32]byte{})
+		if failure != nil {
+			t.Fatal(failure)
+		}
+		if err := json.Unmarshal([]byte(result), &frame); err != nil {
+			t.Fatal(err)
+		}
+		if frame.Blocked || frame.Self.Pose != [7]float64{21, -4, 8, 0, 0, 0, 1} {
+			t.Fatalf("drone got car spawn or collision: %+v", frame)
+		}
+		if id == "guest" && (len(frame.Peers) != 1 || frame.Peers[0].ID != "pilot" || frame.Peers[0].Pose != frame.Self.Pose) {
+			t.Fatalf("missing pilot: %+v", frame)
+		}
+	}
+}

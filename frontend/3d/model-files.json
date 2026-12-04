@@ -90,5 +90,7 @@
   "projects2026Simulation": "models/projects/2026/simulation.webp",
   "projectsLabMapPoster": "models/projects/2026/lab-map-poster.webp",
   "projectsLabMap": "models/projects/2026/lab-map.glb",
-  "tidecapeAlpine": "models/tidecape/island.glb"
+  "tidecapeAlpine": "models/tidecape/island.glb",
+  "skyIslands": "models/sky-islands/islands.glb",
+  "skyDrone": "models/sky-islands/petrel.glb"
 }
