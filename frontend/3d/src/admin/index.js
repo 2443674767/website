@@ -96,6 +96,10 @@ function showSection(message = '')
         nav.append(tab)
     }
 
+    const maps = node('a', '', '默认地图管理')
+    maps.href = '/?map=default#maps'
+    nav.append(maps)
+
     if(section === 'ai')
     {
         const panel = node('section')

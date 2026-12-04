@@ -16,6 +16,7 @@
     <header class="intro">
         <h1>建造模型库</h1>
         <p>制作地图里的下一个零件。保存后即可在建造模式中摆放，也可以公开给其他访客使用。</p>
+        <div id="library-account"></div>
     </header>
     <section class="workbench" aria-label="模型工作台">
         <section class="viewer">
@@ -46,7 +47,7 @@
                 <input id="file" type="file" accept=".glb,model/gltf-binary" aria-describedby="file-hint">
                 <p class="hint" id="file-hint">最大 500 MB（5 亿字节）。支持未压缩的静态三角网格，PNG 或 JPEG 纹理需嵌入文件。</p>
             </div>
-            <button class="primary" id="save" type="submit">保存到我的模型</button>
+            <button class="primary" id="save" type="submit" disabled>保存到我的模型</button>
             <p class="feedback" id="edit-status" role="status"></p>
         </form>
     </section>

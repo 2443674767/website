@@ -53,7 +53,7 @@ func importRelease(ctx context.Context, db *sql.DB, p profile, m manifest) error
 	)`); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, buildModelDDL+personalMapDDL+personalMapVisitDDL); err != nil {
+	if _, err := tx.ExecContext(ctx, buildModelDDL+personalMapDDL+personalMapVisitDDL+defaultMapDDL); err != nil {
 		return err
 	}
 	result, err := tx.ExecContext(ctx, `
@@ -84,8 +84,9 @@ func routes(db *sql.DB, version string, models modelResolver, world *redis.Clien
 	for _, route := range []string{"GET /api/world/build-models", "POST /api/world/build-models", "GET /api/world/build-models/{id}", "PATCH /api/world/build-models/{id}", "GET /api/world/build-models/{id}/file"} {
 		mux.Handle(route, catalog)
 	}
+	registerDefaultMap(mux, db)
 	maps := personalMaps{db: db}
-	for _, route := range []string{"GET /api/world/maps", "POST /api/world/maps/mine", "GET /api/world/maps/{id}", "PATCH /api/world/maps/{id}", "PUT /api/world/maps/{id}/layout"} {
+	for _, route := range []string{"GET /api/world/maps", "POST /api/world/maps/mine", "POST /api/world/maps/claim", "GET /api/world/maps/{id}", "PATCH /api/world/maps/{id}", "PUT /api/world/maps/{id}/layout"} {
 		mux.Handle(route, maps)
 	}
 	mux.Handle("PUT /api/world/map-visit", personalMapVisitHandler(db))

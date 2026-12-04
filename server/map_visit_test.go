@@ -32,8 +32,7 @@ func TestMapVisitOwnerLeaseAndPrivateFallback(t *testing.T) {
 	}
 	const directory = "/api/world/maps"
 	const parking = "/api/world/map-visit"
-	owner := call("GET", directory, "", nil, 200).Result().Cookies()[0]
-	guest := call("GET", directory, "", nil, 200).Result().Cookies()[0]
+	owner, _, guest := testMapAccounts(t)
 	var mine struct{ ID string }
 	if err := json.Unmarshal(call("POST", directory+"/mine", "{}", owner, 200).Body.Bytes(), &mine); err != nil || mine.ID == "" {
 		t.Fatal(err, mine)

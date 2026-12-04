@@ -228,6 +228,12 @@ server {
         proxy_set_header Connection "";
         proxy_pass http://map_api;
     }
+    location = /api/blog/admin/ai/default-map/layout {
+        client_max_body_size 4m;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_pass $content;
+    }
     location /api/blog/ {
         client_max_body_size 64k;
         proxy_set_header Host $http_host;
@@ -286,7 +292,7 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header Connection $chat_connection;
         proxy_set_header Upgrade $http_upgrade;
-        proxy_cookie_path / /chat/;
+        proxy_cookie_path ~^/$ /chat/;
         proxy_request_buffering off;
         proxy_buffering off;
         proxy_read_timeout 1h;

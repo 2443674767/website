@@ -15,8 +15,7 @@ import (
 var aiOwnerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // Only these operations are available to a validated, logged-in site administrator.
-// Build the target from known path segments. Neither visitor headers nor cookies
-// cross the service boundary.
+// Build the target and service credentials here, independent of visitor headers.
 func registerAIAdmin(mux *http.ServeMux, store *blogStore, username string) {
 	base := strings.TrimRight(os.Getenv("AI_CONTROL_URL"), "/")
 	mapBase := strings.TrimRight(os.Getenv("MAP_CONTROL_URL"), "/")
@@ -24,6 +23,11 @@ func registerAIAdmin(mux *http.ServeMux, store *blogStore, username string) {
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	handle := func(method, path string) {
 		media := path == "messages/{id}/media"
+		defaultMap := strings.HasPrefix(path, "default-map/")
+		var bodyLimit int64 = 16 << 10
+		if defaultMap {
+			bodyLimit = 4 << 20
+		}
 		timeout := blogRequestTimeout
 		if media {
 			timeout = 2 * time.Minute
@@ -41,7 +45,7 @@ func registerAIAdmin(mux *http.ServeMux, store *blogStore, username string) {
 				}
 			}
 			upstream := base
-			if path == "map-messages" {
+			if path == "map-messages" || defaultMap {
 				upstream = mapBase
 			}
 			if upstream == "" || token == "" {
@@ -75,10 +79,16 @@ func registerAIAdmin(mux *http.ServeMux, store *blogStore, username string) {
 			if len(query) > 0 {
 				target += "?" + query.Encode()
 			}
-			req, err := http.NewRequestWithContext(r.Context(), method, upstream+"/internal/ai/"+target, http.MaxBytesReader(w, r.Body, 16<<10))
+			req, err := http.NewRequestWithContext(r.Context(), method, upstream+"/internal/ai/"+target, http.MaxBytesReader(w, r.Body, bodyLimit))
 			if err != nil {
 				blogUnavailable(w)
 				return
+			}
+			if path == "default-map/layout" {
+				// This account grants access to the administrator's own catalog models.
+				if cookie, err := r.Cookie("hub_map_session"); err == nil {
+					req.AddCookie(cookie)
+				}
 			}
 			req.Header.Set("Authorization", "Bearer "+token)
 			req.Header.Set("X-Site-Admin", username)
@@ -127,6 +137,8 @@ func registerAIAdmin(mux *http.ServeMux, store *blogStore, username string) {
 	handle("HEAD", "messages/{id}/media")
 	handle("GET", "messages")
 	handle("GET", "map-messages")
+	handle("POST", "default-map/copy")
+	handle("PUT", "default-map/layout")
 	handle("GET", "settings")
 	handle("PUT", "settings")
 	handle("GET", "users")

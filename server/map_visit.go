@@ -32,7 +32,7 @@ func readMapVisit(ctx context.Context, db *sql.DB, owner []byte) (*mapVisit, err
 	var pos, rot []byte
 	err := db.QueryRowContext(ctx, `SELECT v.map_id,v.position,v.quaternion
         FROM personal_map_visits v WHERE v.owner_hash=$1 AND (v.map_id='default' OR EXISTS
-        (SELECT 1 FROM personal_world_maps m WHERE m.id=v.map_id AND (m.public OR m.owner_hash=$1)))`, owner).Scan(&v.MapID, &pos, &rot)
+        (SELECT 1 FROM personal_world_maps m WHERE m.id=v.map_id AND (m.public OR COALESCE(m.secondary_owner,m.owner_hash)=$1)))`, owner).Scan(&v.MapID, &pos, &rot)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -59,11 +59,11 @@ func personalMapVisitHandler(db *sql.DB) http.HandlerFunc {
 			catalogError(w, 403, "请在本站保存停车位置")
 			return
 		}
-		owner := buildModelOwner(w, r, false)
-		if owner == nil {
-			catalogError(w, 428, "请允许本站 Cookie 后保存停车位置")
+		account, ok := requestMapAccount(w, r, true)
+		if !ok {
 			return
 		}
+		owner := account.owner()
 		var input struct {
 			mapVisit
 			Lease string `json:"lease"`
@@ -83,7 +83,7 @@ func personalMapVisitHandler(db *sql.DB) http.HandlerFunc {
 		ctx := r.Context()
 		if input.MapID != "default" {
 			var allowed bool
-			err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM personal_world_maps WHERE id=$1 AND (public OR owner_hash=$2))`, input.MapID, owner).Scan(&allowed)
+			err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM personal_world_maps WHERE id=$1 AND (public OR COALESCE(secondary_owner,owner_hash)=$2))`, input.MapID, owner).Scan(&allowed)
 			if err != nil {
 				catalogError(w, 503, "暂时无法读取地图")
 				return

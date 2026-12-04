@@ -31,6 +31,14 @@ export default class SectionStream
         this.regions.push({ name, label, bounds, barrier, mount, state: 'idle', retryAt: 0 })
     }
 
+    requestRegions(names)
+    {
+        for(const region of this.regions)
+        {
+            if(!names || names.has(region.name)) region.requested = true
+        }
+    }
+
     update(now)
     {
         const car = this.physics.car.chassis.body.position
@@ -43,7 +51,7 @@ export default class SectionStream
             const carDistance = distanceToBounds(car, region.bounds)
             const distance = focus === car ? carDistance : Math.min(carDistance, distanceToBounds(focus, region.bounds))
 
-            if(distance <= 18 && region.state === 'idle' && now >= region.retryAt)
+            if((distance <= 18 || region.requested) && region.state === 'idle' && now >= region.retryAt)
             {
                 this.load(region)
             }

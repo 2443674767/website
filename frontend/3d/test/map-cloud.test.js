@@ -11,16 +11,17 @@ function storage() {
         setItem:(k,v) => values.set(k,v), removeItem:k => values.delete(k)}
 }
 
-test('selection respects build, requirement, explicit destinations, saved visits and existing browser layouts', () => {
+test('selection respects build, requirement, explicit destinations, saved visits and account ownership', () => {
     const url = path => new URL(path, 'https://example.test')
     const dir = {mine:{id:mine},visit:{mapId:guest}}
-    assert.equal(selectMap(url('/'),dir,true),guest)
-    assert.equal(selectMap(url('/?map=default'),dir,true),'default')
-    assert.equal(selectMap(url('/?map=' + guest + '#build'),dir,true),mine)
-    assert.equal(selectMap(url('/#requirements'),dir,true),'default')
-    assert.equal(selectMap(url('/#build'),{},false),'mine')
-    assert.equal(selectMap(url('/'),{},true),'mine')
-    assert.equal(selectMap(url('/'),{},false),'default')
+    assert.equal(selectMap(url('/'),dir),guest)
+    assert.equal(selectMap(url('/?map=default'),dir),'default')
+    assert.equal(selectMap(url('/?map=' + guest + '#build'),dir),mine)
+    assert.equal(selectMap(url('/#requirements'),dir),'default')
+    assert.equal(selectMap(url('/#build'),{}),'default')
+    assert.equal(selectMap(url('/#build'),{account:{id:'one'}}),'mine')
+    assert.equal(selectMap(url('/?map=default#build'),{...dir,admin:true}),'default')
+    assert.equal(selectMap(url('/'),{}),'default')
 })
 
 test('old browser items survive a failed migration, merge with the cloud and only clear after acknowledgement', async () => {
@@ -35,14 +36,17 @@ test('old browser items survive a failed migration, merge with the cloud and onl
         assert.equal(body.revision,7)
         map = {owned:true,...body,revision:8}
     })
+    assert.deepEqual(cloud.overlay(map.items),[other])
+    cloud.importLegacy()
     assert.deepEqual(cloud.overlay(map.items),[other,item])
     await cloud.flush()
-    assert.equal(legacyItems(local).length,1)
+    assert.equal(local.length,1)
     online = true
     await cloud.flush()
     assert.deepEqual(map.items,[other,item])
     assert.equal(local.length,0)
     local.setItem(legacyPrefix + item.id, JSON.stringify(item))
+    cloud.importLegacy()
     await cloud.flush()
     assert.equal(map.revision,8)
     assert.equal(local.length,0)
@@ -100,11 +104,34 @@ test('a different cloud placement with the same legacy id is preserved until the
         map.items = body.items
         map.revision++
     })
+    cloud.importLegacy()
     await cloud.flush()
     assert.equal(map.revision,4)
     assert.equal(local.length,1)
-    assert.deepEqual(conflicts,[legacyPrefix + item.id])
+    assert.deepEqual(conflicts,[cloud.prefix + '0:legacy:' + item.id])
     await cloud.resolve(conflicts,true)
     assert.deepEqual(map.items,[item])
     assert.equal(local.length,0)
+})
+
+test('default scenery and warehouse changes share a revision and stale snapshots cannot replay', async () => {
+    const local = storage()
+    let server = {owned:true,generation:1,revision:4,items:[],nativeTransforms:[]}
+    const req = async (path,method,data) => {
+        if (method) server = {...server,...data,revision:server.revision+1}
+        return server
+    }
+    const scene = {id:'road',position:[1,2,0],rotation:[0,0,0],scale:[1,1,1]}
+    const cloud = new CloudLayout('default',local,()=>{},req,1)
+    cloud.recordNative(null,scene)
+    cloud.record(null,item)
+    assert.equal(await cloud.flush(),true)
+    assert.equal(server.revision,5)
+    assert.deepEqual(server.nativeTransforms,[scene])
+    assert.deepEqual(server.items,[item])
+    cloud.recordNative(scene,{...scene,position:[4,0,0]})
+    server = {...server,generation:2,items:[],nativeTransforms:[]}
+    assert.equal(await cloud.flush(),false)
+    assert.deepEqual(new CloudLayout('default',local,()=>{},req,2).overlayNative([]),[])
+    assert.equal(server.revision,5)
 })

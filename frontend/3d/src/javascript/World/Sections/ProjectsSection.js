@@ -64,7 +64,6 @@ export default class ProjectsSection
         this.items = []
 
         this.interDistance = 24
-        this.positionRandomess = 5
         this.projectHalfWidth = 9
 
         this.container = new THREE.Object3D()
@@ -265,11 +264,8 @@ export default class ProjectsSection
     add(_options)
     {
         const x = this.x + this.items.length * this.interDistance
-        let y = this.y
-        if(this.items.length > 0)
-        {
-            y += (Math.random() - 0.5) * this.positionRandomess
-        }
+        // Keep the path tile count and project identities stable on every visit.
+        const y = this.y + ([0, -1.1, 1][this.items.length] ?? 0)
 
         // Create project
         const project = new Project({

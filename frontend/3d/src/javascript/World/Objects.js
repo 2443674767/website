@@ -20,6 +20,7 @@ export default class Objects
         this.container.matrixAutoUpdate = false
 
         this.items = []
+        this.assetNames = new WeakMap()
         this.floorShadows = []
 
         this.setParsers()
@@ -111,6 +112,7 @@ export default class Objects
                     mesh.matrixAutoUpdate = false
                     mesh.updateMatrix()
 
+                    mesh.userData.floorShadow = true
                     this.floorShadows.push(mesh)
 
                     return mesh
@@ -269,6 +271,14 @@ export default class Objects
     add(_options)
     {
         const object = {}
+
+        // Resource names give streamed objects stable identities across different mount orders.
+        if(!this.assetNames.has(_options.base))
+            for(const [name, resource] of Object.entries(this.resources.items))
+                if(resource?.scene) this.assetNames.set(resource.scene, name)
+        const letter = _options.base.children[0]?.name?.match(/^sceneArt_IntroLetter_(.+)$/)
+        object.sceneryKind = _options.sceneryKind || this.assetNames.get(_options.base) || (letter ? 'letter' : 'object')
+        object.sceneryLabel = _options.sceneryLabel
 
         object.merged = false
         object.shouldMerge = _options.mass === 0

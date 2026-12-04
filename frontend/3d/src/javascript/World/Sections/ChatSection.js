@@ -31,7 +31,7 @@ function labelMaterial()
     return new THREE.MeshBasicMaterial({ map, transparent: true })
 }
 
-function createOnlineStatus(time, camera, x, y)
+function createOnlineStatus(time, camera, position)
 {
     const canvas = document.createElement('canvas')
     canvas.width = 384
@@ -68,7 +68,7 @@ function createOnlineStatus(time, camera, x, y)
     time.on('tick', async () =>
     {
         if(inFlight || time.elapsed < nextRefresh || document.hidden ||
-            Math.hypot(camera.target.x - x, camera.target.y - y) > 22) return
+            Math.hypot(camera.target.x - position.x, camera.target.y - position.y) > 22) return
         nextRefresh = time.elapsed + 10000
         inFlight = true
         try
@@ -146,7 +146,7 @@ export default class ChatSection
         this.container.add(beacon)
         const icon = mesh(beacon, bubbleGeometry(), [blue, luminousEdge], 0, 0, 0)
         icon.name = '悬浮对话图标'
-        const status = createOnlineStatus(time, camera, x, y)
+        const status = createOnlineStatus(time, camera, this.container.position)
         beacon.add(status)
         for(const dot of [-.41, 0, .41])
             mesh(beacon, new THREE.SphereGeometry(.091, 12, 8), body, dot, -.16, .035)

@@ -40,6 +40,8 @@ import Controls from './Controls.js'
 import Sounds from './Sounds.js'
 import gsap from 'gsap'
 import EasterEggs from './EasterEggs.js'
+import { NativeScenery } from '../../build/native-scenery.js'
+import { registerScenery, sceneSnapshot } from './registerScenery.js'
 import SectionStream from './SectionStream.js'
 
 export default class World
@@ -454,6 +456,7 @@ export default class World
     setSections()
     {
         this.sections = {}
+        this.nativeScenery = new NativeScenery(this.physics.world)
         this.roadSigns = new RoadSigns(this.time, this.camera)
         this.container.add(this.roadSigns.container)
 
@@ -481,9 +484,11 @@ export default class World
         const mount = (name, Section, extra = {}) =>
         {
             const { x, y } = places[name]
+            const start = sceneSnapshot(this)
             const section = new Section({ ...options, ...extra, x, y })
             this.sections[name] = section
             this.container.add(section.container)
+            registerScenery(this, name, section, start)
         }
 
         mount('intro', IntroSection)
@@ -495,11 +500,13 @@ export default class World
         // Shared tiles connect the spawn to all three routes immediately.
         mount('crossroads', CrossroadsSection)
         const trail = places.mountain
-        this.roadSigns.add(trail.label, trail.x, trail.y)
-        this.areas.add({
+        const trailSign = this.roadSigns.add(trail.label, trail.x, trail.y)
+        const trailArea = this.areas.add({
             position: new THREE.Vector2(trail.x, trail.y - 2.5),
             halfExtents: new THREE.Vector2(2, 1.3)
-        }).on('interact', () => openMountainRace())
+        })
+        trailArea.on('interact', () => openMountainRace())
+        this.nativeScenery.add('mountain-sign', trail.label + '路牌', {roots:[trailSign], areas:[trailArea], points:[trail]})
 
         this.stream = new SectionStream({
             camera: this.camera,
@@ -511,8 +518,13 @@ export default class World
         this.stream.add('projects', '项目区', places.projects.bounds, () => mount('projects', ProjectsSection))
         this.stream.add('information', '个人介绍区', places.information.bounds, () => mount('information', InformationSection))
         this.stream.add('playground', '游乐场', places.playground.bounds, () => mount('playground', PlaygroundSection))
-        this.stream.add('wigs', '彩蛋区', places.wigs.bounds, () => this.easterEggs.setWigs())
-        this.stream.add('konami', '彩蛋区', places.konami.bounds, () => this.easterEggs.setKonamiScenery())
+        const mountEgg = (key, create) => {
+            const start = sceneSnapshot(this)
+            create()
+            registerScenery(this, key, this.easterEggs, start)
+        }
+        this.stream.add('wigs', '彩蛋区', places.wigs.bounds, () => mountEgg('wigs', () => this.easterEggs.setWigs()))
+        this.stream.add('konami', '彩蛋区', places.konami.bounds, () => mountEgg('konami', () => this.easterEggs.setKonamiScenery()))
     }
 
     setEasterEggs()

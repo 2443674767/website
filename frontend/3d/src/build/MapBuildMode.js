@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { CloudLayout, legacyItems, readDirectory, requestMap, selectMap } from './map-cloud.js'
+import { CloudLayout, getDraftStorage, readDirectory, requestMap, selectMap } from './map-cloud.js'
 import { MapDirectory } from './MapDirectory.js'
 import { loadBuildVisual } from './model.js'
 import { BuildLayout, fetchModel } from './layout.js'
@@ -43,7 +43,7 @@ export default class MapBuildMode {
         window.setInterval(this.refresh, 15000)
         world.time.on('tick', () => {
             this.layout.tick()
-            if (this.outline) this.outline.update()
+            if (this.outline) this.updateOutline()
         })
         window.addEventListener('hashchange', () => { if (location.hash === '#build') this.open() })
     }
@@ -60,50 +60,52 @@ export default class MapBuildMode {
         return this.restore
     }
     async enter() {
-        const data = await readDirectory()
+        const [data, admin] = await Promise.all([readDirectory(), this.directory.readAdmin()])
+        this.account = data.account
         this.entryMessage = ''
-        let storage
-        let legacy = []
-        try { storage = window.localStorage; legacy = legacyItems(storage) }
-        catch { storage = null; this.storageError = '浏览器存储不可用，无法保留本机编辑。' }
-        let id = selectMap(new URL(location.href), data, legacy.length > 0)
+        let id = selectMap(new URL(location.href), {...data, admin})
         if (id === 'mine') id = (await requestMap('/mine', 'POST')).id
         this.pendingMapId = id
         let map
-        if (id !== 'default') {
-            try {
-                if (!/^[0-9a-f]{32}$/.test(id)) throw Object.assign(new Error(), {status:404})
-                map = await requestMap('/' + id)
-            } catch (error) {
-                if (![403, 404].includes(error.status)) throw error
-                id = 'default'
-                this.entryMessage = '所选地图已关闭或无法访问，已进入默认地图。'
-                const url = new URL(location.href)
-                url.searchParams.set('map', id)
-                history.replaceState(history.state, '', url)
-            }
+        try {
+            if (id !== 'default' && !/^[0-9a-f]{32}$/.test(id)) throw Object.assign(new Error(), {status:404})
+            map = await requestMap('/' + id)
+        } catch (error) {
+            if (id === 'default' || ![403, 404].includes(error.status)) throw error
+            id = 'default'
+            map = await requestMap('/default')
+            this.entryMessage = '所选地图已关闭或无法访问，已进入默认地图。'
+            const url = new URL(location.href)
+            url.searchParams.set('map', id)
+            history.replaceState(history.state, '', url)
         }
         this.pendingMapId = id
+        this.nativeEditable = id === 'default' && admin
+        if (id === 'default') map.owned = this.nativeEditable
         this.map = map
-        if (map) {
-            this.directory.button.textContent = '地图 · ' + map.name
-            this.directory.button.title = '正在载入地图布局'
-            let items = map.items
-            if (map.owned && storage) {
-                this.cloud = new CloudLayout(id, storage, (message, conflicts = []) => {
-                    this.syncStatus.textContent = message
-                    this.conflicts = conflicts
-                    this.conflictActions.hidden = !conflicts.length
-                })
-                this.layout.persist = (before, after) => this.cloud.record(before, after)
-                items = this.cloud.overlay(items)
-                this.cloud.flush()
-            } else if (!map.owned) {
-                this.layout.fetchModel = (modelId, signal) => fetchModel(modelId, signal, id)
-                this.layout.loadVisual = (model, signal) => loadBuildVisual(model, signal, id)
-            }
-            await this.layout.loadItems(items)
+        this.directory.button.title = '正在载入地图布局'
+        if (!map.owned || id === 'default') {
+            this.layout.fetchModel = (modelId, signal) => fetchModel(modelId, signal, id)
+            this.layout.loadVisual = (model, signal) => loadBuildVisual(model, signal, id)
         }
+        let items = map.items
+        let native = map.nativeTransforms || []
+        if (map.owned) {
+            const storage = getDraftStorage()
+            const notify = (message, conflicts = []) => {
+                this.syncStatus.textContent = message
+                this.conflicts = conflicts
+                this.conflictActions.hidden = !conflicts.length
+            }
+            this.cloud = this.nativeEditable ? this.directory.defaultLayout(storage, notify, map) : new CloudLayout(id, storage, notify)
+            this.layout.persist = (before, after) => this.cloud.record(before, after)
+            items = this.cloud.overlay(items)
+            native = this.cloud.overlayNative(native)
+            this.cloud.flush()
+        }
+        this.loadNative(native, map.changedNativeIds)
+        if (location.hash === '#requirements') this.world.sections.blog.parkShelf()
+        await this.layout.loadItems(items)
         if (this.navigating) return
         if (location.hash === '#build' && map?.owned) {
             const url = new URL(location.href)
@@ -111,13 +113,17 @@ export default class MapBuildMode {
             history.replaceState(history.state, '', url)
         }
         const visit = data.visit?.mapId === id && location.hash !== '#requirements' ? data.visit : null
-        await this.world.mapVisits.enter(id, visit)
+        const choseMap = location.hash === '#drive'
+        if (choseMap) history.replaceState(history.state, '', location.pathname + location.search)
+        // A fresh account can claim its legacy parking before choosing a new place to drive.
+        const deferParking = Boolean(data.legacy?.visit && !data.visit && !choseMap)
+        await this.world.mapVisits.enter(id, visit, Boolean(this.account), deferParking)
         if (this.navigating) return
         this.world.sharedCars.switchMap(id)
         this.mapId = id
         this.directory.button.textContent = id === 'default' ? '地图' : '地图 · ' + map.name
         this.directory.button.title = this.entryMessage || (map?.name ?? '默认地图')
-        if (this.entryMessage) this.directory.open()
+        if (this.entryMessage || location.hash === '#maps' || (location.hash === '#build' && !this.cloud)) this.directory.open()
     }
     async refreshGuest() {
         if (this.checking) return
@@ -127,6 +133,7 @@ export default class MapBuildMode {
             // Initial restoration already owns the asset queue. Check room access
             // while it runs and reconcile placements once it has finished.
             if (!this.mapId || this.navigating) return
+            this.loadNative(next.nativeTransforms, next.changedNativeIds)
             await this.layout.loadItems(next.items)
             this.map = next
             this.directory.button.textContent = '地图 · ' + next.name
@@ -134,12 +141,12 @@ export default class MapBuildMode {
             if ([403, 404].includes(error.status)) await this.navigate('default')
         } finally { this.checking = false }
     }
-    async navigate(id, edit = false) {
+    async navigate(id, edit = false, selected = false) {
         if (this.navigating) return
         this.navigating = true
         const url = new URL(location.href)
         url.searchParams.set('map', id)
-        url.hash = edit ? 'build' : ''
+        url.hash = edit ? 'build' : (selected && this.world.mapVisits.deferredMap ? 'drive' : '')
         await this.cloud?.flush()
         await this.world.mapVisits.flush()
         if (this.mapId !== id) this.world.sharedCars.switchMap(null)
@@ -222,7 +229,7 @@ export default class MapBuildMode {
                 input.step = 'any'
                 input.setAttribute('aria-label', `${label} ${axis}`)
                 input.addEventListener('change', () => {
-                    const item = this.layout.items.get(this.selected)
+                    const item = this.selectedItem()
                     if (!item) return
                     const values = [...item[key]]
                     values[index] = input.valueAsNumber
@@ -240,6 +247,7 @@ export default class MapBuildMode {
         get('[data-move]').onclick = () => this.setAction(this.action === 'move' ? '' : 'move')
         this.catalog.onchange = () => this.setAction('add')
         get('[data-delete]').onclick = () => {
+            if (this.nativeEntry) return this.resetNative()
             try { this.layout.remove(this.selected); this.select(''); this.status.textContent = '已删除实例。' }
             catch (error) { this.status.textContent = error.message }
         }
@@ -255,8 +263,8 @@ export default class MapBuildMode {
         await this.restore
         if (!this.panel.hidden) return
         if (!this.cloud) {
-            if (this.map?.owned && this.storageError) {
-                this.entryMessage = this.storageError
+            if (!this.account) {
+                this.entryMessage = '登录后可创建并搭建自己的地图。'
                 return this.directory.open()
             }
             try {
@@ -265,6 +273,13 @@ export default class MapBuildMode {
             } catch {
                 this.entryMessage = '无法打开我的地图，请检查网络后重试。'
                 return this.directory.open()
+            }
+        }
+        if (this.nativeEditable) {
+            this.world.stream.requestRegions()
+            this.world.nativeScenery.onAdd = () => {
+                if (this.listFrame) return
+                this.listFrame = requestAnimationFrame(() => { this.listFrame = null; this.renderInstances() })
             }
         }
         this.panel.hidden = this.surface.hidden = false
@@ -289,7 +304,8 @@ export default class MapBuildMode {
             this.catalog.replaceChildren(...models.map(model => new Option(model.name, model.id)))
             if (!models.length) this.catalog.append(new Option('仓库暂无模型', ''))
             this.catalog.disabled = this.placeButton.disabled = !models.length
-            this.status.textContent = models.length ? '选择模型后，点按「放置模型」。' : '可前往模型仓库创建或上传模型。'
+            this.status.textContent = this.nativeEditable ? '点按原有场景模型可编辑位置，拖动模型可平移。' :
+                (models.length ? '选择模型后，点按「放置模型」。' : '可前往模型仓库创建或上传模型。')
             await this.restore
             if (this.layout.errors.size) await this.layout.retry()
             if (request !== this.generation) return
@@ -302,6 +318,7 @@ export default class MapBuildMode {
     }
     close() {
         this.generation++
+        this.world.nativeScenery.onAdd = null
         this.press = null
         this.setAction('')
         this.world.camera.leaveBuildView()
@@ -312,29 +329,52 @@ export default class MapBuildMode {
         this.button.focus({preventScroll:true})
         if (location.hash === '#build') history.replaceState(history.state, '', location.pathname + location.search)
     }
+    loadNative(transforms = [], changedIds = []) {
+        this.world.nativeScenery.load(transforms)
+        this.world.mapOverview.dirty = true
+        this.world.stream.requestRegions(new Set(changedIds.map(id => id.split('-')[0])))
+    }
+    get nativeEntry() {
+        return this.nativeEditable && this.world.nativeScenery.entries.get(this.selected)
+    }
+    selectedItem() {
+        const native = this.nativeEntry
+        return native ? {position:native.position.toArray(), rotation:[0,0,0], scale:[1,1,1], fixed:true} : this.layout.items.get(this.selected)
+    }
     renderInstances() {
         const options = [new Option('选择地图中的实例', '')]
         for (const item of this.layout.items.values()) {
             const suffix = this.layout.errors.has(item.id) ? ' · 未载入' : ''
             options.push(new Option(`${options.length}. ${item.name}${suffix}`, item.id))
         }
+        if (this.nativeEditable) {
+            const native = document.createElement('optgroup')
+            native.label = '原有场景模型'
+            for (const entry of this.world.nativeScenery.entries.values())
+                native.append(new Option(entry.name, entry.id))
+            options.push(native)
+        }
         this.instances.replaceChildren(...options)
         this.instances.value = this.selected || ''
     }
     select(id) {
-        this.selected = this.layout.items.has(id) ? id : ''
+        this.selected = this.layout.items.has(id) || (this.nativeEditable && this.world.nativeScenery.entries.has(id)) ? id : ''
         this.setAction('')
         this.renderInstances()
-        const item = this.layout.items.get(this.selected)
+        const item = this.selectedItem()
         this.editor.hidden = !item
         if (item) {
-            const loaded = this.layout.objects.has(item.id)
+            const native = this.nativeEntry
+            const loaded = Boolean(native) || this.layout.objects.has(item.id)
             for (const [key, inputs] of Object.entries(this.inputs)) inputs.forEach((input,i) => {
                 input.value = item[key][i]
-                input.disabled = !loaded
+                input.disabled = !loaded || (native && key !== 'position')
             })
             this.physics.value = item.fixed ? 'fixed' : 'dynamic'
-            this.physics.disabled = this.panel.querySelector('[data-move]').disabled = !loaded
+            this.physics.closest('.build-row').hidden = Boolean(native)
+            this.physics.disabled = !loaded || Boolean(native)
+            this.panel.querySelector('[data-move]').disabled = !loaded
+            this.panel.querySelector('[data-delete]').textContent = native ? '恢复原位' : '删除实例'
         }
         this.highlight()
     }
@@ -345,14 +385,43 @@ export default class MapBuildMode {
             this.outline = null
         }
         const entry = this.layout.objects.get(this.selected)
-        if (entry && !this.panel.hidden) {
-            this.outline = new THREE.BoxHelper(entry.visual, 0x1767af)
+        if ((entry || this.nativeEntry) && !this.panel.hidden) {
+            this.outline = new THREE.Box3Helper(new THREE.Box3(), 0x1767af)
+            this.updateOutline()
             this.container.add(this.outline)
         }
     }
+    updateOutline() {
+        const roots = this.nativeEntry?.visuals || [this.layout.objects.get(this.selected)?.visual]
+        this.outline.box.makeEmpty()
+        for (const root of roots) if (root) this.outline.box.expandByObject(root)
+    }
+    async resetNative() {
+        const id = this.selected
+        try {
+            const scenery = this.world.nativeScenery
+            const before = scenery.overrides.get(id)
+            if (before) {
+                this.cloud.recordNative(before, null)
+                scenery.overrides.delete(id)
+                scenery.apply(scenery.entries.get(id))
+                this.select(id)
+                if (!await this.cloud.flush()) return
+                // The server fills a removed override with the published factory pose.
+                const latest = await requestMap('/default')
+                if (latest.generation !== this.map.generation || this.navigating) return
+                this.loadNative(this.cloud.overlayNative(latest.nativeTransforms), latest.changedNativeIds)
+            }
+            this.select(this.selected)
+            this.status.textContent = '已恢复原位。'
+        } catch (error) { this.status.textContent = error.message }
+    }
     edit(patch) {
         try {
-            this.layout.edit(this.selected, patch)
+            if (this.nativeEntry) {
+                this.world.nativeScenery.edit(this.selected, patch.position, (before, after) => this.cloud.recordNative(before, after))
+                this.world.mapOverview.dirty = true
+            } else this.layout.edit(this.selected, patch)
             this.select(this.selected)
             this.status.textContent = '实例设置已保存。'
         } catch (error) {
@@ -367,7 +436,8 @@ export default class MapBuildMode {
         this.ghost = null
         if (this.previewAsset) this.layout.release(this.previewAsset)
         this.previewAsset = null
-        if (this.movingVisual) this.movingVisual.visible = true
+        for (const [visual, visible] of this.hiddenVisuals || []) visual.visible = visible
+        this.hiddenVisuals = []
         this.movingVisual = null
         if (this.outline) this.outline.visible = true
         this.dragOffset = null
@@ -381,10 +451,15 @@ export default class MapBuildMode {
         this.placement = new AbortController()
         if (action === 'move') {
             const entry = this.layout.objects.get(this.selected)
-            this.movingVisual = entry.visual
-            this.elevation = entry.visual.position.z
-            this.showGhost(entry.visual)
-            entry.visual.visible = false
+            const native = this.nativeEntry
+            const roots = native ? native.visuals : [entry.visual]
+            this.movingVisual = native ? (native.objects.length === 1 && native.objects[0].collision.body.mass ? native.visuals[0] : native) : entry.visual
+            this.elevation = this.movingVisual.position.z
+            this.showGhost(native ? this.world.nativeScenery.preview(native, this.movingVisual.position) : entry.visual, Boolean(native))
+            for (const root of roots) {
+                this.hiddenVisuals.push([root, root.visible])
+                root.visible = false
+            }
             if (this.outline) this.outline.visible = false
             return
         }
@@ -404,9 +479,9 @@ export default class MapBuildMode {
             this.status.textContent = error.message
         })
     }
-    showGhost(source) {
-        this.ghost = source.clone(true)
-        if (this.action === 'move') {
+    showGhost(source, native = false) {
+        this.ghost = native ? source : source.clone(true)
+        if (this.action === 'move' && !native) {
             const rotation = this.layout.items.get(this.selected).rotation
             this.ghost.rotation.set(...rotation.map(THREE.MathUtils.degToRad))
         }
@@ -445,9 +520,16 @@ export default class MapBuildMode {
     hit(point) {
         this.setRay(point)
         const visuals = Array.from(this.layout.objects.values(), entry => entry.visual)
-        let node = this.ray.intersectObjects(visuals, true)[0]?.object
-        while (node && !node.userData.buildId) node = node.parent
-        return node?.userData.buildId
+        if (this.nativeEditable)
+            for (const entry of this.world.nativeScenery.entries.values()) visuals.push(...entry.visuals.filter(root => root.visible))
+        const hit = this.ray.intersectObjects(visuals, true).find(({object}) => {
+            if (object.userData.floorShadow) return false
+            for (let node = object; node; node = node.parent) if (!node.visible) return false
+            return true
+        })
+        let node = hit?.object
+        while (node && !node.userData.buildId && !node.userData.nativeId) node = node.parent
+        return node?.userData.buildId || node?.userData.nativeId
     }
     interruptGesture() {
         if (this.press?.dragging) this.setAction('')

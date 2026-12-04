@@ -48,11 +48,10 @@ func TestPersonalMapPublishingAndLayouts(t *testing.T) {
 	if !strings.Contains(directory.Body.String(), `"mine":null`) || !strings.Contains(directory.Body.String(), `"maps":[]`) || !strings.Contains(directory.Body.String(), `"visit":null`) {
 		t.Fatal(directory.Body.String())
 	}
-	alice := directory.Result().Cookies()[0]
-	bob := call(httptest.NewRequest("GET", maps, nil), nil, 200).Result().Cookies()[0]
-	if alice.Value == bob.Value || alice.Name != modelOwnerCookie {
-		t.Fatal("expected separate persistent owners")
+	if len(directory.Result().Cookies()) != 0 {
+		t.Fatal("unexpected guest cookie")
 	}
+	alice, otherAlice, bob := testMapAccounts(t)
 	create := func(user *http.Cookie) string {
 		t.Helper()
 		var m struct {
@@ -65,10 +64,10 @@ func TestPersonalMapPublishingAndLayouts(t *testing.T) {
 		}
 		return m.ID
 	}
-	request("POST", maps+"/mine", "", nil, 428)
+	request("POST", maps+"/mine", "", nil, 401)
 	id := create(alice)
 	bobID := create(bob)
-	if id != create(alice) || id == bobID {
+	if id != create(otherAlice) || id == bobID {
 		t.Fatal("map uniqueness")
 	}
 	path := maps + "/" + id

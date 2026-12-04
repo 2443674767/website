@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"math"
 	"net/http"
 	"regexp"
 	"strings"
@@ -18,17 +17,25 @@ import (
 const personalMapDDL = `
 CREATE TABLE IF NOT EXISTS personal_world_maps (
 	id text PRIMARY KEY,
-	owner_hash bytea NOT NULL UNIQUE,
+	owner_hash bytea UNIQUE,
 	name text NOT NULL DEFAULT '我的地图',
 	public boolean NOT NULL DEFAULT false,
 	revision bigint NOT NULL DEFAULT 0,
 	items jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(items)='array'),
 	created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Keep the original unique key for primary maps so older releases can still
+-- create maps during a rolling deployment. Additional claimed maps have a
+-- separate owner in the same account namespace.
+ALTER TABLE personal_world_maps ALTER COLUMN owner_hash DROP NOT NULL;
+ALTER TABLE personal_world_maps ADD COLUMN IF NOT EXISTS secondary_owner bytea;
+CREATE TABLE IF NOT EXISTS personal_map_claims (
+ legacy_owner bytea PRIMARY KEY, account_owner bytea NOT NULL, map_id text NOT NULL
+);
 CREATE INDEX IF NOT EXISTS personal_world_maps_directory ON personal_world_maps(created_at DESC, id) WHERE public;
 `
 
-const personalMapColumns = "id,name,public,COALESCE(owner_hash=$1,false),revision"
+const personalMapColumns = "id,name,public,COALESCE(COALESCE(secondary_owner,owner_hash)=$1,false),revision"
 
 type personalMapSummary struct {
 	ID       string `json:"id"`
@@ -63,9 +70,13 @@ func (p personalMaps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	owner := buildModelOwner(w, r, read && id == "")
-	if !read && owner == nil {
-		catalogError(w, http.StatusPreconditionRequired, "请允许本站 Cookie 并刷新地图列表")
+	account, ok := requestMapAccount(w, r, !read)
+	if !ok {
+		return
+	}
+	owner := account.owner()
+	if r.Pattern == "POST /api/world/maps/claim" {
+		p.claim(w, r, owner)
 		return
 	}
 	switch {
@@ -105,37 +116,37 @@ func (p personalMaps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		var m personalMapSummary
 		err := m.scan(p.db.QueryRowContext(r.Context(), `UPDATE personal_world_maps SET name=COALESCE($3,name),public=COALESCE($4,public)
-			WHERE id=$2 AND owner_hash=$1 RETURNING `+personalMapColumns, owner, id, change.Name, change.Public))
+			WHERE id=$2 AND COALESCE(secondary_owner,owner_hash)=$1 RETURNING `+personalMapColumns, owner, id, change.Name, change.Public))
 		if err != nil {
 			mapDBError(w, err)
 			return
 		}
 		json.NewEncoder(w).Encode(m)
 	case id == "":
-		p.directory(w, r.Context(), owner)
+		p.directory(w, r.Context(), account, legacyMapOwner(r))
 	default:
 		var detail struct {
 			personalMapSummary
-			Items json.RawMessage `json:"items"`
+			Items            json.RawMessage `json:"items"`
+			NativeTransforms nativeMapLayout `json:"nativeTransforms"`
+			ChangedNativeIDs []string        `json:"changedNativeIds"`
 		}
 		// Keep the original layout for its owner. Visitors see only placements whose
 		// model still grants access through this map or the public catalog.
 		err := detail.scan(p.db.QueryRowContext(r.Context(), `SELECT `+personalMapColumns+`,
-			CASE WHEN m.owner_hash=$1 THEN items ELSE COALESCE((
-				SELECT jsonb_agg(i.item ORDER BY i.n) FROM jsonb_array_elements(m.items) WITH ORDINALITY AS i(item,n)
-				JOIN world_build_models b ON b.id=i.item->>'modelId'
-				WHERE b.public OR b.owner_hash=m.owner_hash
-			),'[]'::jsonb) END FROM personal_world_maps m WHERE id=$2 AND (public OR owner_hash=$1)`, owner, id), &detail.Items)
+			CASE WHEN COALESCE(m.secondary_owner,m.owner_hash)=$1 THEN items ELSE `+visibleMapItems+` END, native_transforms FROM personal_world_maps m WHERE id=$2 AND (public OR COALESCE(secondary_owner,owner_hash)=$1)`, owner, id), &detail.Items, &detail.NativeTransforms)
 		if err != nil {
 			mapDBError(w, err)
 			return
 		}
+		detail.ChangedNativeIDs = detail.NativeTransforms.changedIDs()
 		json.NewEncoder(w).Encode(detail)
 	}
 }
 
-func (p personalMaps) directory(w http.ResponseWriter, ctx context.Context, owner []byte) {
-	rows, err := p.db.QueryContext(ctx, `SELECT `+personalMapColumns+` FROM personal_world_maps WHERE public OR owner_hash=$1 ORDER BY created_at DESC,id`, owner)
+func (p personalMaps) directory(w http.ResponseWriter, ctx context.Context, account *mapAccount, legacy []byte) {
+	owner := account.owner()
+	rows, err := p.db.QueryContext(ctx, `SELECT `+personalMapColumns+`,secondary_owner IS NULL FROM personal_world_maps WHERE public OR COALESCE(secondary_owner,owner_hash)=$1 ORDER BY created_at DESC,id`, owner)
 	if err != nil {
 		mapDBError(w, err)
 		return
@@ -143,14 +154,19 @@ func (p personalMaps) directory(w http.ResponseWriter, ctx context.Context, owne
 	defer rows.Close()
 	var mine *personalMapSummary
 	public := []personalMapSummary{}
+	owned := []personalMapSummary{}
 	for rows.Next() {
 		var m personalMapSummary
-		if err := m.scan(rows); err != nil {
+		var primary bool
+		if err := m.scan(rows, &primary); err != nil {
 			mapDBError(w, err)
 			return
 		}
 		if m.Owned {
-			mine = &m
+			owned = append(owned, m)
+			if primary {
+				mine = &m
+			}
 		}
 		if m.Public {
 			public = append(public, m)
@@ -165,7 +181,12 @@ func (p personalMaps) directory(w http.ResponseWriter, ctx context.Context, owne
 		mapDBError(w, err)
 		return
 	}
-	json.NewEncoder(w).Encode(map[string]any{"maps": public, "mine": mine, "visit": visit})
+	pending, err := legacyMapAssets(ctx, p.db, legacy)
+	if err != nil {
+		mapDBError(w, err)
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]any{"maps": public, "ownedMaps": owned, "account": account, "legacy": pending, "mine": mine, "visit": visit})
 }
 
 // A pointer per coordinate distinguishes an actual zero from JSON null.
@@ -192,37 +213,16 @@ func validMapItems(items []personalMapItem) bool {
 			return false
 		}
 		seen[item.ID] = true
-		for _, vec := range [][]*float64{item.Position, item.Rotation, item.Scale} {
-			if len(vec) != 3 {
-				return false
-			}
-			for _, n := range vec {
-				if n == nil || math.Abs(*n) > 1e7 {
-					return false
-				}
-			}
-		}
-		for _, n := range item.Scale {
-			if *n <= 0 {
-				return false
-			}
+		if !validTransformVectors(item.Position, item.Rotation, item.Scale) {
+			return false
 		}
 	}
 	return true
 }
 
 func (p personalMaps) saveLayout(w http.ResponseWriter, r *http.Request, owner []byte, id string) {
-	var edit struct {
-		Revision *int64            `json:"revision"`
-		Items    []personalMapItem `json:"items"`
-	}
-	if !readWorldJSON(w, r, 4<<20, &edit) || edit.Revision == nil || *edit.Revision < 0 || !validMapItems(edit.Items) {
-		catalogError(w, 400, "请提供有效的布局版本和模型摆放数据（最多 4096 件）")
-		return
-	}
-	payload, err := json.Marshal(edit.Items)
-	if err != nil {
-		catalogError(w, 400, "模型摆放数据无效")
+	edit, ok := readMapLayout(w, r, false)
+	if !ok {
 		return
 	}
 	ctx := r.Context()
@@ -233,7 +233,7 @@ func (p personalMaps) saveLayout(w http.ResponseWriter, r *http.Request, owner [
 	}
 	defer tx.Rollback()
 	var m personalMapSummary
-	err = m.scan(tx.QueryRowContext(ctx, `SELECT `+personalMapColumns+` FROM personal_world_maps WHERE id=$2 AND owner_hash=$1 FOR UPDATE`, owner, id))
+	err = m.scan(tx.QueryRowContext(ctx, `SELECT `+personalMapColumns+` FROM personal_world_maps WHERE id=$2 AND COALESCE(secondary_owner,owner_hash)=$1 FOR UPDATE`, owner, id))
 	if err != nil {
 		mapDBError(w, err)
 		return
@@ -251,7 +251,7 @@ func (p personalMaps) saveLayout(w http.ResponseWriter, r *http.Request, owner [
 		WHERE NOT EXISTS (SELECT 1 FROM world_build_models b WHERE b.id=incoming.item->>'modelId' AND (b.public OR b.owner_hash=$1))
 		AND NOT EXISTS (SELECT 1 FROM personal_world_maps m, jsonb_array_elements(m.items) AS prior(item)
 			WHERE m.id=$2 AND prior.item=incoming.item)
-	)`, owner, id, string(payload)).Scan(&denied)
+	)`, owner, id, edit.itemJSON).Scan(&denied)
 	if err != nil {
 		mapDBError(w, err)
 		return
@@ -260,8 +260,8 @@ func (p personalMaps) saveLayout(w http.ResponseWriter, r *http.Request, owner [
 		catalogError(w, 403, "布局含有无法使用的模型")
 		return
 	}
-	err = m.scan(tx.QueryRowContext(ctx, `UPDATE personal_world_maps SET items=$3::jsonb,revision=revision+1
-		WHERE id=$2 AND owner_hash=$1 RETURNING `+personalMapColumns, owner, id, string(payload)))
+	err = m.scan(tx.QueryRowContext(ctx, `UPDATE personal_world_maps SET items=$3::jsonb,native_transforms=COALESCE($4::jsonb,native_transforms),revision=revision+1
+		WHERE id=$2 AND COALESCE(secondary_owner,owner_hash)=$1 RETURNING `+personalMapColumns, owner, id, edit.itemJSON, edit.nativeJSON))
 	if err != nil {
 		mapDBError(w, err)
 		return

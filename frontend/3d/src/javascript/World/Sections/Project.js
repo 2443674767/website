@@ -76,7 +76,7 @@ export default class Project
                 ? fitProfileBoard(board.planeMesh, structure, collision, image)
                 : { base: structure, collision }
 
-            this.objects.add({
+            board.structure = this.objects.add({
                 ...frame,
                 floorShadowTexture: this.resources.items.projectsBoardStructureFloorShadowTexture,
                 offset: new THREE.Vector3(board.x, board.y, 0),

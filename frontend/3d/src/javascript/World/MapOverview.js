@@ -75,9 +75,11 @@ function paintMap(canvas, map, world, expanded, markers, selected)
     block(-38,-26.4,24,.8,palette.parkEdge)
     block(-38,-33.6,24,.8,palette.parkEdge)
     for(const x of [-29,-34,-39]) block(x,-20,1.1,5.3,'#8da180')
-    district([[-10,-44],[26,-44],[26,-63],[-10,-63]], palette.court, palette.courtEdge)
+    const court = places.information
+    district([[-11.2,11],[24.8,11],[24.8,-8],[-11.2,-8]].map(([x,y]) => [x+court.x,y+court.y]), palette.court, palette.courtEdge)
     district([[-14,6],[10,6],[12,1],[10,-7],[-12,-7]], palette.plaza, palette.plazaEdge)
-    district([[17,-2],[40,-2],[40,-11],[17,-11]], palette.park, palette.parkEdge)
+    const bookshop = places.blog
+    district([[-12,5],[11,5],[11,-4],[-12,-4]].map(([x,y]) => [x+bookshop.x,y+bookshop.y]), palette.park, palette.parkEdge)
     const shelf = world.sections.requirements?.container
     if(shelf)
     {
@@ -91,8 +93,8 @@ function paintMap(canvas, map, world, expanded, markers, selected)
     }
     block(places.arcade.x,places.arcade.y,2.8,1.7,'#324fc1')
     block(places.chat.x,places.chat.y,2.9,2.7,'#508784')
-    block(25.45,-5.66,14.2,4.5,'#85aa87')
-    block(37.55,-7.48,6.84,1.1,'#85aa87')
+    block(bookshop.x-3.55,bookshop.y+1.34,14.2,4.5,'#85aa87')
+    block(bookshop.x+8.55,bookshop.y-.48,6.84,1.1,'#85aa87')
     const boards = world.sections.projects?.items ?? [places.projects, { x: 54, y: -30 }, { x: 78, y: -30 }]
     for(const { x, y } of boards)
     {
@@ -103,12 +105,14 @@ function paintMap(canvas, map, world, expanded, markers, selected)
     route([[0,-8],[8,-12],[15,-13.5],[29,-13.5],[38,-13.5]])
 
     // Gatehouses, exhibition stands and board silhouettes make the roads recognizable at a glance.
-    for(const y of [-45.1, -61.7]) block(0,y,7.6,2.05,'#8a6f5a')
-    for(let i = 0; i < 10; i++) block(3.15 + i * 2.4, -55, 1.5, 2.3, '#ae937e')
+    for(const dy of [9.9, -6.7]) block(court.x-1.2,court.y+dy,7.6,2.05,'#8a6f5a')
+    for(let i = 0; i < 10; i++) block(court.x + 1.95 + i * 2.4, court.y, 1.5, 2.3, '#ae937e')
     const boardOffsets = [[-5], [-5,0,5], [-8.55,-2.85,2.85,8.55]]
     boards.forEach(({x,y}, i) =>
     {
-        for(const dx of boardOffsets[i] ?? []) block(x + dx,y + 5,4,.95,'#a68c57')
+        const actual = world.sections.projects?.items[i]?.boards?.items
+        if(actual) for(const board of actual) block(board.x,board.y,4,.95,'#a68c57')
+        else for(const dx of boardOffsets[i] ?? []) block(x + dx,y + 5,4,.95,'#a68c57')
     })
 
     const labels = []

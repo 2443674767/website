@@ -212,3 +212,89 @@ func TestAccountGateUsesOnlyLoopbackProxySource(t *testing.T) {
 		gate.release()
 	}
 }
+
+func TestMapAccountSessionCookieScope(t *testing.T) {
+	r := httptest.NewRequest("GET", "https://example.com/api/me", nil)
+	for _, u := range []Session{{AccountID: "account", Token: "token"}, {Token: "guest-token"}, {}} {
+		w := httptest.NewRecorder()
+		writeMapSessionCookie(w, r, u)
+		c := w.Result().Cookies()[0]
+		if c.Name != "hub_map_session" || c.Path != "/api/" || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode {
+			t.Fatalf("invalid map cookie scope: %+v", c)
+		}
+		if u.AccountID == "" && (c.MaxAge >= 0 || c.Value != "") {
+			t.Fatal("guest retained account credential")
+		}
+		if u.AccountID != "" && (c.MaxAge <= 0 || c.Value != u.Token) {
+			t.Fatal("account credential missing")
+		}
+	}
+}
+
+func TestMapSessionResolvesLiveAccountAcrossDevices(t *testing.T) {
+	app := NewServer(isolatedPostgres(t), t.TempDir(), nil, nil)
+	t.Cleanup(app.Close)
+	request := func(method, path, body string, c *http.Cookie, code int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, "https://example.com"+path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		if c != nil {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		if w.Code != code {
+			t.Fatalf("%s %s = %d, wanted %d", method, path, w.Code, code)
+		}
+		return w
+	}
+	cookie := func(w *httptest.ResponseRecorder, name string) *http.Cookie {
+		t.Helper()
+		for _, c := range w.Result().Cookies() {
+			if c.Name == name {
+				return c
+			}
+		}
+		t.Fatalf("missing %s", name)
+		return nil
+	}
+	credentials := `{"username":"MapDriver","password":"account password"}`
+	first := request("POST", "/api/accounts/register", credentials, nil, 200)
+	original := cookie(first, cookieName)
+	missing := request("GET", "/api/me", "", nil, 401)
+	if cookie(missing, "hub_map_session").MaxAge >= 0 {
+		t.Fatal("missing chat login failed to clear browser's map access")
+	}
+	migrated := request("GET", "/api/me", "", original, 200)
+	if cookie(migrated, "hub_map_session").Value != original.Value {
+		t.Fatal("existing chat login was not recognized")
+	}
+	second := request("POST", "/api/accounts/login", credentials, nil, 200)
+	// Map service forwards only the signed-in opaque session under the native
+	// chat cookie name. Both tokens resolve through the persistent session store.
+	introspect := func(token string, status int) string {
+		w := request("GET", "/internal/map/account", "", &http.Cookie{Name: cookieName, Value: token}, status)
+		var a Session
+		if err := json.Unmarshal(w.Body.Bytes(), &a); err != nil {
+			t.Fatal(err)
+		}
+		return a.AccountID
+	}
+	device := cookie(second, "hub_map_session")
+	id := introspect(original.Value, 200)
+	if id == "" || device.Value == original.Value || introspect(device.Value, 200) != id {
+		t.Fatal("map identity changed across accounts' sessions")
+	}
+	logout := request("POST", "/api/logout", "", original, 200)
+	if cookie(logout, "hub_map_session").MaxAge >= 0 {
+		t.Fatal("logout retained map cookie")
+	}
+	introspect(original.Value, 401)
+	if introspect(device.Value, 200) != id {
+		t.Fatal("logout affected second device")
+	}
+	guest := request("POST", "/api/login", `{"nickname":"MapDriver"}`, nil, 200)
+	if introspect(cookie(guest, cookieName).Value, 200) != "" || cookie(guest, "hub_map_session").MaxAge >= 0 {
+		t.Fatal("guest nickname granted account identity")
+	}
+}

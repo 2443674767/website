@@ -104,3 +104,8 @@ dialog h2 { overflow-wrap: anywhere; }
     .controls button { padding: 6px 10px; }
     #editor { padding: 18px 15px; }
 }
+
+#library-account { margin-top: 16px; }
+#library-account .build-row, #library-account form { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#library-account form { margin-top: 8px; }
+#library-account input { width: 11em; }

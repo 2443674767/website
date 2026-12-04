@@ -109,6 +109,9 @@ func newServer(store *Store, objects objectStore, room *voice.Room, webFS fs.FS,
 	s.registerWebmasterInbox()
 	s.registerMessageArchive()
 	s.registerAIConversations()
+	s.mux.HandleFunc("GET /internal/map/account", s.auth(func(w http.ResponseWriter, _ *http.Request, u Session) {
+		writeJSON(w, 200, map[string]string{"account_id": u.AccountID, "username": u.Username})
+	}))
 	s.mux.HandleFunc("GET /api/me", s.auth(s.sessionInfo))
 	s.mux.HandleFunc("POST /api/logout", s.auth(s.logout))
 	s.mux.HandleFunc("GET /api/channels", s.auth(s.channels))
@@ -231,13 +234,21 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 func (s *Server) auth(next func(http.ResponseWriter, *http.Request, Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(cookieName)
-		if err != nil {
-			fail(w, 401, "请先输入昵称登录")
-			return
+		var u Session
+		if err == nil {
+			u, err = s.store.Session(cookie.Value)
 		}
-		u, err := s.store.Session(cookie.Value)
-		if errors.Is(err, sql.ErrNoRows) {
-			fail(w, 401, "登录已过期，请重新登录")
+		if errors.Is(err, http.ErrNoCookie) || errors.Is(err, sql.ErrNoRows) {
+			// Browser session refresh also clears a stale API cookie. Calls made
+			// with a map player bearer never manage browser account cookies.
+			if r.Header.Get("Authorization") == "" && (r.URL.Path == "/api/me" || r.URL.Path == "/api/logout") {
+				writeMapSessionCookie(w, r, Session{})
+			}
+			message := "登录已过期，请重新登录"
+			if errors.Is(err, http.ErrNoCookie) {
+				message = "请先输入昵称登录"
+			}
+			fail(w, 401, message)
 			return
 		}
 		if err != nil {
@@ -266,6 +277,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 func (s *Server) sessionInfo(w http.ResponseWriter, r *http.Request, u Session) {
 	// Establish one browser identity before concurrent list/create requests.
 	fileOwner(w, r, u.Token)
+	writeMapSessionCookie(w, r, u)
 	writeJSON(w, 200, u)
 }
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, u Session) {
@@ -273,6 +285,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request, u Session) {
 		s.internalError(w, err)
 		return
 	}
+	writeMapSessionCookie(w, r, Session{})
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Path: "/", HttpOnly: true, Secure: requestHTTPS(r), SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }

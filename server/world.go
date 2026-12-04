@@ -33,15 +33,15 @@ return 1`)
 var streamID = regexp.MustCompile(`^[0-9]{1,15}-[0-9]{1,9}$`)
 
 type worldHandler struct {
-	assistant *mapAssistant
-	trails    *trailService
-	redis     *redis.Client
-	key       string
-	snapshots *worldSnapshots
-	chat      *worldChatArchive
-	channels  *worldChannels
-	mapID     string
-	owner     []byte
+	assistant  *mapAssistant
+	trails     *trailService
+	redis      *redis.Client
+	key        string
+	snapshots  *worldSnapshots
+	chat       *worldChatArchive
+	channels   *worldChannels
+	mapID      string
+	mapSession string
 }
 
 type worldNickname string
@@ -157,9 +157,9 @@ func (world worldHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	digest := sha256.Sum256(secret)
 	id := hex.EncodeToString(digest[:16])
 
-	owner := buildModelOwner(w, r, false)
+	session := mapSessionToken(r)
 	if mapID != "default" {
-		if failure := world.mapAccess(ctx, mapID, owner); failure != nil {
+		if failure := world.mapAccess(ctx, mapID, session); failure != nil {
 			http.Error(w, failure.Message, failure.Status)
 			return
 		}
@@ -188,7 +188,7 @@ func (world worldHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Only the request-local handler carries a visitor identity.
-	world.mapID, world.owner = mapID, owner
+	world.mapID, world.mapSession = mapID, session
 	if isWebSocket {
 		if query.Has("trail_room") {
 			world.trailSocket(w, r, id, query.Get("trail_room"))
@@ -253,12 +253,16 @@ func (world worldHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, result)
 }
 
-func (world worldHandler) mapAccess(ctx context.Context, mapID string, owner []byte) *worldFrameError {
+func (world worldHandler) mapAccess(ctx context.Context, mapID string, session string) *worldFrameError {
 	if world.channels == nil || world.channels.db == nil {
 		return &worldFrameError{"暂时无法读取地图", http.StatusServiceUnavailable}
 	}
+	account, err := lookupMapAccount(ctx, session)
+	if err != nil {
+		return &worldFrameError{"暂时无法核对账号", 503}
+	}
 	var allowed bool
-	err := world.channels.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM personal_world_maps WHERE id=$1 AND (public OR owner_hash=$2))`, mapID, owner).Scan(&allowed)
+	err = world.channels.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM personal_world_maps WHERE id=$1 AND (public OR COALESCE(secondary_owner,owner_hash)=$2))`, mapID, account.owner()).Scan(&allowed)
 	if err != nil {
 		return &worldFrameError{"暂时无法读取地图", http.StatusServiceUnavailable}
 	}
@@ -296,14 +300,18 @@ func (world worldHandler) exchange(ctx context.Context, reader io.Reader, id str
 			digest[19], digest[20], input.After, restore).StringSlice()
 	}
 	restore := ""
-	if input.Restore && !input.Respawn && len(world.owner) > 0 && world.channels != nil && world.channels.db != nil {
+	if input.Restore && !input.Respawn && world.mapSession != "" && world.channels != nil && world.channels.db != nil {
 		restore = "checkpoint"
 	}
 	exchange, err := run(restore)
 	// Redis only requests a checkpoint for a missing vehicle. Normal movement
 	// uses a single Redis exchange even when lease recovery is enabled.
 	if err == nil && len(exchange) == 1 && exchange[0] == "checkpoint" {
-		visit, readErr := readMapVisit(ctx, world.channels.db, world.owner)
+		account, authErr := lookupMapAccount(ctx, world.mapSession)
+		if authErr != nil {
+			return "", &worldFrameError{"暂时无法核对账号", 503}
+		}
+		visit, readErr := readMapVisit(ctx, world.channels.db, account.owner())
 		if readErr != nil {
 			return "", &worldFrameError{"暂时无法读取停车位置", http.StatusServiceUnavailable}
 		}

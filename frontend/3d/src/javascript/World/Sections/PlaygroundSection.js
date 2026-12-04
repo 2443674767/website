@@ -37,9 +37,40 @@ export default class PlaygroundSection
 
     setStatic()
     {
+        const base = this.resources.items.playgroundStaticBase.scene
+        const collision = this.resources.items.playgroundStaticCollision.scene
+        // The source GLB combines four complete ramps with the rest of the park.
+        // Each deck has its own inclined Cannon box, including its exact original yaw.
+        const ramps = [
+            {label:'北侧斜坡', kind:'ramp-north', shape:'Cube.086', x:.78, y:-4.94},
+            {label:'南侧斜坡', kind:'ramp-south', shape:'Cube.087', x:.8, y:-14.79},
+            {label:'东侧斜坡', kind:'ramp-east', shape:'Cube.088', x:5.12, y:-9.76},
+            {label:'西侧斜坡', kind:'ramp-west', shape:'Cube.089', x:-5.79, y:-9.76}
+        ]
+        const decking = base.children.filter(mesh => /^shade(?:Beige|Brown)_/.test(mesh.name))
+        const distance = (mesh, ramp) => Math.hypot(mesh.position.x - ramp.x, mesh.position.y - ramp.y)
+        const groups = new Map(ramps.map(ramp => [ramp, []]))
+        for(const mesh of decking)
+        {
+            const nearest = ramps.reduce((best, next) => distance(mesh, next) < distance(mesh, best) ? next : best)
+            groups.get(nearest).push(mesh)
+        }
+        for(const [ramp, meshes] of groups)
+        {
+            const collider = collision.children.find(mesh => mesh.userData.name === ramp.shape || mesh.name === ramp.shape.replace('.', ''))
+            if(!collider || !meshes.length) continue
+            const pivot = new THREE.Vector3(ramp.x, ramp.y, 0)
+            const part = new THREE.Group()
+            const solid = new THREE.Group()
+            for(const mesh of meshes) { mesh.position.sub(pivot); part.add(mesh) }
+            collider.position.sub(pivot)
+            solid.add(collider)
+            this.objects.add({sceneryKind:ramp.kind, sceneryLabel:ramp.label, base:part, collision:solid,
+                offset:new THREE.Vector3(this.x + ramp.x, this.y + ramp.y, 0), mass:0})
+        }
         this.objects.add({
-            base: this.resources.items.playgroundStaticBase.scene,
-            collision: this.resources.items.playgroundStaticCollision.scene,
+            base,
+            collision,
             floorShadowTexture: this.resources.items.playgroundStaticFloorShadowTexture,
             offset: new THREE.Vector3(this.x, this.y, 0),
             mass: 0

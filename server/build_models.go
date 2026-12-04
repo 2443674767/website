@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
+
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -42,7 +42,6 @@ CREATE INDEX IF NOT EXISTS world_build_models_owner ON world_build_models(owner_
 CREATE INDEX IF NOT EXISTS world_build_models_public ON world_build_models(created_at DESC) WHERE public;
 `
 
-const modelOwnerCookie = "__Host-hub_model_owner"
 const (
 	maxBuildModelBytes        = 500_000_000
 	inlineBuildModelBytes     = 8 << 20
@@ -59,24 +58,6 @@ type buildModel struct {
 	Height float64 `json:"height"`
 	Public bool    `json:"public"`
 	Owned  bool    `json:"owned"`
-}
-
-func buildModelOwner(w http.ResponseWriter, r *http.Request, issue bool) []byte {
-	cookie, err := r.Cookie(modelOwnerCookie)
-	var key []byte
-	if err == nil && len(cookie.Value) == 64 {
-		key, _ = hex.DecodeString(cookie.Value)
-	}
-	if len(key) != 32 {
-		if !issue {
-			return nil
-		}
-		key = make([]byte, 32)
-		rand.Read(key)
-		http.SetCookie(w, &http.Cookie{Name: modelOwnerCookie, Value: hex.EncodeToString(key), HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, Path: "/", MaxAge: 365 * 24 * 60 * 60})
-	}
-	digest := sha256.Sum256(key)
-	return digest[:]
 }
 
 func catalogError(w http.ResponseWriter, status int, message string) {
@@ -115,13 +96,13 @@ func (c buildModelCatalog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	id := r.PathValue("id")
-	owner := buildModelOwner(w, r, id == "" && r.Method == "GET")
+	account, ok := requestMapAccount(w, r, r.Method == "POST" || r.Method == "PATCH")
+	if !ok {
+		return
+	}
+	owner := account.owner()
 	switch {
 	case r.Method == "POST":
-		if owner == nil {
-			catalogError(w, http.StatusPreconditionRequired, "请允许本站 Cookie 并刷新模型库后再保存")
-			return
-		}
 		c.create(w, r, owner)
 	case r.Method == "PATCH":
 		var change struct {
@@ -157,7 +138,7 @@ func (c buildModelCatalog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			catalogDBError(w, err)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string][]buildModel{"models": items})
+		json.NewEncoder(w).Encode(map[string]any{"models": items, "account": account})
 	case strings.HasSuffix(r.Pattern, "/file"):
 		c.serveFile(w, r, owner, id)
 	default:
@@ -175,10 +156,15 @@ func (c buildModelCatalog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // map. Each request checks current publication and placement atomically.
 func buildModelReadAccess(r *http.Request, owner []byte, id string) (string, []any) {
 	args := []any{owner, id}
+	if r.URL.Query().Get("map_id") == "default" {
+		return `id=$2 AND (public OR owner_hash=$1 OR EXISTS (
+            SELECT 1 FROM world_default_map WHERE items @> jsonb_build_array(jsonb_build_object('modelId',world_build_models.id))
+        ))`, args
+	}
 	if mapID := r.URL.Query().Get("map_id"); mapID != "" {
 		return `id=$2 AND (public OR owner_hash=$1 OR EXISTS (
 			SELECT 1 FROM personal_world_maps m WHERE m.id=$3 AND m.public
-			AND m.owner_hash=world_build_models.owner_hash
+			AND COALESCE(m.secondary_owner,m.owner_hash)=world_build_models.owner_hash
 			AND m.items @> jsonb_build_array(jsonb_build_object('modelId',world_build_models.id))
 		))`, append(args, mapID)
 	}
@@ -316,7 +302,7 @@ func (c buildModelCatalog) create(w http.ResponseWriter, r *http.Request, owner 
 }
 
 var (
-	errCatalogOwnerQuota = errors.New("每个访客可保存 100 个模型，上传文件合计上限为 1 GB")
+	errCatalogOwnerQuota = errors.New("每个账号可保存 100 个模型，上传文件合计上限为 1 GB")
 	errCatalogFull       = errors.New("模型库已满，暂时无法保存新模型")
 )
 

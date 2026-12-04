@@ -38,7 +38,7 @@ export default class BlogSection
         let nextBoardRefresh = 0
         time.on('tick', () =>
         {
-            if(time.elapsed < nextBoardRefresh || Math.hypot(camera.target.x - x, camera.target.y - y) > 22) return
+            if(time.elapsed < nextBoardRefresh || Math.hypot(camera.target.x - this.container.position.x, camera.target.y - this.container.position.y) > 22) return
             nextBoardRefresh = time.elapsed + 30000
             const previous = this.noticeBoard.entries
             blogRequest('friends').then(({ items }) =>
@@ -304,11 +304,12 @@ export default class BlogSection
             this.controls.camera.pan.reset()
             this.controls.camera.zoom.targetValue = .84
         }
-        shortcut.addEventListener('click', () => park(this.x + 1.2, this.y - 5.82))
+        shortcut.addEventListener('click', () => park(this.container.position.x + 1.2, this.container.position.y - 5.82))
+        this.parkShelf = () => park(this.shelf.area.position.x, this.shelf.area.position.y)
         const openShelfLink = () =>
         {
             if(location.hash !== '#requirements') return
-            park(this.shelf.area.position.x, this.shelf.area.position.y)
+            this.parkShelf()
             this.panel.open('requirements')
         }
         window.addEventListener('hashchange', openShelfLink)

@@ -118,6 +118,15 @@ PY_SOCKET
         curl -fsS --max-time 8 --resolve "zhangyuan.click:$port:127.0.0.1" -o "$response" "https://zhangyuan.click:$port/api/world/build-models"
         python3 -c 'import json,sys; assert isinstance(json.load(open(sys.argv[1]))["models"], list)' "$response"
     fi
+    if [[ -f "releases/$v/account-maps-enabled" ]]; then
+        local base="https://zhangyuan.click:$port/api/world/maps"
+        local route=(--max-time 8 --resolve "zhangyuan.click:$port:127.0.0.1")
+        curl -fsS "${route[@]}" "$base" -o "$response"
+        python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["account"] is None and d["ownedMaps"] == []' "$response"
+        curl -fsS "${route[@]}" "$base/default" -o "$response"
+        python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["id"]=="default" and d["nativeTransforms"] and isinstance(d["generation"],int)' "$response"
+        [[ $(curl -sS "${route[@]}" -o /dev/null -w '%{http_code}' -X POST "$base/mine") == 401 ]]
+    fi
     if [[ -f "releases/$v/blog-enabled" ]]; then
         curl -fsS --retry 6 --retry-all-errors --max-time 5 --resolve "zhangyuan.click:$port:127.0.0.1" -o "$response" "https://zhangyuan.click:$port/api/blog/posts"
         python3 -c 'import json,sys; assert isinstance(json.load(open(sys.argv[1]))["items"], list)' "$response"
@@ -184,7 +193,7 @@ elif [[ -f "releases/$v/blog-enabled" ]]; then
 fi
 # The previous API can still be writing the live room with its prior index format.
 dc run --no-deps --name "$canary_api" -d -e WORLD_ROOM=personal_hub:world:preview -e MAP_ASSISTANT_URL="http://$canary_chat:18084/api/map/assistant-answer" \
-    -e ARCADE_ADVICE_URL="http://$canary_chat:18084/internal/ai/arcade-advice" api >/dev/null
+    -e MAP_ACCOUNT_URL="http://$canary_chat:18084/internal/map/account" -e ARCADE_ADVICE_URL="http://$canary_chat:18084/internal/ai/arcade-advice" api >/dev/null
 canary_chat_host=chat-edge
 if [[ -f "releases/$v/services-enabled" ]]; then
     dc run --no-deps --name "$canary_content" -d -e AI_CONTROL_URL="http://$canary_chat:18084" -e MAP_CONTROL_URL="http://$canary_api:8080" content >/dev/null

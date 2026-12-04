@@ -128,7 +128,7 @@ func TestBuildModelLargeFileRoundTrip(t *testing.T) {
 	if err := m.Close(); err != nil {
 		t.Fatal(err)
 	}
-	owner := &http.Cookie{Name: modelOwnerCookie, Value: strings.Repeat("23", 32)}
+	owner, _, _ := testMapAccounts(t)
 	upload := func(file io.Reader, fileSize int64) *http.Response {
 		t.Helper()
 		body := io.MultiReader(bytes.NewReader(envelope.Bytes()[:split]), file, bytes.NewReader(envelope.Bytes()[split:]))

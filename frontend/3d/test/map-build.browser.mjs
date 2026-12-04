@@ -20,9 +20,12 @@ async function openBuilder(page, enterBuilder = true) {
             return route.fulfill({path:fileURLToPath(new URL('../static/' + files[name], import.meta.url))})
         })
     }
+    await page.route('**/chat/api/me', route => route.fulfill({json:{account_id:'fixture'}}))
+    await page.route('**/api/blog/admin/session', route => route.fulfill({status:401}))
+    await page.route('**/api/world/maps/default', route => route.fulfill({json:{id:'default',name:'默认地图',items:[],nativeTransforms:[],revision:0,generation:0}}))
     const mine = {id:'a'.repeat(32), name:'练车地图', owned:true, public:false, revision:0}
     let items = [], visit = null
-    await page.route('**/api/world/maps', route => route.fulfill({json:{mine, maps:[], visit}}))
+    await page.route('**/api/world/maps', route => route.fulfill({json:{mine, account:{id:'fixture',username:'测试车手'}, ownedMaps:[mine], maps:[], visit}}))
     await page.route('**/api/world/maps/mine', route => route.fulfill({json:mine}))
     await page.route('**/api/world/maps/' + mine.id, route => route.fulfill({json:{...mine, items}}))
     await page.route('**/api/world/maps/' + mine.id + '/layout', route => {
@@ -206,4 +209,125 @@ test('a visitor can switch away while a public map is still loading a model', {s
         await page.waitForFunction(() => window.application?.world?.buildMode?.mapId === 'default')
         assert.equal(await page.evaluate(() => window.application.world.buildMode.layout.items.size),0)
     } finally { release?.(); await browser.close() }
+})
+
+test('the webmaster can move a native building and ramps with their collision; visitors restore the saved scene', {skip:!url, timeout:120000}, async () => {
+    const require = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
+    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+    try {
+        const page = await browser.newPage({viewport:{width:1200,height:800}})
+        await openBuilder(page, false)
+        let admin = true
+        const seed = JSON.parse(await readFile(new URL('../../../server/native_map_seed.json',import.meta.url)))
+        const map = {id:'default',name:'默认地图',items:[],nativeTransforms:seed,changedNativeIds:[],revision:0,generation:0}
+        await page.route('**/api/blog/admin/session', route => route.fulfill(admin ? {json:{}} : {status:401}))
+        await page.route('**/api/world/maps/default', route => route.fulfill({json:map}))
+        await page.route('**/api/blog/admin/ai/default-map/layout', route => {
+            const data = route.request().postDataJSON()
+            assert.equal(data.revision, map.revision)
+            const poses = new Map(data.nativeTransforms.map(t => [t.id,t]))
+            map.nativeTransforms = seed.map(t => poses.get(t.id) || t)
+            map.changedNativeIds = map.nativeTransforms.filter((t,i) => JSON.stringify(t.position) !== JSON.stringify(seed[i].position)).map(t => t.id)
+            map.revision++
+            return route.fulfill({json:map})
+        })
+        await page.goto(url + '?map=default#build')
+        const panel = page.locator('#map-build-panel')
+        const select = panel.locator('#build-instance')
+        await select.selectOption('requirements-building-1')
+        const x = panel.getByLabel('位置 X',{exact:true})
+        const state = id => page.evaluate(id => {
+            const e = window.application.world.nativeScenery.entries.get(id)
+            return [e.visuals[0].position.x, e.bodies[0].position.x, e.areas[0]?.position.x]
+        }, id)
+        const original = await state('requirements-building-1')
+        await x.fill(String(original[0] + 4))
+        await x.press('Tab')
+        const updated = await state('requirements-building-1')
+        for (const [i,n] of original.entries()) assert.ok(Math.abs(updated[i]-n-4)<1e-6)
+        await select.selectOption('playground-ramp-east-1')
+        const ramp = await state('playground-ramp-east-1')
+        await x.fill(String(ramp[0] + 3))
+        await x.press('Tab')
+        assert.ok(Math.abs((await state('playground-ramp-east-1'))[1]-ramp[1]-3)<1e-6)
+        await page.evaluate(() => window.application.world.buildMode.cloud.flush())
+        assert.deepEqual(new Set(map.changedNativeIds), new Set(['requirements-building-1','playground-ramp-east-1']))
+        await panel.getByRole('button',{name:'恢复原位'}).click()
+        await page.waitForFunction(() => window.application.world.buildMode.status.textContent === '已恢复原位。')
+        assert.ok(Math.abs((await state('playground-ramp-east-1'))[0] - ramp[0]) < 1e-6)
+        assert.deepEqual(map.changedNativeIds, ['requirements-building-1'])
+        assert.equal(await select.locator('option[value="crossroads-sign-1"]').count(), 1)
+        admin = false
+        await page.goto(url + '?map=default')
+        await page.waitForFunction(() => window.application?.world?.buildMode?.mapId === 'default')
+        assert.deepEqual(await state('requirements-building-1'), updated)
+        assert.equal(await page.evaluate(() => window.application.world.buildMode.nativeEditable),false)
+    } finally { await browser.close() }
+})
+
+test('administrator copies a public layout from the directory, while a visitor can only drive it', {skip:!url}, async () => {
+    const require = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
+    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+    try {
+        const source = {id:'b'.repeat(32),name:'公开坡道试驾场',owned:false,public:true}
+        const ramp = {id:'one',modelId:model.id,name:'试驾坡',fixed:true,position:[3,4,0],rotation:[0,0,0],scale:[1,1,1]}
+        let selected = {id:'default',name:'默认地图',public:true,generation:0,revision:2,items:[],nativeTransforms:[]}
+        let published = true
+        async function open(admin) {
+            const page = await browser.newPage()
+            await openBuilder(page,false)
+            await page.route('**/api/blog/admin/session',r=>r.fulfill(admin ? {json:{username:'admin'}} : {status:401}))
+            await page.route('**/api/world/maps',r=>r.fulfill({json:{mine:null,ownedMaps:[],maps:published?[source]:[],visit:null,account:null}}))
+            await page.route('**/api/world/maps/default',r=>r.fulfill({json:selected}))
+            await page.route('**/api/world/build-models/fixture-ramp?*',r=>r.fulfill({json:model}))
+            await page.route('**/api/blog/admin/ai/default-map/copy',r=>{
+                assert.ok(admin)
+                assert.deepEqual(r.request().postDataJSON(),{mapId:source.id,revision:2})
+                selected = {...selected,revision:3,generation:1,items:[structuredClone(ramp)]}
+                return r.fulfill({json:selected})
+            })
+            await page.goto(url+'?map=default#maps')
+            await page.locator('.map-directory[open]').waitFor()
+            return page
+        }
+        const admin = await open(true)
+        await admin.locator('#map-destination').selectOption(source.id)
+        await admin.getByRole('button',{name:'设为全站默认地图'}).click()
+        await admin.getByRole('button',{name:'确认替换'}).click()
+        await admin.waitForFunction(()=>window.application?.world?.buildMode?.layout.objects.has('one'))
+        published = false
+        const visitor = await open(false)
+        assert.equal(await visitor.getByRole('button',{name:'设为全站默认地图'}).isVisible(),false)
+        assert.equal(await visitor.locator('#map-destination option').count(),1)
+        assert.equal(await visitor.evaluate(()=>window.application.world.buildMode.layout.items.get('one').name),'试驾坡')
+        await visitor.getByRole('button',{name:'关闭',exact:true}).click()
+        await visitor.getByRole('button',{name:'建造模式',exact:true}).click()
+        await visitor.getByRole('button',{name:'登录 / 注册'}).waitFor()
+        assert.equal(await visitor.locator('#map-build-panel').isVisible(),false)
+    } finally { await browser.close() }
+})
+
+test('claiming just an old checkpoint restores its map without saving the starting position first', {skip:!url}, async () => {
+    const require = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
+    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+    try {
+        const page = await browser.newPage()
+        await openBuilder(page,false)
+        const source = {id:'c'.repeat(32),name:'旧停车所在的公开图',public:true,owned:false}
+        const checkpoint = {mapId:source.id,position:[12,-7,1.8],quaternion:[0,0,0,1]}
+        let claimed = false, prematureWrites = 0
+        await page.route('**/api/world/maps',r=>r.fulfill({json:{account:{id:'test',username:'测试车手'},mine:null,ownedMaps:[],maps:[source],
+            visit:claimed ? checkpoint : null, legacy:claimed ? null : {visit:true,map:false,models:0}}}))
+        await page.route('**/api/world/map-visit',r=>{
+            if (!claimed) prematureWrites++
+            return r.fulfill({json:{lease:'fixture'}})
+        })
+        await page.route('**/api/world/maps/'+source.id,r=>r.fulfill({json:{...source,items:[],nativeTransforms:[],revision:0}}))
+        await page.route('**/api/world/maps/claim',r=>{claimed=true;return r.fulfill({json:{mapId:''}})})
+        await page.goto(url+'?map=default#maps')
+        await page.getByRole('button',{name:'将此浏览器的旧建造归入当前账号'}).click()
+        await page.waitForFunction(id=>window.application?.world?.buildMode?.mapId===id,source.id)
+        assert.equal(prematureWrites,0)
+        assert.deepEqual(await page.evaluate(()=>window.application.world.mapVisits.restoredPose),[...checkpoint.position,...checkpoint.quaternion])
+    } finally { await browser.close() }
 })

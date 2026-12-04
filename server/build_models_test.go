@@ -3,9 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
+
 	"encoding/binary"
-	"encoding/hex"
+
 	"encoding/json"
 	"image"
 	"image/png"
@@ -98,6 +98,7 @@ func catalogGLB(t *testing.T, indexed bool, edit func(map[string]any), tail ...[
 }
 
 func TestBuildModelRejectsInvalidInput(t *testing.T) {
+	owner, _, _ := testMapAccounts(t)
 	api := routes(nil, "test", modelResolver{}, nil)
 	cases := []*http.Request{catalogForm(t, "box", "NaN", nil), catalogForm(t, "ramp", "0", nil), catalogForm(t, "cylinder", "51", nil), catalogForm(t, "x", "1", nil), catalogForm(t, "glb", "", []byte("not a GLB"))}
 	for _, edit := range []func(map[string]any){
@@ -118,7 +119,7 @@ func TestBuildModelRejectsInvalidInput(t *testing.T) {
 		cases = append(cases, catalogForm(t, "glb", "", catalogGLB(t, false, edit)))
 	}
 	for i, r := range cases {
-		r.AddCookie(&http.Cookie{Name: modelOwnerCookie, Value: strings.Repeat("12", 32)})
+		r.AddCookie(owner)
 		w := httptest.NewRecorder()
 		api.ServeHTTP(w, r)
 		if w.Code != 400 {
@@ -127,7 +128,7 @@ func TestBuildModelRejectsInvalidInput(t *testing.T) {
 	}
 	r := catalogForm(t, "glb", "", nil)
 	r.ContentLength = 500_000_000 + (64 << 10) + 1
-	r.AddCookie(&http.Cookie{Name: modelOwnerCookie, Value: strings.Repeat("12", 32)})
+	r.AddCookie(owner)
 	w := httptest.NewRecorder()
 	api.ServeHTTP(w, r)
 	if w.Code != 413 {
@@ -160,13 +161,11 @@ func TestBuildModelCatalogPrivacyAndPersistence(t *testing.T) {
 		return httptest.NewRequest(method, "https://example.com"+catalogPath+path, strings.NewReader(body))
 	}
 	first := call(req("GET", "", ""), nil, 200)
-	cookies := first.Result().Cookies()
-	if len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly || cookies[0].MaxAge <= 0 || cookies[0].SameSite != http.SameSiteStrictMode {
-		t.Fatal("missing persistent secure owner cookie")
+	if len(first.Result().Cookies()) != 0 {
+		t.Fatal("unexpected guest owner cookie")
 	}
-	owner := cookies[0]
-	call(catalogForm(t, "box", "1", nil), nil, 428)
-	foreign := call(req("GET", "", ""), nil, 200).Result().Cookies()[0]
+	owner, _, foreign := testMapAccounts(t)
+	call(catalogForm(t, "box", "1", nil), nil, 401)
 	for i, kind := range []string{"ramp", "box", "cylinder", "glb", "glb"} {
 		var file []byte
 		if kind == "glb" {
@@ -203,7 +202,7 @@ func TestBuildModelCatalogPrivacyAndPersistence(t *testing.T) {
 		if !strings.Contains(call(req("GET", "", ""), owner, 200).Body.String(), id) {
 			t.Fatal("owner item missing")
 		}
-		call(req("PATCH", path, `{"public":true}`), nil, 404)
+		call(req("PATCH", path, `{"public":true}`), nil, 401)
 		call(req("PATCH", path, `{}`), owner, 400)
 		cross := req("PATCH", path, `{"public":true}`)
 		cross.Header.Set("Origin", "https://elsewhere.example")
@@ -216,7 +215,7 @@ func TestBuildModelCatalogPrivacyAndPersistence(t *testing.T) {
 		if !strings.Contains(call(req("GET", "", ""), nil, 200).Body.String(), id) {
 			t.Fatal("public item missing")
 		}
-		call(req("PATCH", path, `{"public":false}`), nil, 404)
+		call(req("PATCH", path, `{"public":false}`), nil, 401)
 		if kind == "glb" {
 			download := call(req("GET", path+"/file", ""), nil, 200)
 			if download.Header().Get("Content-Type") != "model/gltf-binary" || !bytes.Equal(download.Body.Bytes(), file) {
@@ -230,9 +229,14 @@ func TestBuildModelCatalogPrivacyAndPersistence(t *testing.T) {
 		call(req("GET", path+"/file", ""), nil, 404)
 	}
 
-	secret, _ := hex.DecodeString(owner.Value)
-	digest := sha256.Sum256(secret)
-	_, err := db.Exec(`INSERT INTO world_build_models (id,owner_hash,name,kind,width,length,height)
+	r := req("GET", "", "")
+	r.AddCookie(owner)
+	account, err := resolveMapAccount(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := account.owner()
+	_, err = db.Exec(`INSERT INTO world_build_models (id,owner_hash,name,kind,width,length,height)
         SELECT $2||g,$1,'quota','box',1,1,1 FROM generate_series(1,94) g`, digest[:], owner.Value)
 	if err != nil {
 		t.Fatal(err)

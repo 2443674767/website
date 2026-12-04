@@ -22,3 +22,35 @@ test('parking restores the matching map, suppresses idle writes, and sequences t
     await visits.enter('other',{mapId:'m',position:[9,5,1],quaternion:[0,0,0,1]})
     assert.equal(visits.restoredPose,null)
 })
+
+test('a read-only visit leaves parking unclaimed on ticks and page resume', async () => {
+    const events = new EventTarget()
+    let writes = 0
+    const visits = new MapVisits({time:{on(){}}}, () => { writes++ }, events, events)
+    await visits.enter('default', null, false)
+    visits.resume()
+    await visits.flush()
+    events.dispatchEvent(new Event('pagehide'))
+    assert.equal(writes,0)
+})
+
+test('a driver can claim an old parking position until issuing the first driving input', async () => {
+    const events = new EventTarget()
+    const writes = []
+    let tick
+    const world = {time:{on(_, callback){tick = callback}}, controls:{actions:{}},
+        physics:{car:{chassis:{body:{position:{x:0,y:0,z:1},quaternion:{x:0,y:0,z:0,w:1}}}}}}
+    const visits = new MapVisits(world, async (_, request) => {
+        writes.push(JSON.parse(request.body))
+        return {ok:true,json:async () => ({lease:'new'})}
+    }, events, events)
+    await visits.enter('default', null, true, true)
+    tick()
+    visits.resume()
+    await visits.flush()
+    assert.equal(writes.length,0)
+    world.controls.actions.up = true
+    tick()
+    assert.equal(writes.length,1)
+    assert.equal(writes[0].mapId,'default')
+})

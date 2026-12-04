@@ -278,6 +278,7 @@ def stage(tmp, version):
     (tmp / "map-voice-enabled").touch()
     (tmp / "map-assistant-enabled").touch()
     (tmp / "world-ws-enabled").touch()
+    (tmp / "account-maps-enabled").touch()
     (tmp / "webmaster-inbox-enabled").touch()
     files = ["api", "content", "chat", "chat-web", "manifest.json", "blog-enabled",
              "blog-admin-enabled", "services-enabled", "world-enabled", "map-voice-enabled", "map-assistant-enabled", "world-ws-enabled",

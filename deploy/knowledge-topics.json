@@ -6,7 +6,7 @@
     "tests": {
       "deploy/test_knowledge_release.py": "test_public_work_boards_and_contact_destinations"
     },
-    "reviewed": "d50528cbbee21c560c5c62db08f1f766d887dc93c82d947672161c45c3914da7"
+    "reviewed": "6aaa4a052e9f3cfb81643fa1c6262695e93d2ade4bc258872f1c6e2c4298ba14"
   },
   "2026 技术回顾": {
     "source": [
@@ -16,7 +16,7 @@
     "tests": {
       "frontend/3d/test/exhibit-patrol.test.js": "the patrol stays inside the 2026 exhibit, inspects all three boards, and can resume"
     },
-    "reviewed": "ff4aeb9a5a768ab121fcca836bac3d184125ae98a32ba30fd77288f4b76d64e0"
+    "reviewed": "b911b7f683028982ecc275cfd0fd34205feb71f11e0bbddf97fd231b8c4a6092"
   },
   "云脊越野赛": {
     "source": [
@@ -36,7 +36,7 @@
     "tests": {
       "frontend/3d/test/map-overview.test.js": "the full overview includes both easter eggs and cars outside the authored scenery"
     },
-    "reviewed": "e8976fb9dfa084b1ad629e9cb21f70320f4972c7ae2faffd8791529ce177d285"
+    "reviewed": "c5189c531fa09cd37c031189cc0827a18557fed84cd802f2c2abdd78e42bdb02"
   },
   "博客书屋": {
     "source": [
@@ -66,7 +66,7 @@
       "server/map_visit_test.go": "TestMapVisitOwnerLeaseAndPrivateFallback",
       "server/world_personal_test.go": "TestPersonalWorldPresenceAndRevocation"
     },
-    "reviewed": "d1bbc7c46f369087975e14202fe68baa759919f007733e3fdc68d8a9375bc1ee"
+    "reviewed": "267a2cd00f71a9459158f53cf9a20e7406e5dd79c7d690de3a56428eccbbc159"
   },
   "地图聊天与小助理": {
     "source": [
@@ -114,7 +114,7 @@
       "frontend/3d/test/chat-terminal.test.js": "the chat terminal at the central plaza has an entrance and refreshes the online count",
       "tcp_comm/tests/voice-microphone.spec.js": "switching a silent desktop input restores outgoing audio during the same call"
     },
-    "reviewed": "27039ea244e89e0833a86bddd9238e28ce988106367c05854fdf79f67f6f8c78"
+    "reviewed": "3744844a0deba7658e696b9599cdf2033c7da52c9eca941f0a61e6a9ca33e62d"
   },
   "长城与联系入口": {
     "source": [
@@ -151,7 +151,7 @@
       "tcp_comm/internal/chat/requirements_test.go": "TestRequirementShelfAndApproval",
       "deploy/test_release_note.py": "test_public_note_is_keyed_by_release_and_plain_text_is_quoted"
     },
-    "reviewed": "b8478006f1d9d430f5cba5b58837a8a9f4aa248dfd1ad0f310ea5e53ca8b3c34"
+    "reviewed": "4c414ed79f516f7560b70206e61a80acf34dc8027f49446b242031ec421c4c79"
   },
   "青湾环线": {
     "source": [
@@ -171,7 +171,7 @@
       "frontend/3d/test/profile-board.test.js": "the profile image, angled frame and three Cannon boxes resize together without modifying the shared models",
       "deploy/test_knowledge_release.py": "test_public_work_boards_and_contact_destinations"
     },
-    "reviewed": "0230f492f47e11faffd412836c5e16f06fa39273377265c9c9ba25bc33b0c4b5"
+    "reviewed": "8c55bfd9deb59d9c544d0bca5cf84d286e031cf07c26988ecf60b48ea2e1ca53"
   },
   "驾驶和探索": {
     "source": [
@@ -187,7 +187,7 @@
       "frontend/3d/test/section-stream.test.js": "prefetch begins near the section and its barrier stays in place until mounting is complete",
       "frontend/3d/test/garage.test.js": "车型配色可独立收藏，重新进入后恢复当前车辆"
     },
-    "reviewed": "1525f8e4234ec6bb2925d9aa228886c5a1536beacaf0008441b021d076b8e35e"
+    "reviewed": "d128fbdeea5132025e59a8af4192a828285476f859270079d765561bc008d5b8"
   },
   "小游戏厅": {
     "source": [
@@ -403,7 +403,14 @@
       "frontend/3d/src/model-library/library.js",
       "server/personal_maps.go",
       "frontend/3d/src/build/map-cloud.js",
-      "frontend/3d/src/build/MapDirectory.js"
+      "frontend/3d/src/build/MapDirectory.js",
+      "server/map_accounts.go",
+      "server/default_map.go",
+      "server/native_map_seed.json",
+      "frontend/3d/src/build/native-scenery.js",
+      "frontend/3d/src/javascript/World/registerScenery.js",
+      "frontend/3d/src/build/account.js",
+      "server/native_map_layout.go"
     ],
     "tests": {
       "server/build_models_test.go": "TestBuildModelCatalogPrivacyAndPersistence",
@@ -411,8 +418,11 @@
       "server/build_model_glb_large_test.go": "TestBuildGLBSeparateSceneDrawCounts",
       "server/build_model_storage_test.go": "TestBuildModelLargeFileRoundTrip",
       "frontend/3d/test/map-build.browser.mjs": "build camera orbits and pans, previews and drags a model before saving",
-      "server/personal_maps_test.go": "TestPersonalMapPublishingAndLayouts"
+      "server/personal_maps_test.go": "TestPersonalMapPublishingAndLayouts",
+      "server/map_accounts_test.go": "TestClaimPreservesAccountAndLegacyAssets",
+      "server/default_map_test.go": "TestDefaultMapCopiesPublicSnapshotAndKeepsModelAccess",
+      "frontend/3d/test/native-scenery.test.js": "a streamed compound model applies the saved position"
     },
-    "reviewed": "ad758844cbc6ae1b2421f13578ce4e7856ad75ecfde99ed7908014133bc39f21"
+    "reviewed": "13e15441027ebe22ed33b93801d00d8d3f3a4a7eaec13e24d42df67f8d5072ca"
   }
 }

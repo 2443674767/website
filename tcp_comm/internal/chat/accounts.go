@@ -195,3 +195,14 @@ func (s *Server) establishSession(w http.ResponseWriter, r *http.Request, accoun
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: next.Token, Path: "/", HttpOnly: true, Secure: requestHTTPS(r), SameSite: http.SameSiteStrictMode, MaxAge: 30 * 24 * 60 * 60})
 	s.sessionInfo(w, r, next)
 }
+
+// The edge scopes the regular chat session to /chat/. An account-only copy
+// reaches the site's APIs and is checked against the same live session row.
+func writeMapSessionCookie(w http.ResponseWriter, r *http.Request, u Session) {
+	c := &http.Cookie{Name: "hub_map_session", Path: "/api/", HttpOnly: true, Secure: requestHTTPS(r), SameSite: http.SameSiteStrictMode, MaxAge: -1}
+	if u.AccountID != "" {
+		c.Value = u.Token
+		c.MaxAge = 30 * 24 * 60 * 60
+	}
+	http.SetCookie(w, c)
+}

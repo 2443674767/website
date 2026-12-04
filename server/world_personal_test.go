@@ -55,10 +55,14 @@ func TestPersonalWorldPresenceAndRevocation(t *testing.T) {
 	rand.Read(key[:])
 	mapID := hex.EncodeToString(key[:16])
 	otherMapID := hex.EncodeToString(key[16:])
-	owner := &http.Cookie{Name: modelOwnerCookie, Value: hex.EncodeToString(key[:])}
+	owner, _, _ := testMapAccounts(t)
 	r := httptest.NewRequest("GET", "/", nil)
 	r.AddCookie(owner)
-	ownerHash := buildModelOwner(httptest.NewRecorder(), r, false)
+	account, err := resolveMapAccount(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerHash := account.owner()
 	if _, err := db.Exec("INSERT INTO personal_world_maps(id,owner_hash,public) VALUES($1,$2,false),($3,$4,true)", mapID, ownerHash, otherMapID, key[:]); err != nil {
 		t.Fatal(err)
 	}

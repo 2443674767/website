@@ -315,7 +315,7 @@ export default class RequirementShelf
         this.view = { center: new THREE.Vector3(), normal: new THREE.Vector3(.015, -1, .09).normalize().applyQuaternion(this.container.quaternion), distance: 0 }
         time.on('tick', () =>
         {
-            if(Math.hypot(camera.target.x - x, camera.target.y - y) < 26) this.preview(time.elapsed)
+            if(Math.hypot(camera.target.x - this.container.position.x, camera.target.y - this.container.position.y) < 26) this.preview(time.elapsed)
         })
         this.latest = []
         this.latestVersions = []

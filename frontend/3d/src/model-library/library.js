@@ -1,9 +1,12 @@
 import './library.css'
+import { accountControls, watchAccountChanges } from '../build/account.js'
 import { filterModels, modelSize, readDraft, shapeNames, toModelForm } from './draft.js'
 import { makePreview } from './preview.js'
 
 import { catalogURL as endpoint, fetchBuildCatalog } from '../build/catalog.js'
 const $ = id => document.getElementById(id)
+const setAccount = accountControls($('library-account'))
+watchAccountChanges()
 const editor = $('editor')
 const draftView = makePreview($('draft-view'))
 const savedView = makePreview($('saved-view'))
@@ -173,6 +176,10 @@ function loadModels() {
     status($('list-status'), '正在读取模型…')
     loading = request(endpoint).then(data => {
         if (!Array.isArray(data.models)) throw new Error('未能读取模型列表。')
+        setAccount(data.account)
+        $('save').disabled = !data.account
+        if (!data.account && !listReady) selectFilter('public')
+        if (!data.account) status($('edit-status'), '登录账号后即可保存模型。')
         models = data.models
         listReady = true
         renderModels()

@@ -142,7 +142,7 @@ export default class RoadSigns
         {
             const seconds = this.motion.matches ? 0 : time.elapsed * .001
             this.beam.opacity = .80 + .19 * Math.cos(seconds * 2)
-            const focus = camera.mode === 'free' ? camera.orbitControls.target : camera.target
+            const focus = camera.buildOrbit?.target ?? (camera.mode === 'free' ? camera.orbitControls.target : camera.target)
             for(const sign of this.signs)
             {
                 const { x, y } = sign.root.position
@@ -193,6 +193,7 @@ export default class RoadSigns
             this.addBeacon(sign)
         }
         this.signs.push(sign)
+        return root
     }
 
     addBeacon(sign)
@@ -211,7 +212,7 @@ export default class RoadSigns
         sign.pulse = pulse
         const column = disc(.97, .70, 3.06, this.beam)
         column.position.z = 2.04
-        const glow = this.aura
+        const glow = this.aura.clone()
         glow.scale.set(2.4, 3.2, 1)
         glow.position.z = 1.96
         root.add(base, collar, lens, halo, pulse, column, glow)

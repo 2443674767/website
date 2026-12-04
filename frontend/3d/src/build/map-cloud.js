@@ -1,5 +1,28 @@
+import { restoreAccount } from './account.js'
 const mapsURL = '/api/world/maps'
 export const legacyPrefix = 'personal-hub-build-instance-v1:'
+
+let draftStorage
+export function getDraftStorage() {
+    if (draftStorage) return draftStorage
+    try {
+        const storage = window.localStorage
+        const key = 'personal-hub-storage-check:' + crypto.randomUUID()
+        storage.setItem(key, '')
+        storage.removeItem(key)
+        draftStorage = storage
+    } catch {
+        const values = new Map()
+        draftStorage = {
+            get length() { return values.size },
+            key: index => [...values.keys()][index],
+            getItem: key => values.get(key) ?? null,
+            setItem: (key, value) => values.set(key, value),
+            removeItem: key => values.delete(key)
+        }
+    }
+    return draftStorage
+}
 
 export async function requestMap(path = '', method = 'GET', data) {
     const response = await fetch(mapsURL + path, {
@@ -16,17 +39,19 @@ export async function requestMap(path = '', method = 'GET', data) {
 }
 
 export function readDirectory() {
-    // The catalog and directory establish the same anonymous owner cookie.
-    const read = () => requestMap()
-    return navigator.locks ? navigator.locks.request('build-model-catalog', read) : read()
+    return restoreAccount().then(() => requestMap())
 }
 
-export function selectMap(url, directory, hasLegacy) {
+export function selectMap(url, directory) {
     const explicit = url.searchParams.get('map')
     if (url.hash === '#requirements') return 'default'
-    if (url.hash === '#build') return directory.mine?.id || 'mine'
-    if (explicit) return explicit
-    return directory.visit?.mapId || (hasLegacy ? directory.mine?.id || 'mine' : 'default')
+    if (url.hash === '#build') {
+        if (explicit === 'default' && directory.admin) return 'default'
+        const owned = directory.ownedMaps || (directory.mine ? [directory.mine] : [])
+        if (owned.some(map => map.id === explicit)) return explicit
+        return directory.mine?.id || (directory.account ? 'mine' : 'default')
+    }
+    return explicit || directory.visit?.mapId || 'default'
 }
 
 function records(storage, prefix) {
@@ -86,17 +111,33 @@ export function mergeLayout(items, edits, legacy) {
 }
 
 export class CloudLayout {
-    constructor(id, storage, notify, request = requestMap) {
-        Object.assign(this, {id, storage, notify, request})
+    constructor(id, storage, notify, request = requestMap, generation = null) {
+        Object.assign(this, {id, storage, notify, request, generation})
         this.prefix = 'personal-hub-map-edit-v1:' + id + ':'
+        if (generation !== null) this.prefix += generation + ':'
         this.order = 0
     }
     overlay(items) {
-        return mergeLayout(items, records(this.storage, this.prefix), legacyItems(this.storage)).items
+        return mergeLayout(items, this.edits(false), []).items
     }
-    record(before, after) {
+    edits(native) {
+        return records(this.storage, this.prefix).filter(entry => Boolean(entry.value.native) === native)
+    }
+    overlayNative(items) {
+        return mergeLayout(items, this.edits(true), []).items
+    }
+    recordNative(before, after) {
+        this.record(before, after, true)
+    }
+    importLegacy() {
+        for (const {key, value} of legacyItems(this.storage)) {
+            this.storage.setItem(this.prefix + '0:legacy:' + value.id, JSON.stringify({before:null, after:value}))
+            this.storage.removeItem(key)
+        }
+    }
+    record(before, after, native = false) {
         const key = this.prefix + Date.now() + ':' + String(this.order++).padStart(8, '0') + ':' + crypto.randomUUID()
-        this.storage.setItem(key, JSON.stringify({before, after}))
+        this.storage.setItem(key, JSON.stringify({before, after, native}))
         this.notify('布局待同步。')
         clearTimeout(this.timer)
         this.timer = setTimeout(() => this.flush(), 180)
@@ -105,14 +146,7 @@ export class CloudLayout {
         for (const key of keys) {
             const raw = this.storage.getItem(key)
             if (!raw) continue
-            if (key.startsWith(legacyPrefix)) {
-                const item = JSON.parse(raw)
-                if (useLocal) {
-                    // Replay the original imported placement before edits made since opening it.
-                    this.storage.setItem(this.prefix + '0:legacy:' + item.id, JSON.stringify({before:null, after:item, override:true}))
-                }
-                this.storage.removeItem(key)
-            } else if (key.startsWith(this.prefix)) {
+            if (key.startsWith(this.prefix)) {
                 if (useLocal) this.storage.setItem(key, JSON.stringify({...JSON.parse(raw), override:true}))
                 else this.storage.removeItem(key)
             }
@@ -131,30 +165,36 @@ export class CloudLayout {
     }
     async save() {
         for (let attempt = 0; attempt < 4; attempt++) {
-            const edits = records(this.storage, this.prefix)
-            const legacy = legacyItems(this.storage)
-            if (!edits.length && !legacy.length) return true
+            const edits = this.edits(false)
+            const nativeEdits = this.edits(true)
+            if (!edits.length && !nativeEdits.length) return true
             const map = await this.request('/' + this.id)
             if (!map.owned) throw new Error('地图归属已变更')
-            const merged = mergeLayout(map.items, edits, legacy)
-            if (merged.conflicts.length) {
-                this.notify('同一实例也在其他页面被修改。请选择要保留的版本。', merged.conflicts)
+            if (this.generation !== null && map.generation !== this.generation) {
+                this.notify('站长已替换默认地图，请刷新后编辑新布局。')
                 return false
             }
-            if (!equal(map.items, merged.items)) {
+            const merged = mergeLayout(map.items, edits, [])
+            const native = mergeLayout(map.nativeTransforms || [], nativeEdits, [])
+            const conflicts = [...merged.conflicts, ...native.conflicts]
+            if (conflicts.length) {
+                this.notify('同一实例也在其他页面被修改。请选择要保留的版本。', conflicts)
+                return false
+            }
+            if (!equal(map.items, merged.items) || !equal(map.nativeTransforms || [], native.items)) {
                 try {
-                    await this.request('/' + this.id + '/layout', 'PUT', {revision:map.revision, items:merged.items})
+                    await this.request('/' + this.id + '/layout', 'PUT', {revision:map.revision, items:merged.items, ...(this.generation !== null && {nativeTransforms:native.items})})
                 } catch (error) {
                     if (error.status === 409) continue
                     throw error
                 }
             }
-            for (const {key, raw} of [...edits, ...legacy]) {
+            for (const {key, raw} of [...edits, ...nativeEdits]) {
                 if (this.storage.getItem(key) === raw) this.storage.removeItem(key)
             }
             this.notify('布局已同步至云端。')
         }
-        if (records(this.storage, this.prefix).length || legacyItems(this.storage).length) {
+        if (records(this.storage, this.prefix).length) {
             this.notify('布局保留在本机，稍后继续同步。')
             return false
         }

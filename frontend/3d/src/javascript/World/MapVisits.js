@@ -7,7 +7,14 @@ export default class MapVisits {
         this.send = send
         this.nextSave = 0
         world.time.on('tick', () => {
-            if (doc.hidden || this.pending || performance.now() < this.nextSave) return
+            if (doc.hidden) return
+            if (this.deferredMap) {
+                const {actions, touch} = world.controls
+                if (actions.up || actions.down || actions.left || actions.right || touch?.joystick.active)
+                    this.enter(this.deferredMap, null)
+                return
+            }
+            if (this.pending || performance.now() < this.nextSave) return
             this.nextSave = performance.now() + 2000
             this.flush()
         })
@@ -19,7 +26,13 @@ export default class MapVisits {
         page.addEventListener('pageshow', event => { if (event.persisted) this.resume() })
     }
 
-    enter(mapId, visit) {
+    enter(mapId, visit, save = true, deferUntilDriving = false) {
+        this.deferredMap = save && deferUntilDriving ? mapId : null
+        if (!save || this.deferredMap) {
+            this.session = null
+            this.restoredPose = null
+            return Promise.resolve()
+        }
         this.session = {mapId, lease:'', seq:0, lastSaved:'', superseded:false}
         this.restoredPose = visit?.mapId === mapId ? [...visit.position, ...visit.quaternion] : null
         if (this.restoredPose) {

@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 
 const url = process.env.MODEL_LIBRARY_TEST_URL
+const account = {id:'fixture', username:'测试车手'}
 const requirePlaywright = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
 
 test('mobile creator previews a draft, saves, publishes, and filters community models', { skip: !url }, async () => {
@@ -27,12 +28,13 @@ test('mobile creator previews a draft, saves, publishes, and filters community m
                 failFirstLoad = false
                 return route.fulfill({ status: 503, json: { error: '暂时无法读取' } })
             }
-            return route.fulfill({ json: { models } })
+            return route.fulfill({ json: { account,models } })
         })
         await page.route('**/api/world/build-models/s', route => {
             if (route.request().method() === 'PATCH') Object.assign(saved, route.request().postDataJSON())
             return route.fulfill({ json: saved })
         })
+        await page.route('**/chat/api/me', route => route.fulfill({json:{account_id:'fixture'}}))
         await page.goto(url)
         await page.getByRole('button', {name:'重新加载'}).click()
         await page.getByLabel('模型名称').fill('小跳台')
@@ -70,7 +72,7 @@ test('an expired ownership cookie is renewed before retrying the rejected save',
         let expires = true
         await page.route('**/api/world/build-models', route => {
             if (route.request().method() === 'GET') {
-                return route.fulfill({json: {models: []}, headers: {'Set-Cookie': 'testowner=current; Path=/'}})
+                return route.fulfill({json: {account, models: []}, headers: {'Set-Cookie': 'testowner=current; Path=/'}})
             }
             const cookies = route.request().headers().cookie || ''
             if (expires || !cookies.includes('testowner=current')) {
@@ -79,6 +81,7 @@ test('an expired ownership cookie is renewed before retrying the rejected save',
             }
             return route.fulfill({status: 201, json: {id: 'm', name: '曲面', kind: 'cylinder', width: 4, length: 6, height: 2, owned: true, public: false}})
         })
+        await page.route('**/chat/api/me', route => route.fulfill({json:{account_id:'fixture'}}))
         await page.goto(url)
         await page.getByRole('button', {name: '圆柱'}).click()
         await page.getByLabel('模型名称').fill('曲面')
@@ -87,26 +90,18 @@ test('an expired ownership cookie is renewed before retrying the rejected save',
     } finally { await browser.close() }
 })
 
-test('two new tabs retain the same visitor identity on first catalog load', { skip: !url }, async () => {
-    const { chromium } = requirePlaywright('playwright')
-    const browser = await chromium.launch({channel: 'chrome', args: ['--enable-unsafe-swiftshader']})
+test('anonymous visitors can browse models and sign in to save their work', {skip: !url}, async () => {
+    const {chromium} = requirePlaywright('playwright')
+    const browser = await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
     try {
-        const context = await browser.newContext()
-        let issued = 0
-        await context.route('**/api/world/build-models', async route => {
-            const cookie = await route.request().headerValue('cookie')
-            const headers = {}
-            if (!cookie?.includes('firstowner=')) {
-                const id = ++issued
-                await new Promise(resolve => setTimeout(resolve, 300))
-                headers['Set-Cookie'] = 'firstowner=' + id + '; Path=/; HttpOnly'
-            }
-            return route.fulfill({json: {models: []}, headers})
-        })
-        const pages = await Promise.all([context.newPage(), context.newPage()])
-        await Promise.all(pages.map(page => page.goto(url)))
-        await Promise.all(pages.map(page => page.getByText('你还没有保存模型。', {exact: false}).waitFor()))
-        assert.equal(issued, 1)
+        const page = await browser.newPage()
+        await page.route('**/chat/api/me', route => route.fulfill({status:401}))
+        await page.route('**/api/world/build-models', route => route.fulfill({json:{account:null,models:[]}}))
+        await page.goto(url)
+        await page.getByRole('button',{name:'登录 / 注册'}).click()
+        assert.equal(await page.getByRole('button',{name:'保存到我的模型'}).isDisabled(),true)
+        assert.equal(await page.getByLabel('用户名').isVisible(),true)
+        assert.equal(await page.getByRole('button',{name:'公开模型库'}).getAttribute('aria-pressed'),'true')
     } finally { await browser.close() }
 })
 
@@ -117,6 +112,7 @@ async function openTestOrigin(page, server) {
         const upstream = new URL(asset.pathname + asset.search, url)
         await route.fulfill({response: await route.fetch({url:upstream.href})})
     })
+    await page.route('**/chat/api/me', route => route.fulfill({json:{account_id:'fixture'}}))
     await page.goto('http://127.0.0.1:' + server.address().port + '/model-library/')
 }
 
@@ -130,7 +126,7 @@ test('a 500 MB GLB reports transfer and server validation, then saves after an o
         response.setHeader('Content-Type', 'application/json')
         if (request.method === 'GET') {
             reads++
-            return response.end(JSON.stringify({models: []}))
+            return response.end(JSON.stringify({account, models: []}))
         }
         request.resume()
         await once(request, 'end')
@@ -174,9 +170,10 @@ test('a rejected GLB leaves the precise server limit and selected file available
     const browser = await chromium.launch({channel: 'chrome', args: ['--enable-unsafe-swiftshader']})
     try {
         const page = await browser.newPage()
+        await page.route('**/chat/api/me', route => route.fulfill({json:{account_id:'fixture'}}))
         const detail = '模型包含 4,000,001 个顶点，最多支持 4,000,000 个。'
         await page.route('**/api/world/build-models', route => route.request().method() === 'GET'
-            ? route.fulfill({json: {models: []}})
+            ? route.fulfill({json: {account, models: []}})
             : route.fulfill({status: 400, json: {error: detail}}))
         await page.goto(url)
         await page.getByRole('button', {name: '上传 GLB'}).click()
@@ -200,7 +197,7 @@ test('closing a preview aborts the in-flight GLB download', {skip: !url}, async 
             return
         }
         response.setHeader('Content-Type', 'application/json')
-        response.end(JSON.stringify({models:[{id:'large', name:'大模型', kind:'glb', owned:true}]}))
+        response.end(JSON.stringify({account, models:[{id:'large', name:'大模型', kind:'glb', owned:true}]}))
     })
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')

@@ -78,7 +78,7 @@ func (world worldHandler) serveSocket(w http.ResponseWriter, r *http.Request, id
 				return
 			case <-recheck:
 				ctx, cancel := context.WithTimeout(r.Context(), time.Second)
-				failure := world.mapAccess(ctx, world.mapID, world.owner)
+				failure := world.mapAccess(ctx, world.mapID, world.mapSession)
 				cancel()
 				if failure != nil {
 					conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, failure.Message), time.Now().Add(time.Second))

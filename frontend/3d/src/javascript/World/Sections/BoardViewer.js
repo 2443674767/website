@@ -15,7 +15,8 @@ export default class BoardViewer
             const scale = mesh.getWorldScale(new THREE.Vector3())
             return {
                 mesh,
-                center: mesh.localToWorld(bounds.getCenter(new THREE.Vector3())),
+                center: new THREE.Vector3(),
+                localCenter: bounds.getCenter(new THREE.Vector3()),
                 normal: new THREE.Vector3(0, -1, 0).transformDirection(mesh.matrixWorld),
                 width: (bounds.max.x - bounds.min.x) * scale.x,
                 height: (bounds.max.z - bounds.min.z) * scale.z,
@@ -62,6 +63,7 @@ export default class BoardViewer
             let nearest = Infinity
             for(const view of views)
             {
+                view.mesh.localToWorld(view.center.copy(view.localCenter))
                 const area = view.entrance
                 if(area && Math.abs(x - area.position.x) <= area.halfExtents.x &&
                            Math.abs(y - area.position.y) <= area.halfExtents.y)

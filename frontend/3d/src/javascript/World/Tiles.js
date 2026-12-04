@@ -123,6 +123,7 @@ export default class Tiles
 
             // Tile
             this.objects.add({
+                sceneryKind: 'tile',
                 base: model.base,
                 collision: model.collision,
                 offset: new THREE.Vector3(position.x, position.y, 0),
