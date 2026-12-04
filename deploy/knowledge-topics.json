@@ -151,7 +151,7 @@
       "tcp_comm/internal/chat/requirements_test.go": "TestRequirementShelfAndApproval",
       "deploy/test_release_note.py": "test_public_note_is_keyed_by_release_and_plain_text_is_quoted"
     },
-    "reviewed": "4c414ed79f516f7560b70206e61a80acf34dc8027f49446b242031ec421c4c79"
+    "reviewed": "f038d2d5cea71b51335d5f9116480eef876ae058f2178146dc2770ae2ba192c1"
   },
   "青湾环线": {
     "source": [
