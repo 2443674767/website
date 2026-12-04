@@ -410,3 +410,128 @@ test('the original in-scene loading screen can be left before the models finish'
         }
     } finally {await browser.close()}
 })
+
+test('a flight arrival loads the real bowling lane and replaces the saved parking spot', {skip:!url,timeout:120000}, async () => {
+    const require = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
+    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+    try {
+        const page = await browser.newPage()
+        await openBuilder(page, false)
+        await page.route('**/api/world/maps', route => route.fulfill({json:{
+            maps:[], account:{id:'fixture'}, visit:{mapId:'default',position:[44,55,1],quaternion:[0,0,0,1]}
+        }}))
+        await page.routeWebSocket('**/api/world/ws?*', ws => ws.close())
+        await page.goto(url + '?map=default&landmark=playground&lang=zh')
+        await page.waitForFunction(() => window.application?.world.sections?.playground?.bowling.resetArea.isIn, null, {timeout:30000})
+        const arrival = await page.evaluate(() => {
+            const world = window.application.world
+            const {bowling} = world.sections.playground
+            const car = world.physics.car.chassis.body
+            return {x:car.position.x,y:car.position.y,heading:world.physics.car.worldForward.x,
+                ballX:bowling.ball.collision.body.position.x,
+                mounted:world.stream.regions.find(r => r.name === 'playground').state,
+                url:location.search}
+        })
+        assert.ok(Math.abs(arrival.x + 23) < 1 && Math.abs(arrival.y + 30) < 1)
+        assert.ok(arrival.heading < -.95 && arrival.ballX < arrival.x)
+        assert.equal(arrival.mounted,'ready')
+        assert.equal(arrival.url,'?map=default&lang=zh')
+    } finally { await browser.close() }
+})
+
+test('landmark arrivals open the original reading panels and leave easter eggs playable', {skip:!url,timeout:120000}, async () => {
+    const require = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
+    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+    try {
+        const page = await browser.newPage()
+        await openBuilder(page, false)
+        await page.routeWebSocket('**/api/world/ws?*', ws => ws.close())
+        for (const [id, tab] of [['blog','博客文章'], ['requirements','需求书架']]) {
+            await page.goto(url + '?map=default&landmark=' + id)
+            await page.getByRole('button',{name:tab, pressed:true}).waitFor({timeout:30000})
+            assert.equal(new URL(page.url()).searchParams.has('landmark'), false)
+        }
+        await page.goto(url + '?map=default&landmark=wigs')
+        await page.waitForFunction(() => window.application?.world.easterEggs?.wigs?.area.isIn, null, {timeout:30000})
+        await page.keyboard.press('e')
+        await page.waitForFunction(() => window.application.world.easterEggs.wigs.currentWig?.visible, null, {timeout:5000})
+        await page.goto(url + '?map=default&landmark=konami')
+        await page.waitForFunction(() => window.application?.world.easterEggs?.konamiCode.label && !location.search.includes('landmark'), null, {timeout:30000})
+        for (const key of ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'])
+            await page.keyboard.press(key)
+        assert.equal(await page.evaluate(() => window.application.world.easterEggs.konamiCode.count),1)
+    } finally { await browser.close() }
+})
+
+test('guest arrivals reach the original plazas and exhibit entrances after the multiplayer spawn', {skip:!url,timeout:120000}, async () => {
+    const require = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
+    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+    try {
+        const page = await browser.newPage()
+        await openBuilder(page, false)
+        await page.route('**/api/world/maps', route => route.fulfill({json:{maps:[],account:null}}))
+        let receivedPose
+        await page.routeWebSocket('**/api/world/ws?*', ws => {
+            let pose = [0,0,12,0,0,0,1], fresh = true
+            ws.onMessage(raw => {
+                const input = JSON.parse(raw)
+                if (input.pose) pose = input.pose
+                if (input.teleport) receivedPose = pose
+                ws.send(JSON.stringify({self:{id:'visitor',name:'游客',body:'blue',tire:'gray',pose},
+                    spawned:fresh,peers:[],peerCursor:'1',online:1,serverTime:Date.now()}))
+                fresh = false
+            })
+        })
+        for (const [id, areaKey] of [
+            ['intro',null], ['crossroads',null], ['arcade','arcade-building-1'], ['chat','chat-building-1'],
+            ['mountain','mountain-sign'], ['information','information-building-1'], ['projects','projects-exhibit-3']
+        ]) {
+            receivedPose = null
+            await page.goto(url + '?map=default&landmark=' + id)
+            await page.waitForFunction(() => window.application?.world.buildMode?.mapId === 'default' &&
+                window.application.world.sharedCars.profile && !window.application.world.sharedCars.pendingMove, null, {timeout:30000})
+            assert.ok(receivedPose, id + ' sent its arrival after joining')
+            if (areaKey) {
+                assert.ok(await page.evaluate(key => window.application.world.nativeScenery.entries.get(key).areas[0].isIn, areaKey), id)
+            } else {
+                assert.ok(Math.abs(receivedPose[0]) < 1 && Math.abs(receivedPose[1] - (id === 'intro' ? 0 : -30)) < 1, id)
+            }
+        }
+    } finally { await browser.close() }
+})
+
+test('an elevated shelf moved into the project district waits for its barrier before parking', {skip:!url,timeout:120000}, async () => {
+    const require = createRequire(new URL('../../../tcp_comm/package.json', import.meta.url))
+    const browser = await require('playwright').chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+    try {
+        const page = await browser.newPage()
+        await openBuilder(page, false)
+        await page.routeWebSocket('**/api/world/ws?*', ws => ws.close())
+        const placed = {id:'requirements-building-1',position:[50,-28,4],rotation:[0,0,0],scale:[1,1,1]}
+        await page.route('**/api/world/maps/default', route => route.fulfill({json:{
+            id:'default',name:'默认地图',items:[],nativeTransforms:[placed],changedNativeIds:[placed.id]
+        }}))
+        let supplyDistrict
+        const loading = new Promise(resolve => { supplyDistrict = resolve })
+        let requested
+        const request = new Promise(resolve => { requested = resolve })
+        await page.route('**/api/releases/*/models?*', async route => {
+            if (new URL(route.request().url()).searchParams.getAll('name').some(name => name.startsWith('projects'))) {
+                requested()
+                await loading
+            }
+            await route.fallback()
+        })
+        const firstSave = page.waitForRequest(req => req.url().endsWith('/api/world/map-visit') && req.method() === 'PUT', {timeout:45000})
+        await page.goto(url + '?map=default&landmark=requirements')
+        await request
+        assert.equal(await page.evaluate(() => window.application.world.stream.regions.find(r => r.name === 'projects').state), 'loading')
+        assert.equal(await page.locator('dialog.blog[open]').count(),0)
+        supplyDistrict()
+        const parked = (await firstSave).postDataJSON().position
+        assert.equal(parked[2],4.8)
+        assert.ok(parked[0] > 46 && parked[0] < 54 && parked[1] > -32 && parked[1] < -24)
+        await page.getByRole('button',{name:'需求书架',pressed:true}).waitFor({timeout:30000})
+        assert.equal(await page.evaluate(() => window.application.world.stream.regions.find(r => r.name === 'projects').state), 'ready')
+    } finally { await browser.close() }
+})

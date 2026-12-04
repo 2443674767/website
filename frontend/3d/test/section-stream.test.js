@@ -76,3 +76,26 @@ test('free view loads scenery around its focus while the car stays at spawn', as
     assert.equal(stream.regions[0].state, 'ready')
     assert.equal(body.position.x, 0)
 })
+
+test('a distant landing waits for the real section through a failed asset request', async t => {
+    t.mock.method(console, 'warn', () => {})
+    const body = new CANNON.Body()
+    const time = {on(){}, elapsed:0}
+    const physics = {world:new CANNON.World(), car:{chassis:{body}}, time}
+    let loads = 0, mounted = false
+    const status = {textContent:''}
+    const stream = new SectionStream({physics,time,status,resources:{async loadGroup() {
+        if (++loads === 1) throw new Error('interrupted')
+    }}})
+    stream.add('wigs','彩蛋区',[-3,3,77,83],() => { mounted = true })
+    const ready = stream.whenReady('wigs')
+    stream.update(0)
+    await Promise.resolve()
+    assert.equal(mounted,false)
+    assert.equal(physics.world.bodies.length,1)
+    time.elapsed = 3600
+    stream.update(time.elapsed)
+    await ready
+    assert.equal(mounted,true)
+    assert.equal(physics.world.bodies.length,0)
+})

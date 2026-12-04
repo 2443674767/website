@@ -85,3 +85,34 @@
     font: 550 13px var(--ui-font, system-ui); color: #fff9e9; cursor: pointer; background: var(--glass);
 }
 .flight-voice .map-chat-toolbar .map-voice-toggle[data-active="true"] { background: #266e5d; }
+
+.flight-navigation {
+    position: absolute; top: calc(var(--edge-y) + 52px); right: var(--edge-right);
+    max-width: min(57vw, 240px); padding: 3px 7px 7px; border-radius: 12px;
+    background: var(--glass); border: 1px solid #fffae532; color: #fff9e9;
+    text-align: left; font-variant-numeric: tabular-nums;
+}
+.flight-navigation button, .flight-destinations button {
+    pointer-events: auto; color: inherit; background: transparent; border: 0; border-radius: 8px;
+    font: inherit; font-size: 13px; cursor: pointer;
+}
+.flight-navigation [data-choose] { width: 100%; min-height: 38px; padding: 0 5px; text-align: left; }
+.flight-navigation [data-choose]::after { content: '▾'; color: #bfe7dc; padding-left: 7px; }
+.flight-navigation [data-route] { display: block; padding: 0 5px; font-size: 12px; color: #bfe7dc; }
+.flight-navigation [data-enter] {
+    width: 100%; min-height: 40px; margin-top: 7px; background: #f6cc9f; color: #173538; font-weight: 650;
+}
+.flight-navigation [hidden], .flight-navigation[hidden] { display: none; }
+.flight-destinations {
+    position: fixed; inset: 0; margin: auto; width: min(350px, 88vw); max-height: 82dvh; overflow: auto;
+    pointer-events: auto; background: #213940; border: 1px solid #fffae54d; border-radius: 16px;
+    padding: 14px; color: #fff9e9; font: inherit; box-shadow: 0 10px 36px #132c3455;
+}
+.flight-destinations::backdrop { background: #122d3559; }
+.flight-destinations header { display: flex; justify-content: space-between; align-items: center; padding: 0 3px 9px; }
+.flight-destinations h2 { font: 600 16px var(--ui-font, system-ui, sans-serif); margin: 0; }
+.flight-destinations button { min-height: 40px; padding: 4px 9px; }
+.flight-destination-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.flight-destination-list button { background: #ffffff10; text-align: left; }
+.flight-destination-list [aria-pressed="true"] { background: #bfe7dc; color: #203d41; }
+.flight-destinations button:hover, .flight-navigation [data-choose]:hover { box-shadow: inset 0 0 0 1px #fffae566; }

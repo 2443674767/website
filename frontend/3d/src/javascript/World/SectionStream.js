@@ -39,6 +39,23 @@ export default class SectionStream
         }
     }
 
+    whenReady(name)
+    {
+        const region = this.regions.find(region => region.name === name)
+        if(!region || region.state === 'ready') return Promise.resolve()
+        region.requested = true
+        region.ready ??= new Promise(resolve => { region.onReady = resolve })
+        return region.ready
+    }
+
+    clearForCar(x, y)
+    {
+        const half = this.physics.car.chassis.shape.halfExtents
+        const radius = Math.hypot(half.x, half.y)
+        const covering = this.regions.filter(region => distanceToBounds({x, y}, region.bounds) <= radius)
+        return Promise.all(covering.map(region => this.whenReady(region.name)))
+    }
+
     update(now)
     {
         const car = this.physics.car.chassis.body.position
@@ -55,7 +72,7 @@ export default class SectionStream
             {
                 this.load(region)
             }
-            if(distance < 4 && distance < nearest)
+            if(region.onReady || (distance < 4 && distance < nearest))
             {
                 nearest = distance
                 message = region.state === 'idle'
@@ -83,5 +100,6 @@ export default class SectionStream
         region.mount()
         this.physics.world.removeBody(region.barrier)
         region.state = 'ready'
+        region.onReady?.()
     }
 }

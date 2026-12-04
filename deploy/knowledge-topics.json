@@ -68,7 +68,7 @@
       "server/map_visit_test.go": "TestMapVisitOwnerLeaseAndPrivateFallback",
       "server/world_personal_test.go": "TestPersonalWorldPresenceAndRevocation"
     },
-    "reviewed": "a0091875c94f6847548e8cfc892a4ace87dadc9b123df67f411ea02f8af2a78a"
+    "reviewed": "91c1e327f61866d8e2bdb86365fe3ad205441e25cdbce787dda6b0b837cbc59b"
   },
   "地图聊天与小助理": {
     "source": [
@@ -189,14 +189,21 @@
       "frontend/3d/src/flight/startingScreen.js",
       "frontend/3d/src/javascript/World/startingLabels.js",
       "frontend/3d/src/flight/motion.js",
-      "frontend/3d/resources/sky-islands/build.py"
+      "frontend/3d/resources/sky-islands/build.py",
+      "frontend/3d/src/flight/destinations.js",
+      "frontend/3d/src/flight/controls.js",
+      "frontend/3d/src/javascript/World/LandmarkArrival.js"
     ],
     "tests": {
       "frontend/3d/test/section-stream.test.js": "prefetch begins near the section and its barrier stays in place until mounting is complete",
       "frontend/3d/test/garage.test.js": "车型配色可独立收藏，重新进入后恢复当前车辆",
-      "frontend/3d/src/flight/flight.browser.mjs": "signed flight assets, launch gate, keyboard, touch, cockpit and exit"
+      "frontend/3d/src/flight/flight.browser.mjs": "signed flight assets, launch gate, keyboard, touch, cockpit and exit",
+      "frontend/3d/test/flight-islands.test.js": "every driving landmark has a distinct modeled island and a reachable flight entrance",
+      "frontend/3d/src/flight/destinations.test.js": "navigation follows the exported portal world positions and measures full 3D approach distance",
+      "frontend/3d/test/map-build.browser.mjs": "a flight arrival loads the real bowling lane and replaces the saved parking spot",
+      "frontend/3d/test/landmark-arrival.test.js": "a moved bowling entrance waits for every barrier its chassis overlaps before parking"
     },
-    "reviewed": "7d45327acde46d7c7824b1c87903265662b55a6af935f6fc798b00a33a5d3fb1"
+    "reviewed": "0d2c6d943c1ee7503c162ba0f4ecda79763301c6b1507f703a99762f94060072"
   },
   "小游戏厅": {
     "source": [
@@ -432,6 +439,6 @@
       "server/default_map_test.go": "TestDefaultMapCopiesPublicSnapshotAndKeepsModelAccess",
       "frontend/3d/test/native-scenery.test.js": "a streamed compound model applies the saved position"
     },
-    "reviewed": "ed31ef9c3e9eb2ed59dedb40a1726e88a40e5143e1f687402f5c7a5ad0953e8e"
+    "reviewed": "182f07f17d5ce315d1c385fde7194535c3afd6f57f81e76ca65f236a5adef014"
   }
 }

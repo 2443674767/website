@@ -154,5 +154,5 @@ export function createFlightRoom({map, scene, createDrone, getPose, voiceHost, a
         next = socketRetry = 0
         visits.resume()
     }, {signal:lifecycle.signal})
-    return {update, dispose}
+    return {update, dispose, get nickname() { return sharedCars.profile?.name } }
 }

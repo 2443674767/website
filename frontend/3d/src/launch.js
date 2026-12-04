@@ -1,6 +1,7 @@
 import './style/world-launcher.css'
 import { watchAccountChanges } from './build/account.js'
 import { readDirectory, requestMap } from './build/map-cloud.js'
+import { requestedLandmark } from './javascript/World/LandmarkArrival.js'
 import flightImage from './images/sky-islands.webp'
 
 const factory = {id:'default',name:'小站驾驶地图',sceneKind:'drive'}
@@ -24,7 +25,7 @@ export function openWorldLauncher() {
         history.replaceState(history.state,'',destination)
     }
     const explicit = destination.searchParams.get('map')
-    const groundShortcut = mountain || ['#build','#requirements','#maps','#debug','#cybertruck'].includes(location.hash)
+    const groundShortcut = mountain || requestedLandmark(destination) || ['#build','#requirements','#maps','#debug','#cybertruck'].includes(location.hash)
     const targetLink = explicit && (['#drive','#enter'].includes(location.hash) || performance.getEntriesByType('navigation')[0]?.type !== 'reload')
     let directory, busy = false
 

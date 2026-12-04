@@ -6,6 +6,7 @@ import groups from '../javascript/resourceGroups.js'
 import createModelResolver from '../javascript/modelUrls.js'
 import { createFlightRoom } from './flight-room.js'
 import { createFlightControls } from './controls.js'
+import { flightDestinations } from './destinations.js'
 import { FlightMotion } from './motion.js'
 import { createSky } from './sky.js'
 import { flightStartingScreen } from './startingScreen.js'
@@ -55,6 +56,7 @@ export async function loadFlight({ canvas, map, onProgress = () => {}, onLoading
     scene.add(islands)
     const backdrop = createSky(scene)
     const obstacles = new Octree().fromGraphNode(islands)
+    const destinations = flightDestinations(islands)
     const spawn = new T.Vector3(0, 5, 20)
     islands.getObjectByName('Spawn_Player')?.getWorldPosition(spawn)
     const motion = new FlightMotion(spawn)
@@ -145,7 +147,7 @@ export async function loadFlight({ canvas, map, onProgress = () => {}, onLoading
         draw(dt)
         room?.update(dt)
         if(time - lastHud >= 100) {
-            controls.display(motion)
+            controls.display()
             lastHud = time
         }
     }
@@ -185,8 +187,8 @@ export async function loadFlight({ canvas, map, onProgress = () => {}, onLoading
             gate.dispose()
             draw(0)
             ascent = .85
-            controls = createFlightControls(map, reset)
-            controls.display(motion)
+            controls = createFlightControls({map, reset, destinations, motion, getNickname: () => room?.nickname})
+            controls.display()
             room = createFlightRoom({ map, scene, createDrone, getPose: () => local, restorePose,
                 account: map.account, visit: map.visit, voiceHost: controls.voiceHost,
                 onAccessLost: () => { location.href = '/' } })

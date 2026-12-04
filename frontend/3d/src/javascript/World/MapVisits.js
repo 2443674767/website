@@ -95,14 +95,10 @@ export default class MapVisits extends MapVisitWriter {
         page.addEventListener('pageshow', event => { if (event.persisted) this.resume() })
     }
 
-    enter(mapId, visit, save = true, deferUntilDriving = false) {
-        this.deferredMap = save && deferUntilDriving ? mapId : null
-        if (!save || this.deferredMap) {
-            this.session = null
-            this.restoredPose = null
-            return Promise.resolve()
-        }
-        this.restoredPose = visit?.mapId === mapId ? [...visit.position, ...visit.quaternion] : null
+    enter(mapId, visit, save = true, deferUntilDriving = false, arrival = null) {
+        this.deferredMap = save && deferUntilDriving && !arrival ? mapId : null
+        this.restoredPose = arrival ?? (save && !this.deferredMap && visit?.mapId === mapId
+            ? [...visit.position, ...visit.quaternion] : null)
         if (this.restoredPose) {
             const body = this.world.physics.car.chassis.body
             this.world.sharedCars.place(body, this.restoredPose)
@@ -111,6 +107,10 @@ export default class MapVisits extends MapVisitWriter {
             body.previousQuaternion?.copy(body.quaternion)
             body.interpolatedQuaternion?.copy(body.quaternion)
             this.world.physics.car.oldPosition?.copy(body.position)
+        }
+        if (!save || this.deferredMap) {
+            this.session = null
+            return Promise.resolve()
         }
         return this.start(mapId)
     }

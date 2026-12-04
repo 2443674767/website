@@ -1,14 +1,26 @@
+import { createDestinationNavigation } from './destinations.js'
+
 const flightKeys = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyR'])
 const bearings = ['北', '东北', '东', '东南', '南', '西南', '西', '西北']
 
-export function createFlightControls(map, reset) {
+export function createFlightControls({map, reset, destinations, motion, getNickname}) {
     const root = document.createElement('section')
     root.className = 'flight-hud'
+    root.tabIndex = -1
     root.setAttribute('aria-label', '飞行控制台')
     root.innerHTML = `
         <div class="flight-heading"><i class="flight-compass" aria-hidden="true"></i><div><strong data-title></strong><span data-bearing></span></div></div>
         <div class="flight-actions"><button type="button" data-help aria-expanded="false" aria-controls="flight-help">操控</button><button type="button" data-home>返回选图</button></div>
         <div id="flight-help" class="flight-help" hidden><b>飞行操控</b><p><kbd>W</kbd> <kbd>S</kbd> 前进 / 后退<br><kbd>A</kbd> <kbd>D</kbd> 向左 / 向右转<br><kbd>空格</kbd> / <kbd>Shift</kbd> 上升 / 下降<br><kbd>R</kbd> 回到起飞点</p><p class="flight-touch-help">拖动左摇杆前进、后退和转向。按住右侧箭头升降，松开后悬停。</p><button type="button" data-reset>回到起飞点</button></div>
+        <section class="flight-navigation" aria-label="飞行导航">
+            <button type="button" data-choose aria-haspopup="dialog" aria-controls="flight-destinations">选择飞行目的地</button>
+            <span data-route></span>
+            <button type="button" data-enter hidden></button>
+        </section>
+        <dialog id="flight-destinations" class="flight-destinations" aria-labelledby="flight-destinations-title">
+            <header><h2 id="flight-destinations-title">选择飞行目的地</h2><button type="button" data-close>关闭</button></header>
+            <div class="flight-destination-list"></div>
+        </dialog>
         <div class="flight-voice"></div>
         <div class="flight-instruments"><div><span>高度</span><b data-alt>0</b><small>m</small></div><div><span>航速</span><b data-speed>0</b><small>m/s</small></div></div>
         <div class="flight-stick" aria-label="飞行摇杆"><span aria-hidden="true">↑</span><i></i></div>
@@ -91,6 +103,7 @@ export function createFlightControls(map, reset) {
         helpButton.setAttribute('aria-expanded', 'false')
     }
     root.querySelector('[data-home]').onclick = () => { location.href = '/' }
+    const displayRoute = createDestinationNavigation(root, destinations, motion, getNickname, clear)
     document.body.append(root)
     return {
         voiceHost: root.querySelector('.flight-voice'),
@@ -103,7 +116,8 @@ export function createFlightControls(map, reset) {
             vector.lift = clamp(lift)
             return vector
         },
-        display(motion) {
+        display() {
+            displayRoute()
             const degrees = (Math.round(-motion.heading * 180 / Math.PI) % 360 + 360) % 360
             compass.style.setProperty('--heading', `${-degrees}deg`)
             bearing.textContent = `${bearings[Math.round(degrees / 45) % 8]} · ${String(degrees).padStart(3, '0')}°`

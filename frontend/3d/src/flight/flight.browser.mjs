@@ -45,6 +45,16 @@ test('signed flight assets, launch gate, keyboard, touch, cockpit and exit', {sk
             await hud.waitFor()
             await page.waitForFunction(() => Number(document.querySelector('[data-alt]').textContent) >= 6)
             assert.equal(await page.getByRole('region',{name:'地图频道与语音'}).isVisible(),false)
+            const choose = hud.getByRole('button', {name:/选择飞行目的地/})
+            assert.equal(await choose.count(), 1, 'pilots can discover the available destinations')
+            assert.equal(await hud.getByRole('button', {name:/^进入/}).count(), 0)
+            await choose.click()
+            const routes = page.getByRole('dialog', {name:'选择飞行目的地'})
+            assert.equal(await routes.locator('[data-destination]').count(), 13)
+            await routes.getByRole('button', {name:'白玉京·联系展区'}).click()
+            assert.match(await choose.innerText(), /白玉京·联系展区/)
+            await choose.click()
+            await routes.getByRole('button', {name:'最近的岛'}).click()
             if(process.env.FLIGHT_SCREENSHOT_DIR) await page.screenshot({path:process.env.FLIGHT_SCREENSHOT_DIR + '/flight-' + (mobile?'touch':'desktop') + '.png'})
             if(mobile) {
                 await page.locator('.flight-lift [aria-label="上升"]').waitFor()
@@ -54,6 +64,10 @@ test('signed flight assets, launch gate, keyboard, touch, cockpit and exit', {sk
                 await page.waitForFunction(() => Number(document.querySelector('[data-alt]').textContent) >= 10)
                 await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
             } else {
+                // A mouse-selected route returns the keyboard to flying.
+                await page.keyboard.down('Space')
+                await page.waitForFunction(() => Number(document.querySelector('[data-alt]').textContent) >= 10, null, {timeout:8000})
+                await page.keyboard.up('Space')
                 await page.keyboard.down('w')
                 await page.waitForFunction(() => Number(document.querySelector('[data-speed]').textContent) > 7)
                 await page.keyboard.up('w')
@@ -67,10 +81,65 @@ test('signed flight assets, launch gate, keyboard, touch, cockpit and exit', {sk
             await hud.getByRole('button',{name:'回到起飞点'}).click()
             await page.waitForFunction(() => Number(document.querySelector('[data-alt]').textContent) === 5)
             await page.route(url => url.pathname === '/', route => route.fulfill({contentType:'text/html',body:'选地图'}))
-            await hud.getByRole('button',{name:'返回选图'}).click()
+            if(mobile) {
+                const stick = await page.locator('.flight-stick').boundingBox()
+                const cdp = await page.context().newCDPSession(page)
+                await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:stick.x+stick.width/2,y:stick.y+stick.height*.16}]})
+                const enter = hud.getByRole('button', {name:'进入起点广场'})
+                await enter.waitFor({timeout:10000})
+                await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+                assert.equal(new URL(page.url()).pathname, '/flight-fixture')
+                await Promise.all([
+                    page.waitForURL(url => url.pathname === '/' && url.searchParams.get('landmark') === 'intro', {timeout:5000}),
+                    enter.tap()
+                ])
+                assert.equal(new URL(page.url()).search, '?map=default&landmark=intro')
+            } else {
+                await hud.getByRole('button',{name:'返回选图'}).click()
+            }
             assert.equal(new URL(page.url()).pathname, '/')
             assert.deepEqual(errors,[])
             await page.close()
         }
+    } finally { await browser.close() }
+})
+
+test('keyboard entry rechecks live proximity and carries the pilot nickname', {skip:!base}, async () => {
+    const {chromium} = require('playwright')
+    const browser = await chromium.launch({channel:'chrome'})
+    try {
+        const page = await browser.newPage()
+        await page.route('**/flight-controls', route => route.fulfill({contentType:'text/html', body:'<!doctype html><body></body>'}))
+        await page.route('**/chat/', route => route.fulfill({contentType:'text/html', body:'聊天室'}))
+        await page.goto(new URL('flight-controls',base).href)
+        await page.evaluate(async () => {
+            const {createFlightControls} = await import('/flight/controls.js')
+            const {FlightMotion} = await import('/flight/motion.js')
+            const {Vector3} = await import('/@id/three')
+            const position = new Vector3(15, 6, -12)
+            const motion = new FlightMotion(position)
+            const hud = createFlightControls({map:{}, reset:() => motion.reset(), motion,
+                destinations:[{id:'chat', label:'聊天室', position}], getNickname:() => '试飞员'})
+            hud.display()
+            // The aircraft can leave the radius between instrument refreshes.
+            window.readFlightInput = () => hud.read()
+            window.moveAircraft = height => { motion.position.y = height }
+        })
+        const enter = page.getByRole('button', {name:'进入聊天室'})
+        await enter.waitFor()
+        await page.evaluate(() => window.moveAircraft(26))
+        await enter.press('Enter')
+        assert.equal(new URL(page.url()).pathname, '/flight-controls')
+        assert.equal(await enter.isVisible(), false)
+        await page.evaluate(() => window.moveAircraft(6))
+        await page.getByRole('button', {name:/选择飞行目的地/}).press('Enter')
+        await page.getByRole('button', {name:'聊天室', exact:true}).press('Enter')
+        await page.keyboard.down('Space')
+        assert.equal(await page.evaluate(() => window.readFlightInput().lift), 1)
+        await page.keyboard.up('Space')
+        await enter.press('Enter')
+        const url = new URL(page.url())
+        assert.equal(url.pathname, '/chat/')
+        assert.equal(new URLSearchParams(url.hash.slice(1)).get('map_nickname'), '试飞员')
     } finally { await browser.close() }
 })

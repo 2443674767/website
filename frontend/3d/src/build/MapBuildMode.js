@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { prepareLandmarkArrival, requestedLandmark } from '../javascript/World/LandmarkArrival.js'
 import { CloudLayout, getDraftStorage, readDirectory, requestMap, selectMap } from './map-cloud.js'
 import { MapDirectory } from './MapDirectory.js'
 import { loadBuildVisual } from './model.js'
@@ -105,7 +106,11 @@ export default class MapBuildMode {
         }
         this.loadNative(native, map.changedNativeIds)
         if (location.hash === '#requirements') this.world.sections.blog.parkShelf()
-        await this.layout.loadItems(items)
+        const landmark = id === 'default' ? requestedLandmark(new URL(location.href)) : null
+        const [, arrival] = await Promise.all([
+            this.layout.loadItems(items),
+            landmark ? prepareLandmarkArrival(this.world, landmark) : null
+        ])
         if (this.navigating) return
         if (location.hash === '#build' && map?.owned) {
             const url = new URL(location.href)
@@ -118,9 +123,19 @@ export default class MapBuildMode {
         // A fresh account can claim its legacy parking before choosing a new place to drive.
         const deferParking = Boolean(data.legacy?.visit && !data.visit && !choseMap)
         this.world.mapVisits.accountId = this.account?.id
-        await this.world.mapVisits.enter(id, visit, Boolean(this.account), deferParking)
+        await this.world.mapVisits.enter(id, visit, Boolean(this.account), deferParking, arrival)
         if (this.navigating) return
         this.world.sharedCars.switchMap(id)
+        if (arrival) {
+            // A guest's initial multiplayer frame normally assigns a spawn slot.
+            // Queue the arrival until the socket has received that first frame.
+            this.world.sharedCars.teleport()
+            const url = new URL(location.href)
+            url.searchParams.delete('landmark')
+            history.replaceState(history.state, '', url)
+            if (landmark === 'blog' || landmark === 'requirements')
+                this.world.sections.blog.panel.open(landmark === 'blog' ? 'posts' : 'requirements')
+        }
         this.mapId = id
         this.directory.button.textContent = id === 'default' ? '地图' : '地图 · ' + map.name
         this.directory.button.title = this.entryMessage || (map?.name ?? '默认地图')
@@ -147,6 +162,7 @@ export default class MapBuildMode {
         this.navigating = true
         const url = new URL(location.href)
         url.searchParams.set('map', id)
+        url.searchParams.delete('landmark')
         url.hash = edit ? 'build' : (selected && this.world.mapVisits.deferredMap ? 'drive' : 'enter')
         await this.cloud?.flush()
         await this.world.mapVisits.flush()

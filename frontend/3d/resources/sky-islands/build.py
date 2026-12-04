@@ -125,7 +125,7 @@ wood = '73615c'
 metal = '354958'
 
 
-def island(name, x, y, h, rx, ry, depth):
+def island(name, x, y, h, rx, ry, depth, turf=grass, stone=cliff):
     m = Mesh()
     count = 23
     angles = [TAU*(i+rng.uniform(-.16,.16))/count for i in range(count)]
@@ -143,20 +143,20 @@ def island(name, x, y, h, rx, ry, depth):
                          y + ry*r*sin(a) + (1-scale)*ry*.21, h + depth*drop + rough[i]*noise))
         rings.append(ring)
     colours = ['444957']
-    for palette in [cliff,cliff,cliff,sandstone,['e1c6a0','c6ac92'],sandstone,['607350','647c50'],grass]:
+    for palette in [stone,stone,stone,sandstone,['e1c6a0','c6ac92'],sandstone,['607350','647c50'],turf]:
         colours.extend(rng.choice(palette) for _ in angles)
-    colours.append(grass[1])
+    colours.append(turf[1])
     # Partition turf into triangles for gentle colour changes, retaining a flat landmark deck.
     loft(m,rings,colours)
     m.faces.pop(); m.colours.pop()
     rim = rings[-1]
     for i in range(count):
-        m.add([(x+.2*rx,y,h+.08),rim[i],rim[(i+1)%count]],[(0,1,2)],rng.choice(grass))
+        m.add([(x+.2*rx,y,h+.08),rim[i],rim[(i+1)%count]],[(0,1,2)],rng.choice(turf))
     for _ in range(int(rx*.8)):
         a = rng.uniform(0,TAU); r = rng.uniform(.52,.83)
         xx, yy = x+rx*r*cos(a), y+ry*r*sin(a)
         shard = rng.uniform(.45,1.1)*max(1,rx/8)
-        frustum(m,xx,yy,h-depth*.75,shard*.09,shard,depth*rng.uniform(.38,.58),rng.choice(cliff),5,a)
+        frustum(m,xx,yy,h-depth*.75,shard*.09,shard,depth*rng.uniform(.38,.58),rng.choice(stone),5,a)
     m.finish(name,islands)
 
 
@@ -167,13 +167,13 @@ def pine(m,x,y,h,size):
         frustum(m,x,y,h+size*start,size*r,.009,size*height,tone,8,k*.21)
 
 
-def broadleaf(m,x,y,h,size):
+def broadleaf(m,x,y,h,size,foliage=('c1884e','dfa85d')):
     frustum(m,x,y,h-.08,size*.054,size*.026,size*.68,'7f6b57',7)
     for dx,dy,dz,r in [(-.19,0,.56,.29),(.18,.02,.66,.27),(0,.06,.79,.31)]:
         bar(m,(x,y,h+size*.39),(x+dx*size,y+dy*size,h+size*dz),size*.038,wood,6)
         xx,yy=x+dx*size,y+dy*size
-        frustum(m,xx,yy,h+size*(dz-.13),r*size*.58,r*size,.17*size,'c1884e',7)
-        frustum(m,xx,yy,h+size*(dz+.04),r*size,r*size*.48,.18*size,'dfa85d',7)
+        frustum(m,xx,yy,h+size*(dz-.13),r*size*.58,r*size,.17*size,foliage[0],7)
+        frustum(m,xx,yy,h+size*(dz+.04),r*size,r*size*.48,.18*size,foliage[1],7)
 
 
 def meadow(m,x,y,h,rx,ry):
@@ -349,6 +349,476 @@ spawn.location = (0,-20,5)
 spawn.empty_display_type = 'ARROWS'
 spawn['forward'] = 'glTF -Z'
 
+
+# These landmarks are drawn in their own island-local coordinate system. The front
+# of each forecourt faces Blender -Y (glTF +Z), with clearance for an approaching Petrel.
+ivory, gold, jade, vermilion = 'f4ead4', 'deb06b', '358e86', 'a84a42'
+ink, slate, lilac = '263d54', '465977', '8d79ae'
+
+
+def profile(m, x, y, z, levels, colours, sides=12, aspect=1):
+    """A turned silhouette with an independently painted band between each ring."""
+    rings = [[(x+r*cos(i*TAU/sides), y+r*aspect*sin(i*TAU/sides), z+height)
+              for i in range(sides)] for height, r in levels]
+    face_colours = [colours[0]] + [c for c in colours for _ in range(sides)] + [colours[-1]]
+    loft(m, rings, face_colours)
+
+
+def hoop(m, center, radius, width, colour, tilt=0, angle=0, sides=32):
+    """A faceted circular band with vertical, inclined or horizontal orientation."""
+    a = Vector((cos(angle), sin(angle), 0))
+    b = Vector((-sin(angle)*sin(tilt), cos(angle)*sin(tilt), cos(tilt)))
+    n = a.cross(b)
+    points, faces = [], []
+    for i in range(sides):
+        t = i*TAU/sides
+        spoke = a*cos(t) + b*sin(t)
+        for j in range(6):
+            k = j*TAU/6
+            points.append(Vector(center) + spoke*(radius+width*cos(k)) - n*(width*sin(k)))
+        for j in range(6):
+            u, v = i*6+j, i*6+(j+1)%6
+            faces.append((u,v,(v+6)%(sides*6),(u+6)%(sides*6)))
+    m.add(points,faces,colour)
+
+
+def jewel(m,x,y,z,r,height,tones,lean=.12):
+    facets = 6
+    rings = [[(x+shift+r*scale*cos(i*TAU/facets),y+r*scale*sin(i*TAU/facets),z+height*level)
+              for i in range(facets)] for level,scale,shift in [(0,.3,0),(.28,1,0),(.7,.8,lean), (1,.012,lean*1.5)]]
+    loft(m,rings,[tones[0]] + [tones[(i+k)%len(tones)] for k in range(3) for i in range(facets)] + [tones[-1]])
+
+
+def pavilion_roof(m,x,y,z,width,depth,height,tiles):
+    """A hipped roof with swept corners, a raised ridge and gilded hip rafters."""
+    outer = [(-1,-1),(0,-1),(1,-1),(1,0),(1,1),(0,1),(-1,1),(-1,0)]
+    rings = []
+    for sx,sy,level,corner in [(1,1,0,.18),(.97,.97,.095,.18),(.72,.66,.22,.07),(.46,.02,1,0)]:
+        rings.append([(x+u*width*.5*sx,y+v*depth*.5*sy,z+height*(level+corner*abs(u*v)))
+                      for u,v in outer])
+    loft(m,rings,[tiles[0]]+[gold]*8+[tiles[0]]*8+[tiles[1]]*8+[tiles[1]])
+    for index in [0,2,4,6]:
+        for a,b in zip(rings[1:],rings[2:]):
+            bar(m,a[index],b[index],.075,gold,5)
+        a = rings[1][index]
+        u,v = outer[index]
+        bar(m,a,(a[0]+.26*u,a[1]+.26*v,a[2]+.32),.09,gold,5,.025)
+    bar(m,(x-width*.24,y,z+height+.05),(x+width*.24,y,z+height+.05),.12,gold,7)
+
+
+def hall(m,x,y,z,width,depth,height,tiles=(jade,'356c72'),columns=vermilion):
+    box(m,(x,y,z+.18),(width,depth,.36),ivory)
+    for u in [-.39,0,.39]:
+        for v in [-.34,.34]:
+            xx, yy = x+u*width,y+v*depth
+            frustum(m,xx,yy,z+.36,.23,.19,height-.36,columns,8)
+            frustum(m,xx,yy,z+height-.42,.32,.38,.26,gold,8)
+    box(m,(x,y,z+height-.1),(width,depth,.34),columns)
+    pavilion_roof(m,x,y,z+height,width*1.33,depth*1.38,height*.7,tiles)
+
+
+def crystal_gate(m):
+    for height,r,tone in [(0,4.3,'b8cec7'),(.3,3.8,'d5dcd0'),(.55,3.35,ivory)]:
+        frustum(m,0,1,height,r,r,.28,tone,12,pi/12)
+    for side in [-1,1]:
+        profile(m,side*3.45,1,.5,[(0,.92),(.5,.72),(1.8,.50),(2.0,.78)], [ink,jade,gold],8)
+        for dx,dy,height,r in [(0,.2,5.2,.68),(.84,.55,3.6,.53),(.77,-.44,2.8,.38)]:
+            jewel(m,side*(3.28+dx),1+dy,1,r,height,['64c9bd','348993','a2efdd'],side*.24)
+    hoop(m,(0,1.15,5.65),3.58,.32,'3d777d',sides=32)
+    hoop(m,(0,.94,5.65),3.6,.105,gold,sides=32)
+    for j in range(9):
+        a=(j+1)*pi/10
+        xx,zz=3.64*cos(a),5.65+3.64*sin(a)
+        bar(m,(xx,1.12,zz),(xx+.59*cos(a),1.12,zz+.59*sin(a)),.14,gold,5,.02)
+    jewel(m,0,1.14,9.17,.48,1.65,['6cd4ca','4296a5','cdf8e0'],0)
+
+
+def lancet(m,x,y,z,w,h):
+    outline=[(-.5,0),(.5,0),(.5,.62),(.35,.84),(0,1),(-.35,.84),(-.5,.62)]
+    points=[(x+u*w,y,z+v*h) for u,v in outline]
+    m.add(points,[tuple(range(len(points)))],'486882')
+    for a,b in zip(points,points[1:]+points[:1]):
+        bar(m,a,b,.063,gold,5)
+    bar(m,(x,y-.02,z+.12),(x,y-.02,z+h*.85),.045,'a5d8d7',5)
+    bar(m,(x-w*.45,y-.02,z+h*.55),(x+w*.45,y-.02,z+h*.55),.045,'a5d8d7',5)
+
+
+def archive(m):
+    # Two reading galleries and a turret frame the recessed, vaulted entrance.
+    for z,w,d,height in [(0,8,4.7,3.3),(3.3,7,4.1,2.9)]:
+        box(m,(0,1.5,z+height*.5),(w,d,height),'d6c3ae')
+        box(m,(0,1.5,z+height-.1),(w+.4,d+.4,.28),ivory)
+        for dx in [-.32,0,.32]:
+            lancet(m,dx*w,1.5-d/2-.03,z+.35,1.35,height-.6)
+    for x in [-4,4]:
+        profile(m,x,.15,0,[(0,1.37),(.4,1.23),(5.2,1.1),(5.4,1.45),(5.7,1.45)],
+                [ivory,'c4b6b0',gold,ivory],8)
+        frustum(m,x,.15,5.7,1.65,.03,3.55,slate,8)
+        jewel(m,x,.15,9.13,.20,.60,[gold,ivory],0)
+        lancet(m,x,-1.03,2,.68,1.7)
+    pavilion_roof(m,0,1.5,6.2,8.2,5,2.7,('605877','805c7c'))
+    # An illuminated book on the library steps identifies the reading island.
+    for side in [-1,1]:
+        corners=[(0,-4,.67),(side*1.25,-3.88,.87),(side*1.25,-3.12,1.29),(0,-3.25,1.14)]
+        loft(m,[[(x,y,z-.11) for x,y,z in corners],corners],ivory)
+        for k in range(3):
+            yy=-3.84+k*.23
+            bar(m,(side*.18,yy,.80+k*.14),(side*1.05,yy+.08,.96+k*.14),.023,'8f765e',5)
+    box(m,(0,-3.56,.32),(2.75,1.24,.55),'a19c88')
+    # Coloured book spines fill the wings of the lower gallery.
+    for sign in [-1,1]:
+        for tier in [0,1]:
+            for k,tone in enumerate(['ab5751','567a77','bd9660','6d6580','5f858d']):
+                box(m,(sign*(1.03+.24*k),-.89,.73+tier*.78),(.21,.17,.63-.05*(k%3)),tone)
+                box(m,(sign*(1.03+.24*k),-1,.56+tier*.78),(.18,.035,.06),gold)
+            box(m,(sign*1.53,-.96,.36+tier*.78),(1.47,.35,.13),wood)
+
+
+def arcade(m):
+    # A coin-operated cabinet built as a carnival proscenium with striped canopy.
+    box(m,(0,1,2.7),(6,3.9,5.4),'3b4359')
+    box(m,(0,-1.01,3.4),(4.95,.16,3.45),'cb855e')
+    box(m,(0,-1.11,3.4),(4.48,.12,3.03),'294453')
+    for x,z,col in [(-1.45,3.3,'e0c66d'),(-.65,3.75,'df876a'),(.15,4.20,'a7dace'),(.95,3.75,'df876a'),(1.6,3.3,'e0c66d')]:
+        box(m,(x,-1.24,z),(.46,.08,.45),col)
+    box(m,(0,-1.45,1.33),(6.7,1.7,.52),'bd645b')
+    bar(m,(-1.65,-1.76,1.56),(-1.8,-1.76,2.29),.12,gold)
+    profile(m,-1.8,-1.76,2.1,[(0,.21),(.21,.32),(.45,.15)],['e37e68','ef9a70'],8)
+    for x,c in [(.54,'5cbcad'),(1.35,'efb65d'),(2.1,'da727d')]:
+        frustum(m,x,-1.74,1.57,.28,.27,.16,c,10)
+    for side in [-1,1]:
+        for i in range(7):
+            frustum(m,side*3.25,0,i*.8,.43,.39,.8,ivory if i%2 else 'bb5a5d',8)
+    # The game entrance has matched crystal towers and a raised trial platform.
+    for side in [-1,1]:
+        x=side*4.52
+        profile(m,x,-1.94,0,[(0,.92),(.35,.92),(.52,.68),(3.2,.50),(3.55,.79),(3.78,.79)],
+                [ink,gold,'63758a',gold,ink],8)
+        jewel(m,x,-1.94,3.77,.65,2.82,['6c98bd','9fe2db','578cae'],side*.15)
+        jewel(m,x+side*.62,-1.61,3.42,.31,1.28,['a47fab','d5abd2'],side*.17)
+    for z,r,c in [(0,2.43,'7d7890'),(.2,2.16,gold),(.32,1.99,'53677d')]:
+        frustum(m,0,-3.25,z,r,r,.15,c,8,pi/8)
+    hoop(m,(0,-3.25,.49),1.43,.055,'96e1cf',pi/2,sides=8)
+    for i in range(12):
+        a=i*TAU/12;b=(i+1)*TAU/12
+        m.add([(4.5*cos(a),1+3.1*sin(a),5.45),(4.5*cos(b),1+3.1*sin(b),5.45),(0,1,8.55)],
+              [(0,1,2)],ivory if i%2 else 'be625f')
+    bar(m,(0,1,8.35),(0,1,10),.09,gold)
+    m.add([(0,1,9.95),(0,1,9.15),(1.65,1,9.6)],[(0,1,2),(2,1,0)],'57a6a0')
+
+
+def lantern(m,x,y,z,scale):
+    levels=[(0,.05),(.45,.06),(.52,.4),(.8,.57),(1.2,.57),(1.48,.4),(1.54,.28)]
+    profile(m,x,y,z,[(h*scale,r*scale) for h,r in levels],
+            [gold,'a95341','e58456','f7bd76','ea9960',gold],10)
+
+
+def tea_house(m):
+    hall(m,0,1.3,0,6.7,5.6,3.25,('784859','a15557'))
+    hall(m,0,1.3,4.62,3.8,3.2,2.15,('5b5468','6d6a80'))
+    for x in [-3.25,-1.65,1.65,3.25]:
+        lantern(m,x,-1.65,1.12,1)
+    for x in [-4.6,4.6]:
+        bar(m,(x,-1.6,0),(x,-1.6,5.45),.12,wood)
+        bar(m,(x,-1.6,5.4),(x,-.42,5.4),.10,wood)
+        lantern(m,x,-.44,3.54,1.2)
+    for x in [-1.72,1.72]:
+        frustum(m,x,-1.4,.39,.72,.72,.14,'9b735e',10)
+        frustum(m,x,-1.4,.54,.16,.16,.49,wood,8)
+        frustum(m,x,-1.4,1.03,.8,.8,.13,'ad7157',10)
+
+
+def wish_shelves(m):
+    # Three open bays hold ranked folios under a freestanding moon arch.
+    for j,(x,z) in enumerate([(-3.15,3.95),(0,5.25),(3.15,3.95)]):
+        box(m,(x,2.05,.24),(3.32,2.35,.48),ivory)
+        for side in [-1,1]:
+            box(m,(x+side*1.42,2.05,z/2),(.21,1.57,z),wood)
+        for tier in range(3):
+            level=.48+tier*(z-.78)/3
+            box(m,(x,1.89,level),(2.95,1.64,.15),'ac865e')
+            for i in range(6):
+                tone=['508c88','b56462','877090','d8ae70','69849b','a57868'][(i+j+tier)%6]
+                height=(z-.85)/3*(.68+.08*((i+j)%4))
+                xx=x-1.14+i*.45
+                box(m,(xx,1.74,level+.09+height/2),(.37,.87,height),tone)
+                for dz in [.17,height-.10]:
+                    box(m,(xx,1.285,level+dz),(.33,.04,.065),gold)
+        pavilion_roof(m,x,2.05,z,3.55,2.86,1.21,('477f80','518e89'))
+    for side in [-1,1]:
+        profile(m,side*2.42,-2.12,0,[(0,.51),(.32,.48),(2.07,.26),(2.38,.41)],
+                [ivory,'708b90',gold],8)
+    arch(m,(-2.42,-2.12),(2.42,-2.12),2.38,2.25,.28,.47)
+    for x in [-2.42,2.42]:
+        lantern(m,x,-2.12,1.24,.67)
+
+
+def mountain(m):
+    # A switchback dirt track climbs three terraced ledges to the summit flags.
+    for x,y,r,top in [(-2.2,1.5,4.7,7.2),(2.9,2.9,3.55,9.85),(-4.75,2.8,2.55,5.2)]:
+        profile(m,x,y,0,[(0,r),(top*.42,r*.73),(top*.56,r*.52),(top*.81,r*.38),(top,.07)],
+                ['687b75','a19e87','798983','d8dbbf'],7)
+    route=[(-2.9,-5,.18),(-4.8,-2.95,.85),(1.6,-2.34,2.05),(-2.65,-1.35,3.78),
+           (2.48,-.30,5.05),(.0,.78,6.5),(2.9,2.82,9.65)]
+    for a,b in zip(route,route[1:]):
+        dx,dy=b[0]-a[0],b[1]-a[1]
+        length=math.hypot(dx,dy)
+        ox,oy=-dy/length*.67,dx/length*.67
+        corners=[(a[0]+ox,a[1]+oy,a[2]),(a[0]-ox,a[1]-oy,a[2]),
+                 (b[0]-ox,b[1]-oy,b[2]),(b[0]+ox,b[1]+oy,b[2])]
+        loft(m,[[(x,y,z-.35) for x,y,z in corners],corners],'c19872')
+        for k in range(4):
+            u=(k+.4)/4
+            xx,yy,zz=[a[i]+(b[i]-a[i])*u for i in range(3)]
+            box(m,(xx,yy,zz+.075),(.12,.53,.09),'f4d7a5',math.atan2(dy,dx))
+    for x in [2.0,3.75]:
+        bar(m,(x,2.8,8.7),(x,2.8,12),.087,wood,7)
+    for k in range(4):
+        for j in [0,1]:
+            box(m,(2.23+k*.435,2.8,11.39+j*.26),(.44,.07,.27),ivory if (k+j)%2 else ink)
+
+
+def orrery(m):
+    for z,r,c in [(0,5.1,'d5c6aa'),(.26,4.55,ivory),(.48,3.4,'657f89'),(.59,2.9,'495c73')]:
+        frustum(m,0,.8,z,r,r,.18,c,16,pi/16)
+    for i in range(8):
+        a=i*TAU/8
+        tri=[(.3,0),(.82,-.32),(2.75 if i%2==0 else 1.92,0),(.82,.32)]
+        m.add([(r*cos(a)-v*sin(a),.8+r*sin(a)+v*cos(a),.78) for r,v in tri],[(0,1,2,3)],gold)
+    profile(m,0,.8,.8,[(0,1.1),(.48,.72),(1.6,.40),(2.4,1.05)], [ivory,'64868a',gold],8)
+    for tilt,angle,r,c in [(0,0,3.0,gold),(.65,.78,2.85,'61afa8'),(-.6,-.64,2.57,gold),(pi/2,0,2.99,'628b96')]:
+        hoop(m,(0,.8,5.94),r,.12,c,tilt,angle)
+    jewel(m,0,.8,4.72,.72,2.35,['ecba78','e6aa59','fae1aa'],0)
+    for x in [-4.2,4.2]:
+        for y in [-1.1,2.7]:
+            profile(m,x,y,0,[(0,.56),(.33,.44),(2.4,.28),(2.6,.55)], [ivory,'8aafa2',gold],8)
+            jewel(m,x,y,2.6,.31,1.1,['68bab3','b8ecce'],0)
+
+
+def bowling(m):
+    for k in range(9):
+        box(m,((k-4)*.67,-.27,.20),(.66,10.4,.26),'c7925d' if k%2 else 'dbb574')
+    for x in [-3.26,3.26]:
+        box(m,(x,-.27,.31),(.31,10.8,.38),'6a7c83')
+    for row in range(4):
+        for col in range(row+1):
+            x=(col-row/2)*1.31
+            profile(m,x,-.25+row*1.15,.34,[(0,.31),(.15,.44),(.66,.50),(1.12,.35),
+                    (1.36,.21),(1.53,.19),(1.65,.20),(1.79,.23),(2.02,.33),(2.26,.27),(2.39,.09)],
+                    [ivory,ivory,ivory,ivory,'d34f52',ivory,'d34f52',ivory,ivory,ivory],10)
+    ball=(2.05,-3.55,1.4)
+    profile(m,*ball[:2],.36,[(0,.24),(.26,.68),(.7,.94),(1.23,.94),(1.72,.64),(1.9,.16)],
+            ['634a66','805777','9a6588','9a6588','ad769a'],12)
+    for dx,dy in [(-.18,-.22),(.19,-.22),(.02,.07)]:
+        frustum(m,ball[0]+dx,ball[1]+dy,2.17,.095,.095,.035,ink,8)
+    for x in [-3.85,3.85]:
+        bar(m,(x,3.65,0),(x,3.65,4.43),.17,ink)
+        jewel(m,x,3.65,4.43,.35,.8,[gold,ivory],0)
+    arch(m,(-3.85,3.65),(3.85,3.65),4.23,2.30,.39,.60)
+
+
+def white_jade(m):
+    # White Jade Capital: a stair procession climbs to a three-roofed Daoist hall.
+    for i in range(11):
+        height=.30*(i+1)
+        box(m,(0,-5.85+i*.46,height/2),(4.0,.49,height),'f7eed8' if i%2==0 else 'd9dfd5')
+        for side in [-1,1]:
+            if i%3==0:
+                profile(m,side*2.14,-5.85+i*.46,height,[(0,.26),(.88,.21),(1.04,.29)], [ivory,gold],8)
+    for side in [-1,1]:
+        bar(m,(side*2.14,-5.85,1.23),(side*2.14,-1.55,4.02),.13,ivory)
+    box(m,(0,2.1,1.62),(8.5,6.4,3.24),'d9dcd4')
+    box(m,(0,2.1,3.27),(9.1,6.8,.34),ivory)
+    hall(m,0,2.1,3.45,7.45,5.4,3.2,('468b8c','337981'),'c0aa86')
+    hall(m,0,2.1,8.14,4.63,3.5,2.35,('578e91','42767f'),'e4d6b5')
+    hall(m,0,2.1,11.51,2.3,2.35,1.72,('619d9b','427783'),'d2ba92')
+    # The inner sanctuary sits within the colonnade, behind the front pillars.
+    box(m,(0,2.54,5.0),(4.46,2.84,2.94),'cd9d7f')
+    box(m,(0,1.08,4.92),(1.71,.14,2.63),'53777c')
+    for x in [-1.63,1.63]:
+        box(m,(x,1.08,5.0),(.95,.13,1.35),'708e8c')
+        for k in [-.30,0,.30]:
+            box(m,(x+k,.99,5.0),(.044,.07,1.32),ivory)
+        for k in [-.37,.04,.45]:
+            box(m,(x,.99,5.0+k),(.93,.07,.044),ivory)
+    for x in [-.83,.83]:
+        box(m,(x,.99,4.92),(.094,.08,2.66),gold)
+    box(m,(0,1.02,6.34),(1.90,.16,.29),ink)
+    for x in [-2.84,2.84]:
+        lantern(m,x,-.30,4.64,.71)
+    for x in [-1.6,1.6]:
+        box(m,(x,2.1,9.18),(.10,1.62,1.52),ivory)
+    box(m,(0,2.54,9.17),(2.92,1.73,1.73),'b4c6bf')
+    for x in [-.92,0,.92]:
+        box(m,(x,1.65,9.20),(.55,.13,1.16),'698d8f')
+    jewel(m,0,2.1,14.44,.28,1.15,[gold,ivory],0)
+    for side in [-1,1]:
+        hall(m,side*6.16,.9,.12,2.45,2.6,2.16,('559a97','437d85'),'cdb995')
+        for i in range(3):
+            x=side*(2.98+i*1.35)
+            frustum(m,x,-1.34,3.4,.12,.11,.95,ivory,8)
+        bar(m,(side*2.8,-1.34,4.15),(side*4.50,-1.34,4.15),.092,ivory)
+
+
+def workshop(m):
+    # A brass-trussed drafting crane poised above two enamelled project boards.
+    for x in [-3.62,3.62]:
+        frustum(m,x,1.3,0,.94,.67,.76,'ab8f79',8)
+        box(m,(x,1.3,3.82),(.36,.42,6.6),ink)
+        for j in range(4):
+            z=1+j*1.36
+            bar(m,(x-.54,1.3,z),(x+.54,1.3,z+1.32),.105,gold)
+            bar(m,(x+.54,1.3,z),(x-.54,1.3,z+1.32),.105,gold)
+    for z in [6.4,7.55]:
+        bar(m,(-4.6,1.3,z),(5.55,1.3,z),.16,ink)
+    for j in range(9):
+        a=-4.6+j*1.12
+        bar(m,(a,1.3,6.4),(a+.56,1.3,7.55),.095,gold)
+        bar(m,(a+.56,1.3,7.55),(a+1.12,1.3,6.4),.095,gold)
+    for x,z in [(-1.78,3.8),(1.62,2.98)]:
+        bar(m,(x,1.3,6.82),(x,1.3,z+1.32),.07,wood)
+        box(m,(x,1.3,z),(3.15,.32,2.50),gold)
+        box(m,(x,1.09,z),(2.86,.16,2.19),'396b79')
+        for j in range(3):
+            box(m,(x, .99,z-.64+j*.63),(2.49,.035,.027),'81aaa7')
+        for j in range(6):
+            box(m,(x-1.13+j*.45,.99,z),(.023,.035,1.91),'81aaa7')
+        for j,(xx,zz) in enumerate([(-.9,-.26),(-.40,.45),(.34,-.10),(1,.60)]):
+            jewel(m,x+xx,.85,z+zz,.1,.23,[ivory,gold],0)
+            if j:
+                bar(m,(x+old_x,.89,z+old_z),(x+xx,.89,z+zz),.046,ivory)
+            old_x,old_z=xx,zz
+    bar(m,(5.1,1.3,6.55),(5.1,1.3,3.7),.07,wood)
+    jewel(m,5.1,1.3,2.4,.65,1.4,['59a59d','8dc4b6','d4e6ca'],0)
+    hoop(m,(-3.64,.96,6.99),1.32,.19,gold)
+    for j in range(8):
+        a=j*TAU/8
+        bar(m,(-3.64,.96,6.99),(-3.64+1.30*cos(a),.96,6.99+1.30*sin(a)),.082,ink)
+
+
+def wig_salon(m):
+    profile(m,0,1.15,0,[(0,2.2),(.33,2.2),(.53,1.75),(.67,1.75),(1.95,.58),(2.6,.58)],
+            [ivory,gold,ivory,'6a8b89',gold],12)
+    profile(m,0,1.15,2.58,[(0,.48),(.37,.82),(1.25,1.2),(2.12,1.30),(2.7,.94)],
+            ['e6c295','e6c295','f3d7ab','f1d2a5'],14,.88)
+    for x in [-.4,.4]:
+        box(m,(x,.116,4.13),(.31,.09,.069),ink)
+    # A parted fringe sweeps to the temples, ringlets frame the face and back.
+    profile(m,0,1.2,4.57,[(0,1.38),(.65,1.35),(1.05,.97),(1.21,.37)],
+            ['8a527b','ae6487','c67c98'],14)
+    for i in range(14):
+        a=TAU*i/14
+        x,y=1.23*cos(a),1.15+1.14*sin(a)
+        if sin(a)<-.62:
+            continue
+        tone=['ae6487','975882','c7839b'][i%3]
+        old=(x,y,5.05)
+        for j in range(1,6):
+            t=j/5
+            p=(x+.27*sin(t*TAU+i),y+.21*cos(t*TAU+i),5.05-t*(2.48+.4*cos(a)))
+            bar(m,old,p,.34-.12*t,tone,7,.34-.17*t)
+            old=p
+    for side in [-1,1]:
+        bar(m,(side*.05,.18,5.35),(side*.58,-.02,4.89),.32,'d0889e',7,.29)
+        bar(m,(side*.58,-.02,4.89),(side*1.12,.23,4.35),.30,'c47691',7,.11)
+    # An oversized gilt hand mirror identifies this island from its rear approach.
+    bar(m,(3.2,2.55,0),(3.2,2.55,4.15),.22,gold)
+    hoop(m,(3.2,2.55,5.3),1.63,.20,gold)
+    pts=[(3.2+1.53*cos(i*TAU/16),2.55,5.3+1.53*sin(i*TAU/16)) for i in range(16)]
+    m.add(pts,[tuple(range(16)),tuple(reversed(range(16)))],'9bc7c5')
+
+
+def konami_garden(m):
+    # A giant gamepad rests upright like a gate. The lemon sits in its crown.
+    outline=[(-3.85,-.62),(-3.65,1.10),(-2.87,1.79),(2.87,1.79),(3.65,1.10),
+             (3.85,-.62),(3.37,-1.65),(2.73,-1.72),(1.6,-.78),(-1.60,-.78),(-2.73,-1.72),(-3.37,-1.65)]
+    for depth,offset,scale,c in [(1.04,1.2,1,ink),(.26,.6,.95,'a5b9af')]:
+        points=[(x*scale,offset+dy,3.1+z*scale) for dy in [-depth/2,depth/2] for x,z in outline]
+        n=len(outline)
+        m.add(points,[tuple(reversed(range(n))),tuple(range(n,2*n))]+
+              [(j,(j+1)%n,(j+1)%n+n,j+n) for j in range(n)],c)
+    box(m,(-2.14,.39,3.52),(1.35,.17,.41),ink)
+    box(m,(-2.14,.39,3.52),(.43,.17,1.37),ink)
+    for x,z,c in [(1.56,3.5,'c46d70'),(2.18,3.98,'e0b468'),(2.69,3.5,jade),(2.18,3.05,lilac)]:
+        bar(m,(x,.5,z),(x,.25,z),.24,c,10)
+    for x in [-.33,.33]:
+        box(m,(x,.39,2.99),(.41,.16,.16),ink)
+    for x in [-2.8,2.8]:
+        frustum(m,x,1.45,0,.63,.43,1.84,'9e957a',8)
+    lemon = [(0,.10),(.23,.52),(.52,1.12),(1.02,1.57),(1.64,1.68),(2.29,1.36),(2.77,.68),(3,.27),(3.18,.1)]
+    profile(m,0,1.15,4.93,lemon,['e0a83c','dfb741','eac751','f1d15a','f9db63','f0ce59','e8bd47','dbad40'],12,.8)
+    bar(m,(0,1.15,7.98),(.40,1.15,8.71),.085,wood)
+    m.add([(.26,1.1,8.42),(1.23,.98,8.24),(2.0,1.12,8.68),(.97,1.32,8.77)],
+          [(0,1,2,3),(3,2,1,0)],'6da273')
+    for i in range(4):
+        x=(i-1.5)*1.14
+        box(m,(x,-2.92,.20),(.96,.96,.36),'737d8d')
+        angle=[pi/2,pi/2,-pi/2,-pi/2][i]
+        end=Vector((x+.28*cos(angle),-2.92+.28*sin(angle),.39))
+        start=Vector((x-.27*cos(angle),-2.92-.27*sin(angle),.39))
+        bar(m,start,end,.046,ivory,5)
+        for delta in [-.73,.73]:
+            bar(m,end,end-Vector((.22*cos(angle+delta),.22*sin(angle+delta),0)),.046,ivory,5)
+
+
+# All distances are in metres. The near gate frames the departure heading. The
+# higher palace and armillary rise above the pre-existing maritime relay.
+realms = [
+    ('intro',         3,  -1,  2.4,  8, 7.2, 12, crystal_gate),
+    ('requirements',-26,  -6,  5.2,  9, 8.1, 15, wish_shelves),
+    ('arcade',      -51, -27,  1.5,  8, 7.5, 12, arcade),
+    ('chat',         48,  -1,  8.0,  9, 8.0, 16, tea_house),
+    ('blog',         29, -36,  3.4,  8, 7.6, 14, archive),
+    ('mountain',    -67,  31, 11.2, 10, 8.0, 19, mountain),
+    ('crossroads',    7,  53, 13.0,  9, 8.2, 17, orrery),
+    ('playground',   73,  32,  5.2,  8, 8.9, 14, bowling),
+    ('information',   0, 107, 26.0, 12,10.5, 23, white_jade),
+    ('projects',     75,  69, 17.0,  9, 7.8, 17, workshop),
+    ('wigs',        -56, 109, 18.5,  7, 6.8, 14, wig_salon),
+    ('konami',       35, 120, 20.0,  8, 7.6, 16, konami_garden),
+]
+for key,x,y,h,rx,ry,depth,draw in realms:
+    turf = ['90b39b','a9c1a0','9bbba2'] if key in ['intro','information','chat','crossroads'] else grass
+    stone = ['586575','617783','667a82','6c7185'] if key in ['intro','information','wigs'] else cliff
+    island('Realm_'+key,x,y,h,rx,ry,depth,turf,stone)
+    detail=Mesh()
+    draw(detail)
+    # Inlaid arrival dais close to the turf edge. Above it the flight volume stays empty.
+    approach=-ry*.84
+    frustum(detail,0,approach,.03,1.48,1.48,.19,'607b80',12,pi/12)
+    hoop(detail,(0,approach,.24),1.19,.056,gold,pi/2,sides=12)
+    for side in [-1,1]:
+        px,py=side*rx*.71,ry*.36
+        if key in ['information','wigs','chat']:
+            broadleaf(detail,px,py,.07,4.95 if key=='information' else 3.35,('ca8998','eca5ae'))
+            if key=='information':
+                broadleaf(detail,side*8.65,-.50,.07,3.45,('c88093','f2b2b5'))
+        else:
+            pine(detail,px,py,.07,2.87)
+        for i in range(2):
+            jewel(detail,side*(rx*.77+i*.39),-ry*.27+i*.52,-.25,.28+.13*i,1.45+.63*i,
+                  ['69aaa6','98c8bb','c2e0c8'],side*.10)
+    if key in ['information','chat','intro']:
+        # Two narrow cataracts spill over the terrace, breaking the long cliff silhouette.
+        for side in [-1,1]:
+            offset=side*rx*.55
+            front=-ry*.82
+            for k,c in enumerate(['86c4ca','acd9d8','75b9c4','d6efdf']):
+                a=offset+.26*k
+                strip=[(a,front+.55,.12),(a,front-.33,-.42),(a-.10,front-.62,-depth*.40),
+                       (a+side*.20,front-.88,-depth*(.68+.08*(k%3)))]
+                for j in range(3):
+                    v0,v1=strip[j:j+2]
+                    width=.28-j*.045
+                    detail.add([v0,(v0[0]+width,*v0[1:]),(v1[0]+width*.85,*v1[1:]),v1],
+                               [(0,1,2,3),(3,2,1,0)],c)
+    detail.finish('Landmark_'+key,islands,(x,y,h+.08))
+    anchor=bpy.data.objects.new('Portal_'+key,None)
+    islands.objects.link(anchor)
+    anchor.location=(x,y+approach,h+3.4)
+    anchor.empty_display_type='CIRCLE'
+    anchor.empty_display_size=1.25
+
 # Petrel: ceramic shell, charcoal belly, navigation lamps and an underslung optic.
 airframe = Mesh()
 body_outline = [(-.26,-.51),(.26,-.51),(.37,-.25),(.34,.27),(.19,.54),(-.19,.54),(-.34,.27),(-.37,-.25)]
@@ -419,25 +889,48 @@ links.new(sep.outputs['Z'],ramp.inputs[0]); links.new(ramp.outputs[0],background
 # The publication camera sees a blue sky while the terrain receives soft ambient fill.
 path_node=nodes.new('ShaderNodeLightPath')
 sky=nodes.new('ShaderNodeBackground'); sky.inputs['Color'].default_value=linear('84c4e9')
+# Softly banded cloud banks in the publication sky give the suspended isles a horizon.
+stretch=nodes.new('ShaderNodeVectorMath');stretch.operation='MULTIPLY'
+stretch.inputs[1].default_value=(1.9,1.9,5.2)
+links.new(coords.outputs['Normal'],stretch.inputs[0])
+noise=nodes.new('ShaderNodeTexNoise');noise.inputs['Scale'].default_value=3.9
+noise.inputs['Detail'].default_value=4;noise.inputs['Roughness'].default_value=.56
+links.new(stretch.outputs[0],noise.inputs['Vector'])
+cloud=nodes.new('ShaderNodeValToRGB')
+cloud.color_ramp.elements[0].position=.40;cloud.color_ramp.elements[0].color=linear('84bcdc')
+cloud.color_ramp.elements[1].position=.65;cloud.color_ramp.elements[1].color=linear('dbe6e8')
+cloud.color_ramp.elements.new(.55).color=linear('b1d2e2')
+links.new(noise.outputs['Fac'],cloud.inputs[0])
+# Hide cloud noise towards the zenith and let it gather over the distant drop.
+haze=nodes.new('ShaderNodeMapRange')
+haze.inputs['From Min'].default_value=-.14;haze.inputs['From Max'].default_value=.32
+haze.inputs['To Min'].default_value=.08;haze.inputs['To Max'].default_value=1
+links.new(sep.outputs['Z'],haze.inputs[0])
+sky_mix=nodes.new('ShaderNodeMixRGB')
+sky_mix.inputs[1].default_value=linear('86bfdc')
+links.new(haze.outputs[0],sky_mix.inputs[0]);links.new(cloud.outputs[0],sky_mix.inputs[2])
+links.new(sky_mix.outputs[0],sky.inputs['Color'])
+sky.inputs['Strength'].default_value=1.18
 mix=nodes.new('ShaderNodeMixShader')
 links.new(path_node.outputs['Is Camera Ray'],mix.inputs[0])
 links.new(background.outputs[0],mix.inputs[1]); links.new(sky.outputs[0],mix.inputs[2])
 links.new(mix.outputs[0],nodes.get('World Output').inputs['Surface'])
 light=bpy.data.lights.new('Sunlit cloud break','SUN'); sun=bpy.data.objects.new(light.name,light)
-studio.objects.link(sun); sun.rotation_euler=(.52,-.66,-.36);light.energy=3.1;light.angle=.17
+studio.objects.link(sun); sun.rotation_euler=(.52,-.66,-.36);light.energy=4.0;light.angle=.17
+light.color=(1,.88,.74)
 camdata=bpy.data.cameras.new('Meridian / aerial approach')
 cam=bpy.data.objects.new(camdata.name,camdata); studio.objects.link(cam)
-cam.location=(-20,-34,18.8); aim=Vector((-.8,14.6,5.0)); cam.rotation_euler=(aim-cam.location).to_track_quat('-Z','Y').to_euler()
-camdata.lens=33;scene.camera=cam
+cam.location=(-27,66,37.5); aim=Vector((3.5,105,31.5)); cam.rotation_euler=(aim-cam.location).to_track_quat('-Z','Y').to_euler()
+camdata.lens=33;camdata.clip_end=340;scene.camera=cam
 orientation=cam.rotation_euler.to_quaternion()
 instance=bpy.data.objects.new('Petrel • cover pose',None); studio.objects.link(instance)
 instance.instance_type='COLLECTION';instance.instance_collection=vehicle
-instance.location=cam.location+orientation@Vector((2.0,-.67,-7.6))
+instance.location=cam.location+orientation@Vector((3.38,-.99,-11.5))
 instance.rotation_mode='QUATERNION'
-instance.rotation_quaternion=orientation@Quaternion((0,0,1),-.48)@Quaternion((1,0,0),-.63)
+instance.rotation_quaternion=orientation@Quaternion((0,0,1),-.26)@Quaternion((1,0,0),-.87)
 bpy.context.view_layer.layer_collection.children[vehicle.name].exclude=True
 scene.render.engine='CYCLES';scene.cycles.samples=24;scene.cycles.use_denoising=True
-scene.view_settings.view_transform='AgX';scene.render.resolution_x=720;scene.render.resolution_y=420;scene.render.resolution_percentage=100
+scene.view_settings.view_transform='AgX';scene.view_settings.look='AgX - Medium High Contrast';scene.render.resolution_x=720;scene.render.resolution_y=420;scene.render.resolution_percentage=100
 for area in bpy.context.screen.areas:
     if area.type=='VIEW_3D':
         area.spaces.active.region_3d.view_perspective='CAMERA'
